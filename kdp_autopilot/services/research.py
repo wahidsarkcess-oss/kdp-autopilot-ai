@@ -1,0 +1,329 @@
+"""Research data services: niches, sources, competitors, snapshots and owner notes.
+
+All writes go through here so every change is validated and audited. The
+caller owns the transaction (``session_scope``).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, timezone
+
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session, selectinload
+
+from kdp_autopilot.db.models import Competitor, CompetitorSnapshot, Niche, NicheEvidence, ResearchSource
+from kdp_autopilot.domain.enums import BookFormat, SourceType
+from kdp_autopilot.research.csv_import import CsvPreview
+from kdp_autopilot.research.schemas import CompetitorInput, EvidenceInput, PublicSourceInput
+from kdp_autopilot.services.audit import record_audit
+
+OWNER = "owner"
+_MARKET_FIELDS = ("price_cents", "currency", "rating", "review_count", "best_sellers_rank")
+_DETAIL_FIELDS = (
+    "title", "author", "book_format", "category", "page_count", "publication_date", "amazon_url", "asin", "notes",
+)
+
+
+class ResearchError(ValueError):
+    """A research change was refused (shown to the owner as is)."""
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _aware(value: datetime) -> datetime:
+    # SQLite returns naive datetimes; everything is stored in UTC.
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
+
+
+# --- niches --------------------------------------------------------------------------
+
+def list_niches(session: Session) -> list[Niche]:
+    return list(session.scalars(select(Niche).order_by(func.lower(Niche.name))))
+
+
+def get_niche(session: Session, niche_id: int) -> Niche:
+    niche = session.get(Niche, niche_id)
+    if niche is None:
+        raise ResearchError(f"Niche {niche_id} does not exist")
+    return niche
+
+
+def create_niche(session: Session, name: str, description: str | None = None, *, actor: str = OWNER) -> Niche:
+    name = (name or "").strip()
+    if not 2 <= len(name) <= 200:
+        raise ResearchError("Niche name must be between 2 and 200 characters")
+    clash = session.scalar(select(Niche).where(func.lower(Niche.name) == name.lower()))
+    if clash is not None:
+        raise ResearchError(f"A niche called '{clash.name}' already exists")
+    description = (description or "").strip() or None
+    if description and len(description) > 2000:
+        raise ResearchError("Niche description must be 2000 characters or fewer")
+    niche = Niche(name=name, description=description)
+    session.add(niche)
+    session.flush()
+    record_audit(session, "niche_created", actor=actor, entity_type="niche", entity_id=str(niche.id),
+                 details={"name": name})
+    return niche
+
+
+# --- sources -------------------------------------------------------------------------
+
+def create_source(
+    session: Session,
+    niche_id: int | None,
+    source_type: SourceType,
+    *,
+    url: str | None = None,
+    captured_at: datetime | None = None,
+    notes: str | None = None,
+    actor: str = OWNER,
+) -> ResearchSource:
+    source = ResearchSource(
+        niche_id=niche_id, source_type=source_type, url=url, captured_at=captured_at or _now(), notes=notes
+    )
+    session.add(source)
+    session.flush()
+    record_audit(session, "research_source_added", actor=actor, entity_type="research_source",
+                 entity_id=str(source.id), details={"type": source_type.value, "niche_id": niche_id})
+    return source
+
+
+def add_public_source(session: Session, niche_id: int, data: PublicSourceInput, *, actor: str = OWNER) -> ResearchSource:
+    get_niche(session, niche_id)
+    return create_source(session, niche_id, SourceType.PUBLIC_SOURCE, url=data.url,
+                         captured_at=data.captured_at, notes=data.notes, actor=actor)
+
+
+def list_sources(
+    session: Session, niche_id: int | None = None, source_type: SourceType | None = None
+) -> list[ResearchSource]:
+    stmt = select(ResearchSource).options(selectinload(ResearchSource.niche))
+    if niche_id is not None:
+        stmt = stmt.where(ResearchSource.niche_id == niche_id)
+    if source_type is not None:
+        stmt = stmt.where(ResearchSource.source_type == source_type)
+    return list(session.scalars(stmt.order_by(ResearchSource.captured_at.desc(), ResearchSource.id.desc())))
+
+
+# --- competitors ---------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class SaveResult:
+    competitor: Competitor
+    created: bool
+    became_latest: bool  # False when an older observation was added as history only
+
+
+def _snapshot(competitor: Competitor, item: CompetitorInput, source: ResearchSource | None,
+              captured_at: datetime) -> CompetitorSnapshot:
+    return CompetitorSnapshot(
+        competitor=competitor, research_source=source, captured_at=captured_at, price_cents=item.price_cents,
+        currency="USD", rating=item.rating, review_count=item.review_count,
+        best_sellers_rank=item.best_sellers_rank,
+    )
+
+
+def _apply_market(competitor: Competitor, item: CompetitorInput, captured_at: datetime,
+                  source: ResearchSource | None) -> None:
+    # A new observation replaces the latest market values, including unknowns:
+    # if a field was not captured this time it becomes unknown, not stale.
+    competitor.price_cents = item.price_cents
+    competitor.currency = "USD"
+    competitor.rating = item.rating
+    competitor.review_count = item.review_count
+    competitor.best_sellers_rank = item.best_sellers_rank
+    competitor.captured_at = captured_at
+    if source is not None:
+        competitor.research_source = source
+
+
+def save_competitor(
+    session: Session,
+    niche_id: int,
+    item: CompetitorInput,
+    *,
+    source: ResearchSource | None = None,
+    actor: str = OWNER,
+) -> SaveResult:
+    """Add a competitor, or record a new observation of one already in this niche (same ASIN).
+
+    Every call stores a snapshot, so the research history is kept.
+    """
+    get_niche(session, niche_id)
+    captured_at = item.captured_at or (source.captured_at if source is not None else _now())
+    if source is None:
+        source = create_source(
+            session, niche_id,
+            SourceType.USER_PROVIDED_URL if item.amazon_url else SourceType.MANUAL_ENTRY,
+            url=item.amazon_url, captured_at=captured_at, actor=actor,
+        )
+
+    existing = None
+    if item.asin:
+        existing = session.scalar(
+            select(Competitor).where(Competitor.niche_id == niche_id, Competitor.asin == item.asin)
+        )
+
+    if existing is None:
+        competitor = Competitor(niche_id=niche_id, currency="USD", **{f: getattr(item, f) for f in _DETAIL_FIELDS})
+        _apply_market(competitor, item, captured_at, source)
+        session.add(competitor)
+        session.add(_snapshot(competitor, item, source, captured_at))
+        session.flush()
+        record_audit(session, "competitor_added", actor=actor, entity_type="competitor",
+                     entity_id=str(competitor.id), details={"niche_id": niche_id, "asin": item.asin,
+                                                            "source_type": source.source_type.value})
+        return SaveResult(competitor, True, True)
+
+    became_latest = captured_at >= _aware(existing.captured_at)
+    if became_latest:
+        for f in _DETAIL_FIELDS:  # fill in or refresh details, but never erase them with blanks
+            value = getattr(item, f)
+            if value is not None:
+                setattr(existing, f, value)
+        _apply_market(existing, item, captured_at, source)
+    session.add(_snapshot(existing, item, source, captured_at))
+    session.flush()
+    record_audit(session, "competitor_observed", actor=actor, entity_type="competitor",
+                 entity_id=str(existing.id), details={"niche_id": niche_id, "asin": item.asin,
+                                                      "latest": became_latest})
+    return SaveResult(existing, False, became_latest)
+
+
+@dataclass(frozen=True)
+class ImportSummary:
+    source_id: int
+    created: int
+    updated: int
+    history_only: int
+    skipped_rows: int
+
+
+def import_competitors(session: Session, niche_id: int, preview: CsvPreview, *, actor: str = OWNER) -> ImportSummary:
+    """Save the valid rows of a validated CSV preview as one CSV_IMPORT source."""
+    get_niche(session, niche_id)
+    if not preview.valid_rows:
+        raise ResearchError("There are no valid rows to import")
+    now = _now()
+    source = create_source(
+        session, niche_id, SourceType.CSV_IMPORT, captured_at=now,
+        notes=f"CSV import of {preview.filename}: {len(preview.valid_rows)} valid rows, "
+              f"{len(preview.errors)} rows with errors skipped",
+        actor=actor,
+    )
+    created = updated = history = 0
+    for _row, item in preview.valid_rows:
+        result = save_competitor(session, niche_id, item, source=source, actor=actor)
+        if result.created:
+            created += 1
+        elif result.became_latest:
+            updated += 1
+        else:
+            history += 1
+    record_audit(session, "competitors_imported", actor=actor, entity_type="research_source",
+                 entity_id=str(source.id), details={"niche_id": niche_id, "file": preview.filename,
+                                                    "created": created, "updated": updated,
+                                                    "history_only": history, "skipped": len(preview.errors)})
+    return ImportSummary(source.id, created, updated, history, len(preview.errors))
+
+
+def update_competitor_details(
+    session: Session,
+    competitor_id: int,
+    *,
+    title: str,
+    author: str | None,
+    book_format: BookFormat | None,
+    category: str | None,
+    page_count: int | None,
+    notes: str | None,
+    actor: str = OWNER,
+) -> Competitor:
+    """Correct descriptive details. Market values change only through new observations."""
+    competitor = session.get(Competitor, competitor_id)
+    if competitor is None:
+        raise ResearchError(f"Competitor {competitor_id} does not exist")
+    checked = CompetitorInput(title=title, author=author, book_format=book_format, category=category,
+                              page_count=page_count, notes=notes)
+    for f in ("title", "author", "book_format", "category", "page_count", "notes"):
+        setattr(competitor, f, getattr(checked, f))
+    session.flush()
+    record_audit(session, "competitor_edited", actor=actor, entity_type="competitor", entity_id=str(competitor_id))
+    return competitor
+
+
+def delete_competitor(session: Session, competitor_id: int, *, actor: str = OWNER) -> None:
+    competitor = session.get(Competitor, competitor_id)
+    if competitor is None:
+        raise ResearchError(f"Competitor {competitor_id} does not exist")
+    details = {"title": competitor.title, "asin": competitor.asin, "niche_id": competitor.niche_id,
+               "snapshots": len(competitor.snapshots)}
+    session.delete(competitor)
+    session.flush()
+    record_audit(session, "competitor_deleted", actor=actor, entity_type="competitor",
+                 entity_id=str(competitor_id), details=details)
+
+
+def list_competitors(
+    session: Session,
+    niche_id: int | None = None,
+    *,
+    search: str | None = None,
+    book_format: BookFormat | None = None,
+) -> list[Competitor]:
+    stmt = select(Competitor).options(selectinload(Competitor.niche), selectinload(Competitor.research_source))
+    if niche_id is not None:
+        stmt = stmt.where(Competitor.niche_id == niche_id)
+    if book_format is not None:
+        stmt = stmt.where(Competitor.book_format == book_format)
+    if search and search.strip():
+        like = f"%{search.strip().lower()}%"
+        stmt = stmt.where(or_(func.lower(Competitor.title).like(like), func.lower(Competitor.author).like(like),
+                              func.lower(Competitor.category).like(like), func.lower(Competitor.asin).like(like)))
+    return list(session.scalars(stmt.order_by(Competitor.best_sellers_rank.is_(None), Competitor.best_sellers_rank,
+                                              Competitor.id)))
+
+
+def competitor_history(session: Session, competitor_id: int) -> list[CompetitorSnapshot]:
+    stmt = (select(CompetitorSnapshot).where(CompetitorSnapshot.competitor_id == competitor_id)
+            .order_by(CompetitorSnapshot.captured_at, CompetitorSnapshot.id))
+    return list(session.scalars(stmt))
+
+
+# --- owner research notes ------------------------------------------------------------
+
+def add_evidence(session: Session, niche_id: int, data: EvidenceInput, *, actor: str = OWNER) -> NicheEvidence:
+    get_niche(session, niche_id)
+    observed = data.observed_at or _now()
+    source = None
+    if data.source_url:
+        source = create_source(session, niche_id, SourceType.PUBLIC_SOURCE, url=data.source_url,
+                               captured_at=observed, notes=f"Cited by a {data.factor.value} research note",
+                               actor=actor)
+    evidence = NicheEvidence(niche_id=niche_id, factor=data.factor, rating=data.rating, note=data.note,
+                             observed_at=observed, research_source=source)
+    session.add(evidence)
+    session.flush()
+    record_audit(session, "evidence_added", actor=actor, entity_type="niche_evidence", entity_id=str(evidence.id),
+                 details={"niche_id": niche_id, "factor": data.factor.value, "rating": data.rating})
+    return evidence
+
+
+def list_evidence(session: Session, niche_id: int) -> list[NicheEvidence]:
+    stmt = (select(NicheEvidence).options(selectinload(NicheEvidence.research_source))
+            .where(NicheEvidence.niche_id == niche_id).order_by(NicheEvidence.observed_at.desc(), NicheEvidence.id.desc()))
+    return list(session.scalars(stmt))
+
+
+def delete_evidence(session: Session, evidence_id: int, *, actor: str = OWNER) -> None:
+    evidence = session.get(NicheEvidence, evidence_id)
+    if evidence is None:
+        raise ResearchError(f"Research note {evidence_id} does not exist")
+    details = {"niche_id": evidence.niche_id, "factor": evidence.factor.value}
+    session.delete(evidence)
+    session.flush()
+    record_audit(session, "evidence_deleted", actor=actor, entity_type="niche_evidence",
+                 entity_id=str(evidence_id), details=details)

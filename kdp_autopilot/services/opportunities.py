@@ -1,0 +1,148 @@
+"""Opportunity scoring services: weights, running the engine, saved results."""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime, timezone
+
+from pydantic import ValidationError
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from kdp_autopilot.db.models import Competitor, NicheEvidence, OpportunityScore, UserSetting
+from kdp_autopilot.domain.enums import ScoreFactor
+from kdp_autopilot.logging_setup import get_logger
+from kdp_autopilot.research.schemas import ScoringWeights
+from kdp_autopilot.research.scoring import (
+    CompetitorObservation,
+    EvidenceItem,
+    OpportunityResult,
+    score_opportunity,
+)
+from kdp_autopilot.services.audit import record_audit
+from kdp_autopilot.services.research import OWNER, get_niche
+
+WEIGHTS_KEY = "opportunity_weights"
+log = get_logger("services.opportunities")
+
+
+def _aware(value: datetime) -> datetime:
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
+
+
+def load_weights(session: Session) -> ScoringWeights:
+    """Saved weights, or the spec defaults if none are saved (or the saved value is invalid)."""
+    row = session.scalar(select(UserSetting).where(UserSetting.key == WEIGHTS_KEY))
+    if row is None:
+        return ScoringWeights()
+    try:
+        raw = json.loads(row.value)
+        return ScoringWeights(weights={ScoreFactor(k): int(v) for k, v in raw.items()})
+    except (ValueError, TypeError, ValidationError) as exc:
+        log.warning("Saved scoring weights are invalid (%s); using defaults", exc)
+        return ScoringWeights()
+
+
+def save_weights(session: Session, weights: ScoringWeights, *, actor: str = OWNER) -> None:
+    value = json.dumps({f.value: w for f, w in weights.weights.items()})
+    row = session.scalar(select(UserSetting).where(UserSetting.key == WEIGHTS_KEY))
+    if row is None:
+        session.add(UserSetting(key=WEIGHTS_KEY, value=value))
+    else:
+        row.value = value
+    record_audit(session, "scoring_weights_changed", actor=actor, entity_type="user_setting",
+                 entity_id=WEIGHTS_KEY, details=json.loads(value))
+
+
+def gather_inputs(session: Session, niche_id: int) -> tuple[list[CompetitorObservation], list[EvidenceItem]]:
+    competitors = session.scalars(select(Competitor).where(Competitor.niche_id == niche_id))
+    observations = [
+        CompetitorObservation(
+            title=c.title, captured_at=_aware(c.captured_at), book_format=c.book_format, price_cents=c.price_cents,
+            rating=c.rating, review_count=c.review_count, best_sellers_rank=c.best_sellers_rank,
+            publication_date=c.publication_date,
+            has_source=bool(c.amazon_url or (c.research_source is not None and c.research_source.url)),
+        )
+        for c in competitors
+    ]
+    notes = session.scalars(select(NicheEvidence).where(NicheEvidence.niche_id == niche_id))
+    evidence = [
+        EvidenceItem(factor=n.factor, rating=n.rating, note=n.note, observed_at=_aware(n.observed_at),
+                     source=n.research_source.url if n.research_source is not None else None)
+        for n in notes
+    ]
+    return observations, evidence
+
+
+def run_scoring(
+    session: Session, niche_id: int, *, now: datetime | None = None, actor: str = OWNER
+) -> tuple[OpportunityScore, OpportunityResult]:
+    """Score a niche with the saved weights and store the result."""
+    get_niche(session, niche_id)
+    weights = load_weights(session)
+    observations, evidence = gather_inputs(session, niche_id)
+    result = score_opportunity(observations, evidence, weights, now=now)
+    row = OpportunityScore(
+        niche_id=niche_id, scored_at=result.scored_at, status=result.status, overall_score=result.overall_score,
+        confidence=result.confidence, recommendation=result.recommendation, freshness=result.freshness,
+        newest_evidence_at=result.newest_evidence_at, oldest_evidence_at=result.oldest_evidence_at,
+        weight_coverage=result.weight_coverage, competitor_count=result.competitor_count,
+        engine_version=result.engine_version,
+        weights_json=json.dumps({f.value: w for f, w in weights.weights.items()}),
+        result_json=json.dumps(result.to_dict()),
+    )
+    session.add(row)
+    session.flush()
+    record_audit(session, "opportunity_scored", actor=actor, entity_type="opportunity_score",
+                 entity_id=str(row.id), details={"niche_id": niche_id, "status": result.status.value,
+                                                 "score": result.overall_score})
+    return row, result
+
+
+def load_result(row: OpportunityScore) -> OpportunityResult:
+    return OpportunityResult.from_dict(json.loads(row.result_json))
+
+
+def score_history(session: Session, niche_id: int) -> list[OpportunityScore]:
+    stmt = (select(OpportunityScore).where(OpportunityScore.niche_id == niche_id)
+            .order_by(OpportunityScore.scored_at.desc(), OpportunityScore.id.desc()))
+    return list(session.scalars(stmt))
+
+
+def latest_score(session: Session, niche_id: int) -> OpportunityScore | None:
+    history = score_history(session, niche_id)
+    return history[0] if history else None
+
+
+def build_report_data(session: Session, niche_id: int, *, now: datetime | None = None):
+    """Collect everything the research report needs for one niche."""
+    from kdp_autopilot.research.reports import NicheReportData, ReportCompetitor, ReportNote, ReportSource
+    from kdp_autopilot.services.research import list_competitors, list_evidence, list_sources
+
+    niche = get_niche(session, niche_id)
+    latest = latest_score(session, niche_id)
+    competitors = [
+        ReportCompetitor(
+            title=c.title, author=c.author, asin=c.asin, book_format=c.book_format.value if c.book_format else None,
+            category=c.category, price_cents=c.price_cents, rating=c.rating, review_count=c.review_count,
+            best_sellers_rank=c.best_sellers_rank, page_count=c.page_count, publication_date=c.publication_date,
+            amazon_url=c.amazon_url, captured_at=_aware(c.captured_at),
+            source_type=c.research_source.source_type.value if c.research_source else None,
+            snapshot_count=len(c.snapshots),
+        )
+        for c in list_competitors(session, niche_id)
+    ]
+    sources = [
+        ReportSource(source_type=s.source_type.value, url=s.url, captured_at=_aware(s.captured_at), notes=s.notes)
+        for s in list_sources(session, niche_id)
+    ]
+    notes = [
+        ReportNote(factor=n.factor.value, rating=n.rating, note=n.note, observed_at=_aware(n.observed_at),
+                   source_url=n.research_source.url if n.research_source else None)
+        for n in list_evidence(session, niche_id)
+    ]
+    return NicheReportData(
+        niche_name=niche.name, niche_description=niche.description, marketplace=niche.marketplace,
+        generated_at=now or datetime.now(timezone.utc), competitors=competitors, sources=sources, notes=notes,
+        score=load_result(latest) if latest else None,
+    )

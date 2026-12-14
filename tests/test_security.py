@@ -25,13 +25,25 @@ def test_no_hardcoded_secrets_in_source():
         assert not pattern.search(path.read_text(encoding="utf-8")), path
 
 
-def test_no_network_calls_in_phase1_code():
-    # Phase 1 must not contact Amazon, KDP or any AI service.
-    banned = ("requests.", "httpx.", "urllib.request", "socket.connect", "amazon.com/", "kdp.amazon")
+def test_no_network_calls_in_code():
+    # Phases 1-2 must not contact Amazon, KDP or any AI service.
+    banned = ("requests", "httpx", "urllib.request", "urllib3", "http.client", "socket", "aiohttp",
+              "selenium", "playwright", "kdp.amazon")
+    import_re = re.compile(r"^\s*(?:import|from)\s+([\w.]+)", re.M)
     for path in (PROJECT_ROOT / "kdp_autopilot").rglob("*.py"):
         source = path.read_text(encoding="utf-8")
+        imported = import_re.findall(source)
         for token in banned:
-            assert token not in source, f"{token} in {path}"
+            assert not any(mod == token or mod.startswith(token + ".") for mod in imported), f"{token} in {path}"
+        assert "kdp.amazon" not in source, path
+
+
+def test_amazon_links_are_only_built_in_the_url_parser():
+    # The only place that writes an Amazon link is the local parser that builds clean product links.
+    allowed = PROJECT_ROOT / "kdp_autopilot" / "research" / "amazon_urls.py"
+    for path in (PROJECT_ROOT / "kdp_autopilot").rglob("*.py"):
+        if path != allowed:
+            assert "amazon.com/" not in path.read_text(encoding="utf-8"), path
 
 
 def test_streamlit_binds_to_localhost_by_default():

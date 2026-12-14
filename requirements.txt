@@ -1,7 +1,9 @@
-# KDP AUTOPILOT AI - runtime dependencies (Phase 1 only).
-# Later phases add their own libraries (pandas, plotly, Pillow, python-docx,
-# ReportLab, EbookLib, RapidFuzz, scikit-learn) when the code that uses them lands.
+# KDP AUTOPILOT AI - runtime dependencies (Phases 1-2).
+# Later phases add their own libraries (plotly, Pillow, python-docx, ReportLab,
+# EbookLib, RapidFuzz, scikit-learn) when the code that uses them lands.
 # Every package here is free and open source. No paid API client is listed.
 streamlit>=1.46,<2
 SQLAlchemy>=2.0,<3
 pydantic>=2.6,<3
+# CSV research import (already installed with Streamlit; listed because Phase 2 uses it directly).
+pandas>=2.1,<4
