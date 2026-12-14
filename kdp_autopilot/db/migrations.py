@@ -1,0 +1,160 @@
+"""Documented schema-upgrade process.
+
+How it works
+------------
+* A ``schema_version`` table records every applied schema version.
+* A brand-new (empty) database is created from the current models and
+  stamped with ``LATEST_VERSION``.
+* An existing database gets only its pending migrations, applied in order,
+  each in its own transaction. **Before any pending migration runs, the
+  SQLite file is copied to ``<data_dir>/backups/``** using SQLite's online
+  backup API.
+* A database that has tables but no ``schema_version`` table is not one this
+  app created; the upgrade refuses to touch it.
+
+Adding a migration (later phases)
+---------------------------------
+1. Change the models.
+2. Append a ``Migration(version=N, description=..., apply=fn)`` to
+   ``MIGRATIONS`` where ``fn(connection)`` runs explicit DDL (for example
+   ``CREATE TABLE`` for a new model via ``Model.__table__.create(conn)``, or
+   ``ALTER TABLE ... ADD COLUMN``).
+3. Add a test that upgrades a database from version N-1.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+
+from sqlalchemy import Connection, Engine, inspect, text
+
+from kdp_autopilot.db.base import Base
+from kdp_autopilot.db import models  # noqa: F401  (registers models on Base.metadata)
+from kdp_autopilot.logging_setup import get_logger
+
+log = get_logger("db.migrations")
+
+SCHEMA_TABLE = "schema_version"
+
+
+class MigrationError(RuntimeError):
+    pass
+
+
+@dataclass(frozen=True)
+class Migration:
+    version: int
+    description: str
+    apply: Callable[[Connection], None]
+
+
+def _baseline(connection: Connection) -> None:
+    Base.metadata.create_all(connection)
+
+
+MIGRATIONS: tuple[Migration, ...] = (
+    Migration(1, "Phase 1 baseline: settings, audit, AI usage, niches, research, competitors, projects", _baseline),
+)
+LATEST_VERSION = MIGRATIONS[-1].version
+
+
+@dataclass(frozen=True)
+class UpgradeResult:
+    from_version: int
+    to_version: int
+    applied: tuple[int, ...]
+    backup_path: Path | None
+    created_fresh: bool
+
+
+def _ensure_schema_table(connection: Connection) -> None:
+    connection.execute(
+        text(
+            f"CREATE TABLE IF NOT EXISTS {SCHEMA_TABLE} ("
+            "version INTEGER PRIMARY KEY, description TEXT NOT NULL, applied_at TEXT NOT NULL)"
+        )
+    )
+
+
+def _record(connection: Connection, migration: Migration) -> None:
+    connection.execute(
+        text(f"INSERT INTO {SCHEMA_TABLE} (version, description, applied_at) VALUES (:v, :d, :t)"),
+        {"v": migration.version, "d": migration.description, "t": datetime.now(timezone.utc).isoformat()},
+    )
+
+
+def current_version(engine: Engine) -> int | None:
+    """Highest applied version, or None if the schema table does not exist."""
+    if not inspect(engine).has_table(SCHEMA_TABLE):
+        return None
+    with engine.connect() as conn:
+        value = conn.execute(text(f"SELECT MAX(version) FROM {SCHEMA_TABLE}")).scalar()
+    return int(value) if value is not None else 0
+
+
+def backup_sqlite(db_path: Path, backup_dir: Path, label: str) -> Path:
+    """Copy a live SQLite database safely using the online backup API."""
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    target = backup_dir / f"{db_path.stem}-{label}-{stamp}.db"
+    src = sqlite3.connect(str(db_path))
+    dst = sqlite3.connect(str(target))
+    try:
+        src.backup(dst)
+    finally:
+        dst.close()
+        src.close()
+    log.info("Database backed up to %s", target)
+    return target
+
+
+def upgrade_database(
+    engine: Engine,
+    db_path: Path,
+    backup_dir: Path,
+    migrations: Sequence[Migration] = MIGRATIONS,
+) -> UpgradeResult:
+    versions = [m.version for m in migrations]
+    if versions != sorted(set(versions)) or not versions:
+        raise MigrationError("Migrations must have unique, ascending version numbers")
+    latest = versions[-1]
+
+    inspector = inspect(engine)
+    existing_tables = set(inspector.get_table_names())
+    version = current_version(engine)
+
+    if version is None and existing_tables:
+        raise MigrationError(
+            f"{db_path} has tables but no {SCHEMA_TABLE} table; refusing to modify an unknown database"
+        )
+
+    if version is None:
+        # Fresh database: build from current models, stamp every migration as applied.
+        with engine.begin() as conn:
+            _ensure_schema_table(conn)
+            Base.metadata.create_all(conn)
+            for migration in migrations:
+                _record(conn, migration)
+        log.info("Created new database at %s (schema v%s)", db_path, latest)
+        return UpgradeResult(0, latest, tuple(versions), None, True)
+
+    if version > latest:
+        raise MigrationError(f"Database schema v{version} is newer than this app (v{latest})")
+
+    pending = [m for m in migrations if m.version > version]
+    if not pending:
+        return UpgradeResult(version, version, (), None, False)
+
+    backup = backup_sqlite(db_path, backup_dir, f"pre-v{pending[0].version}")
+    applied: list[int] = []
+    for migration in pending:
+        with engine.begin() as conn:
+            migration.apply(conn)
+            _record(conn, migration)
+        applied.append(migration.version)
+        log.info("Applied migration v%s: %s", migration.version, migration.description)
+    return UpgradeResult(version, applied[-1], tuple(applied), backup, False)

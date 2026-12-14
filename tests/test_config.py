@@ -1,0 +1,71 @@
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+from kdp_autopilot.config import ConfigError, Settings, load_settings, read_env_file
+
+
+def test_defaults_are_safe():
+    s = load_settings(env={})
+    assert s.external_ai_enabled is False
+    assert s.max_external_api_spend_usd == Decimal("0")
+    assert s.marketplace == "amazon.com"
+    assert s.log_level == "INFO"
+    assert s.resolved_db_path.name == "kdp_autopilot.db"
+
+
+def test_env_values_are_read_and_normalised(tmp_path):
+    s = load_settings(env={"KDP_DATA_DIR": str(tmp_path), "KDP_LOG_LEVEL": "debug", "KDP_MARKETPLACE": "Amazon.com"})
+    assert s.resolved_data_dir == tmp_path.resolve()
+    assert s.log_level == "DEBUG"
+    assert s.marketplace == "amazon.com"
+    assert s.database_url.endswith("kdp_autopilot.db")
+
+
+def test_spend_above_zero_requires_explicit_opt_in():
+    with pytest.raises(ConfigError, match="external_ai_enabled"):
+        load_settings(env={"KDP_MAX_EXTERNAL_API_SPEND_USD": "5"})
+    s = load_settings(env={"KDP_MAX_EXTERNAL_API_SPEND_USD": "5", "KDP_EXTERNAL_AI_ENABLED": "true"})
+    assert s.max_external_api_spend_usd == Decimal("5")
+
+
+@pytest.mark.parametrize(
+    "env",
+    [
+        {"KDP_MAX_EXTERNAL_API_SPEND_USD": "-1"},
+        {"KDP_LOG_LEVEL": "LOUD"},
+        {"KDP_MARKETPLACE": "amazon.co.uk"},
+        {"KDP_EXTERNAL_AI_ENABLED": "maybe"},
+        {"KDP_OLLAMA_BASE_URL": "ftp://example"},
+        {"KDP_ENVIRONMENT": "staging"},
+    ],
+)
+def test_invalid_values_are_rejected(env):
+    with pytest.raises(ConfigError):
+        load_settings(env=env)
+
+
+def test_settings_are_immutable_and_reject_unknown_fields():
+    s = Settings()
+    with pytest.raises(Exception):
+        s.log_level = "DEBUG"  # type: ignore[misc]
+    with pytest.raises(Exception):
+        Settings(unknown_field=1)  # type: ignore[call-arg]
+
+
+def test_env_file_parsing_and_precedence(tmp_path: Path):
+    env_file = tmp_path / ".env"
+    env_file.write_text("# comment\nKDP_LOG_LEVEL=WARNING\nKDP_MARKETPLACE='amazon.com'\nnot a pair\n", encoding="utf-8")
+    assert read_env_file(env_file) == {"KDP_LOG_LEVEL": "WARNING", "KDP_MARKETPLACE": "amazon.com"}
+    assert load_settings(env={}, env_file=env_file).log_level == "WARNING"
+    # real environment wins over the file
+    assert load_settings(env={"KDP_LOG_LEVEL": "ERROR"}, env_file=env_file).log_level == "ERROR"
+    assert read_env_file(tmp_path / "missing.env") == {}
+
+
+def test_public_summary_has_no_secret_fields():
+    summary = Settings().public_summary()
+    joined = " ".join(summary).lower()
+    assert "password" not in joined and "key" not in joined
+    assert summary["Max external API spend (USD)"] == "0"

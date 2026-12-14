@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+env/
+
+# Local configuration and secrets (never commit keys)
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+secrets.toml
+.streamlit/secrets.toml
+
+# Application data: database, backups, logs, manuscripts, covers, exports
+data/
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+*.bak
+logs/
+exports/
+uploads/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

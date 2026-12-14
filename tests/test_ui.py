@@ -1,0 +1,114 @@
+"""UI tests using Streamlit's headless AppTest runner (no browser, no network)."""
+
+import streamlit as st
+from streamlit.testing.v1 import AppTest
+
+from kdp_autopilot.ui.navigation import HEALTH_SECTION, PHASES, SECTIONS, all_sections
+from tests.conftest import PROJECT_ROOT
+
+REQUIRED_NAV = [
+    "Dashboard", "Market Scanner", "Opportunities", "Research Library", "Book Factory", "Manuscript Editor",
+    "Cover Studio", "Originality Guard", "Quality Control", "KDP Listing Builder", "Publishing Manager",
+    "Sales Analytics", "Settings",
+]
+
+
+def test_navigation_matches_spec_order():
+    assert [s.title for s in SECTIONS] == REQUIRED_NAV
+
+
+def test_navigation_keys_unique_and_phases_valid():
+    keys = [s.key for s in all_sections()]
+    assert len(keys) == len(set(keys))
+    valid = {n for n, _ in PHASES}
+    assert all(s.phase in valid for s in all_sections())
+    # Only Phase 1 sections are marked as built
+    assert {s.key for s in all_sections() if s.built} == {"dashboard", "settings", HEALTH_SECTION.key}
+    assert all(s.phase == 1 for s in all_sections() if s.built)
+
+
+def _app(tmp_path, monkeypatch) -> AppTest:
+    from kdp_autopilot.config import reset_settings_cache
+    monkeypatch.setenv("KDP_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("KDP_ENVIRONMENT", "test")
+    monkeypatch.chdir(tmp_path)  # no stray .env is read
+    reset_settings_cache()
+    st.cache_resource.clear()
+    return AppTest.from_file(str(PROJECT_ROOT / "app.py"), default_timeout=30)
+
+
+def test_app_starts_and_dashboard_renders(tmp_path, monkeypatch):
+    at = _app(tmp_path, monkeypatch).run()
+    assert not at.exception, at.exception
+    assert at.title[0].value == "Dashboard"
+    labels = [m.label for m in at.metric]
+    assert labels == ["Book projects", "Niches", "Competitors recorded", "External AI spend"]
+    assert at.metric[0].value == "0"
+    assert any("System status: PASS" in s.value for s in at.success)
+    assert (tmp_path / "data" / "kdp_autopilot.db").exists()
+
+
+PAGE_SCRIPT = """
+from kdp_autopilot.services.bootstrap import bootstrap
+from kdp_autopilot.ui import pages
+from kdp_autopilot.ui.navigation import all_sections
+ctx = bootstrap()
+section = {{s.key: s for s in all_sections()}}["{key}"]
+if section.key == "system-health":
+    pages.render_health(ctx)
+elif section.key == "settings":
+    pages.render_settings(ctx)
+else:
+    pages.render_planned(section)
+"""
+
+
+def _page(tmp_path, monkeypatch, key) -> AppTest:
+    _app(tmp_path, monkeypatch)  # same isolated environment
+    return AppTest.from_string(PAGE_SCRIPT.format(key=key), default_timeout=30)
+
+
+def test_health_page_renders_checks(tmp_path, monkeypatch):
+    at = _page(tmp_path, monkeypatch, "system-health").run()
+    assert not at.exception, at.exception
+    assert at.title[0].value == "System Health"
+    text = " ".join(m.value for m in at.markdown)
+    for name in ("Database connection", "Referential integrity", "Cost control"):
+        assert name in text
+    assert "FAIL]" not in text
+    assert len(at.button) == 1  # the only control, and it re-runs the checks
+    at.button[0].click().run()
+    assert not at.exception
+
+
+def test_planned_page_is_honest_and_has_no_controls(tmp_path, monkeypatch):
+    at = _page(tmp_path, monkeypatch, "publishing-manager").run()
+    assert not at.exception, at.exception
+    assert "Not built yet" in at.info[0].value and "Phase 6" in at.info[0].value
+    assert len(at.button) == 0 and len(at.text_input) == 0
+
+
+def test_settings_page_shows_cost_limits(tmp_path, monkeypatch):
+    at = _page(tmp_path, monkeypatch, "settings").run()
+    assert not at.exception, at.exception
+    assert at.title[0].value == "Settings"
+    assert len(at.button) == 0
+    df = at.dataframe[0].value
+    row = df[df["Setting"] == "Max external API spend (USD)"]
+    assert row["Value"].iloc[0] == "0"
+
+
+def test_every_planned_section_renders(tmp_path, monkeypatch):
+    for section in SECTIONS:
+        if section.built:
+            continue
+        at = _page(tmp_path, monkeypatch, section.key).run()
+        assert not at.exception, (section.key, at.exception)
+        assert f"Phase {section.phase}" in at.info[0].value
+
+
+def test_bad_config_shows_error_instead_of_crashing(tmp_path, monkeypatch):
+    at = _app(tmp_path, monkeypatch)
+    monkeypatch.setenv("KDP_MAX_EXTERNAL_API_SPEND_USD", "10")
+    at.run()
+    assert at.error and "could not start" in at.error[0].value

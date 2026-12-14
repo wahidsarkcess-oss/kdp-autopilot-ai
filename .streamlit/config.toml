@@ -1,0 +1,11 @@
+[server]
+# Local use by default. Do not expose publicly until owner authentication exists (Phase 6/8).
+address = "localhost"
+headless = true
+maxUploadSize = 25
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+base = "light"
