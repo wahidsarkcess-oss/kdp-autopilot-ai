@@ -1,6 +1,6 @@
 """Shared enumerations.
 
-Only the vocabulary is defined in Phase 1. Rules about which status may follow
+Vocabulary shared across phases. Rules about which status may follow
 which (and the owner-approval workflow) are built in Phase 6.
 """
 
@@ -59,3 +59,51 @@ class BookFormat(str, Enum):
     HARDCOVER = "HARDCOVER"
     AUDIOBOOK = "AUDIOBOOK"
     OTHER = "OTHER"
+
+
+class ScoreFactor(str, Enum):
+    """The seven opportunity-scoring factors from the spec."""
+
+    READER_DEMAND = "READER_DEMAND"
+    COMPETITION = "COMPETITION"
+    CONTENT_GAPS = "CONTENT_GAPS"
+    PRICING = "PRICING"
+    EVIDENCE_QUALITY = "EVIDENCE_QUALITY"
+    PRODUCTION_FEASIBILITY = "PRODUCTION_FEASIBILITY"
+    LONG_TERM_RELEVANCE = "LONG_TERM_RELEVANCE"
+
+
+SCORE_FACTOR_LABELS: dict[ScoreFactor, str] = {
+    ScoreFactor.READER_DEMAND: "Estimated reader demand",
+    ScoreFactor.COMPETITION: "Competition opportunity",
+    ScoreFactor.CONTENT_GAPS: "Reader problems and content gaps",
+    ScoreFactor.PRICING: "Pricing potential",
+    ScoreFactor.EVIDENCE_QUALITY: "Evidence quality",
+    ScoreFactor.PRODUCTION_FEASIBILITY: "Production feasibility",
+    ScoreFactor.LONG_TERM_RELEVANCE: "Long-term relevance",
+}
+
+
+class ScoreStatus(str, Enum):
+    SCORED = "SCORED"
+    INSUFFICIENT_DATA = "INSUFFICIENT_DATA"
+
+
+class Confidence(str, Enum):
+    HIGH = "HIGH"
+    MEDIUM = "MEDIUM"
+    LOW = "LOW"
+
+
+class Recommendation(str, Enum):
+    PURSUE = "PURSUE"
+    INVESTIGATE_FURTHER = "INVESTIGATE_FURTHER"
+    NOT_RECOMMENDED = "NOT_RECOMMENDED"
+    GATHER_MORE_DATA = "GATHER_MORE_DATA"
+
+
+class Freshness(str, Enum):
+    FRESH = "FRESH"  # newest evidence 30 days old or less
+    AGING = "AGING"  # 31-90 days
+    STALE = "STALE"  # older than 90 days
+    UNKNOWN = "UNKNOWN"  # no dated evidence

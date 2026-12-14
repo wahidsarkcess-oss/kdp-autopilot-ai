@@ -34,6 +34,7 @@ from sqlalchemy import Connection, Engine, inspect, text
 
 from kdp_autopilot.db.base import Base
 from kdp_autopilot.db import models  # noqa: F401  (registers models on Base.metadata)
+from kdp_autopilot.db.schema_v1 import V1_STATEMENTS
 from kdp_autopilot.logging_setup import get_logger
 
 log = get_logger("db.migrations")
@@ -53,11 +54,38 @@ class Migration:
 
 
 def _baseline(connection: Connection) -> None:
-    Base.metadata.create_all(connection)
+    # Replays the frozen v1 DDL, never the current models, so later model
+    # changes cannot leak into the v1 step.
+    for statement in V1_STATEMENTS:
+        connection.exec_driver_sql(statement)
+
+
+_V2_COMPETITOR_COLUMNS = (
+    "ALTER TABLE competitors ADD COLUMN asin VARCHAR(10)",
+    "ALTER TABLE competitors ADD COLUMN best_sellers_rank INTEGER CONSTRAINT ck_competitors_bsr_positive "
+    "CHECK (best_sellers_rank IS NULL OR best_sellers_rank >= 1)",
+    "ALTER TABLE competitors ADD COLUMN page_count INTEGER CONSTRAINT ck_competitors_page_count_positive "
+    "CHECK (page_count IS NULL OR page_count >= 1)",
+    "ALTER TABLE competitors ADD COLUMN publication_date DATE",
+    "CREATE UNIQUE INDEX uq_competitors_niche_asin ON competitors (niche_id, asin)",
+)
+
+
+def _phase2_market_intelligence(connection: Connection) -> None:
+    for statement in _V2_COMPETITOR_COLUMNS:
+        connection.exec_driver_sql(statement)
+    for model in (models.CompetitorSnapshot, models.NicheEvidence, models.OpportunityScore):
+        model.__table__.create(connection)
 
 
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(1, "Phase 1 baseline: settings, audit, AI usage, niches, research, competitors, projects", _baseline),
+    Migration(
+        2,
+        "Phase 2 market intelligence: competitor ASIN/rank/pages/publication date, snapshots, "
+        "niche evidence, opportunity scores",
+        _phase2_market_intelligence,
+    ),
 )
 LATEST_VERSION = MIGRATIONS[-1].version
 
