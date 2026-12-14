@@ -38,7 +38,7 @@ def _health_summary(report: HealthReport) -> None:
 
 def render_dashboard(ctx: AppContext) -> None:
     st.title("Dashboard")
-    st.caption(f"{APP_NAME} v{__version__} · Phase {CURRENT_PHASE} foundation · Marketplace: {ctx.settings.marketplace}")
+    st.caption(f"{APP_NAME} v{__version__} · Phases 1-{CURRENT_PHASE} built · Marketplace: {ctx.settings.marketplace}")
 
     with session_scope(ctx.session_factory) as session:
         stats = dashboard_stats(session)

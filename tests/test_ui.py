@@ -3,6 +3,7 @@
 import streamlit as st
 from streamlit.testing.v1 import AppTest
 
+from kdp_autopilot import CURRENT_PHASE
 from kdp_autopilot.ui.navigation import HEALTH_SECTION, PHASES, SECTIONS, all_sections
 from tests.conftest import PROJECT_ROOT
 
@@ -22,9 +23,11 @@ def test_navigation_keys_unique_and_phases_valid():
     assert len(keys) == len(set(keys))
     valid = {n for n, _ in PHASES}
     assert all(s.phase in valid for s in all_sections())
-    # Only Phase 1 sections are marked as built
-    assert {s.key for s in all_sections() if s.built} == {"dashboard", "settings", HEALTH_SECTION.key}
-    assert all(s.phase == 1 for s in all_sections() if s.built)
+    # Exactly the sections of the phases built so far are marked as built
+    assert {s.key for s in all_sections() if s.built} == {
+        "dashboard", "settings", HEALTH_SECTION.key, "market-scanner", "opportunities", "research-library",
+    }
+    assert all(s.built == (s.phase <= CURRENT_PHASE) for s in all_sections())
 
 
 def _app(tmp_path, monkeypatch) -> AppTest:
