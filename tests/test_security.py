@@ -25,17 +25,31 @@ def test_no_hardcoded_secrets_in_source():
         assert not pattern.search(path.read_text(encoding="utf-8")), path
 
 
+# The only module allowed to open a network connection is the optional local
+# Ollama client, which refuses any host that is not loopback or private.
+NETWORK_ALLOWED = {PROJECT_ROOT / "kdp_autopilot" / "ai" / "ollama.py": {"urllib.request"}}
+
+
 def test_no_network_calls_in_code():
-    # Phases 1-2 must not contact Amazon, KDP or any AI service.
+    # The app must not contact Amazon, KDP or any cloud AI service.
     banned = ("requests", "httpx", "urllib.request", "urllib3", "http.client", "socket", "aiohttp",
-              "selenium", "playwright", "kdp.amazon")
+              "selenium", "playwright", "kdp.amazon", "anthropic", "openai")
     import_re = re.compile(r"^\s*(?:import|from)\s+([\w.]+)", re.M)
     for path in (PROJECT_ROOT / "kdp_autopilot").rglob("*.py"):
         source = path.read_text(encoding="utf-8")
         imported = import_re.findall(source)
+        allowed = NETWORK_ALLOWED.get(path, set())
         for token in banned:
+            if token in allowed:
+                continue
             assert not any(mod == token or mod.startswith(token + ".") for mod in imported), f"{token} in {path}"
         assert "kdp.amazon" not in source, path
+
+
+def test_only_the_ollama_client_imports_urllib_request():
+    import_re = re.compile(r"^\s*(?:import|from)\s+urllib\.request\b", re.M)
+    users = {p for p in (PROJECT_ROOT / "kdp_autopilot").rglob("*.py") if import_re.search(p.read_text("utf-8"))}
+    assert users == set(NETWORK_ALLOWED)
 
 
 def test_amazon_links_are_only_built_in_the_url_parser():
