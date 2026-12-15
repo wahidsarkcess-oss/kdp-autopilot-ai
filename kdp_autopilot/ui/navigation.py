@@ -45,7 +45,7 @@ SECTIONS: tuple[Section, ...] = (
             "Owner sign-in, approval tied to exact file versions, publishing checklist, guided KDP steps, "
             "status tracking and ASINs.", built=True),
     Section("sales-analytics", "Sales Analytics", ":material/monitoring:", 7,
-            "Import KDP reports, royalties, expenses and profit dashboards."),
+            "Import KDP reports, royalties, KENP, expenses and profit dashboards, with export.", built=True),
     Section("settings", "Settings", ":material/settings:", 1,
             "Effective configuration and cost-control limits.", built=True),
 )

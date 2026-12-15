@@ -14,8 +14,13 @@ Phase 5 (production studio): configurable KDP spec profile, DOCX, print-ready
 interior PDF, Kindle EPUB, front cover PNG, Kindle cover JPG, paperback
 full-cover PDF, research and QC report PDFs, and formatting validation of the
 generated files.
+Phase 6 (KDP management): listing builder, owner password approval tied to
+exact file versions, publishing checklist, guided KDP steps and status tracking.
+Phase 7 (business analytics): KDP report CSV import with duplicate detection,
+royalty and KENP calculations, sales dashboards, expenses, profit estimates
+and report export.
 """
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"
 APP_NAME = "KDP AUTOPILOT AI"
-CURRENT_PHASE = 6
+CURRENT_PHASE = 7

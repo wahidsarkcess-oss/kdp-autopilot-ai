@@ -158,6 +158,13 @@ def _phase6_kdp_management(connection: Connection) -> None:
         )
 
 
+def _phase7_business_analytics(connection: Connection) -> None:
+    # Order matters: records reference imports; identifiers and expenses reference projects.
+    for model in (models.SalesImport, models.SalesRecord, models.SalesIdentifier, models.KenpRate,
+                  models.RoyaltyPayment, models.Expense):
+        model.__table__.create(connection)
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(1, "Phase 1 baseline: settings, audit, AI usage, niches, research, competitors, projects", _baseline),
     Migration(
@@ -189,6 +196,12 @@ MIGRATIONS: tuple[Migration, ...] = (
         "Phase 6 KDP management: owner login and sessions, listing versions, publication approvals, "
         "publication status events, publications (ASINs), quality report link to the listing checked",
         _phase6_kdp_management,
+    ),
+    Migration(
+        7,
+        "Phase 7 business analytics: sales report imports and lines, identifier links, KENP rates, "
+        "royalty payments, expenses",
+        _phase7_business_analytics,
     ),
 )
 LATEST_VERSION = MIGRATIONS[-1].version

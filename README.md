@@ -5,9 +5,41 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Primary marketplace: Amazon.com. Zero recurring API cost by
 default.
 
-> **Status: Phase 6 (KDP management) complete.** Phases 1-6 are built.
-> Every later section in the app says plainly which phase delivers it and has
-> no controls until then. Phase 7 starts only on the owner's go-ahead.
+> **Status: Phase 7 (business analytics) complete.** Phases 1-7 are built.
+> Phase 8 (security hardening, backups, deployment) starts only on the owner's
+> go-ahead.
+
+## What Phase 7 delivers
+
+The Sales Analytics page. **Nothing here contacts Amazon or KDP.** You download
+reports from KDP's Reports page yourself, save them as CSV and import them.
+
+| Area | What is real and tested |
+| --- | --- |
+| Report import | `analytics/kdp_reports.py` reads three KDP report kinds saved as CSV: the royalty report (units sold, refunded, net units, list, offer and delivery or printing cost, royalty type, transaction type, royalty, currency), the KENP read report (pages read) and the orders report (paid and free units). It finds the header row below any title lines, accepts common column-name variants, skips total rows, reads daily dates (2026-11-14, 11/14/2026) and monthly ones (2026-11, Nov 2026), and refuses future dates, unknown marketplaces, currencies that do not match the marketplace, and unit counts that do not add up, naming the row. Files up to 10 MB and 50,000 rows. Download a blank template for each kind. |
+| No double counting | The same file (same SHA-256) is refused while its earlier import is active. Each line gets a key (report kind, period, book, marketplace, format, royalty and transaction type); a line already counted from another file is skipped as a duplicate. When the same line comes with **different** figures (a corrected report) the import stops until you choose: use the newer figures or keep the ones already counted. Exactly one line counts per key. Withdrawing an import (with a reason) stops its lines counting and lets any line it replaced count again. Imported lines can never be changed or deleted (database triggers), so the record of what was imported is complete. When a month has daily and monthly lines for the same book, monthly figures use the monthly lines. |
+| Missing is never zero | Blank figures are stored as unknown and shown as "unknown". Every total says how many lines had no value, and a total with no known value is unknown. A month with no royalty report imported is listed as unknown, not zero. KENP royalties stay unknown until you enter that month's per-page rate. |
+| Royalties | `analytics/royalties.py` recalculates each royalty line from its prices and plan (Kindle 70%: offer price minus delivery cost times 70%; Kindle 35%: offer price times 35%; print: list price times the rate minus printing cost; free promotions: zero) and shows where KDP's figure differs. KENP royalty = pages read times the rate you enter. Estimated royalties (reports plus KENP) and paid royalties (payments you record) are separate everywhere. |
+| Dashboards | Profit in USD (estimated royalties, paid royalties, expenses, estimated profit, profit on paid), net profit by month, revenue trend, monthly and daily performance, book comparison and royalties by title, format comparison, marketplaces, best-performing niches and expenses by category, with filters for dates, books, marketplaces and formats. Charts use Plotly; unknown values are gaps, not zeros. |
+| Books and niches | Report lines are matched to your book projects by ASIN or ISBN: your own links first, then ASINs recorded in Publishing Manager, then the paperback ISBN in a KDP listing. Matched books count under their niche. Unmatched identifiers are listed for you to link. |
+| Expenses and payments | Add, change and delete expenses (advertising, cover design, editing, illustration, ISBNs, author copies, software, marketing, other), for one book or the business; import them from CSV. An entry with the same date, amount, category, book, description and vendor is refused unless you say it is a real second expense. Record royalty payments by month and marketplace or import them from CSV; a payment already recorded is skipped; references that look like bank or card numbers are refused. Every change is in the audit log. |
+| Currencies | Money is kept in each line's own currency and never converted. Profit is worked out in USD only; lines and expenses in other currencies are listed separately and left out of profit with a note. |
+| Export | A business report as Markdown or PDF, and CSV files for monthly and daily performance, royalties by title, formats, marketplaces, niches, profit by month, the sales lines, royalty checks, expenses and payments. Blank CSV cells mean unknown; text cells are protected against spreadsheet formulas. |
+
+### Using Sales Analytics
+
+1. On KDP's Reports page, download your royalty report (and the KENP and
+   orders reports if you want them). Open each in a spreadsheet and save the
+   sheet you need as CSV.
+2. **Import reports**: upload the CSV, read the preview (new lines, lines
+   already counted, lines with different figures, rows with problems), choose
+   which figures count if asked, then "Import report".
+3. **Royalties and payments**: enter the KENP per-page rate KDP published for
+   each month, and record what KDP paid you.
+4. **Expenses**: add your costs, or import them from CSV.
+5. **Books**: link any ASIN or ISBN the app could not match to a book.
+6. **Dashboard** and **Export**: pick dates and filters, read the figures and
+   download the reports.
 
 ## What Phase 6 delivers
 
@@ -264,12 +296,19 @@ kdp_autopilot/
   services/publishing.py     Approval, invalidation, statuses, checklist, ASINs, export
   owner_cli.py               Set or reset the owner password from the terminal
   ui/kdp_pages.py            KDP Listing Builder, Publishing Manager
+  analytics/values.py        Numbers, money in micro-units, dates, marketplaces, ASIN/ISBN
+  analytics/kdp_reports.py   KDP report CSV reading, line keys for duplicate detection
+  analytics/royalties.py     Royalty recalculation, KENP royalty, known/unknown sums
+  analytics/ledger_csv.py    Expense and payment CSV reading
+  analytics/aggregate.py     Dashboard tables, monthly profit, unknown months
+  analytics/export.py        CSV tables and the Markdown business report
+  services/sales.py          Imports, duplicates, withdrawal, book matching, KENP rates, payments, expenses
+  ui/analytics_pages.py      Sales Analytics
 tests/                       pytest suite
 .streamlit/config.toml       Local-only server settings
 ```
 
-UI, database, services and domain vocabulary are separate packages. A later
-phase adds an `analytics/` package beside them.
+UI, database, services, analytics and domain vocabulary are separate packages.
 
 ## Install
 
@@ -350,7 +389,7 @@ transaction, after the file is backed up to `data/backups/`. To add a
 migration, append a `Migration` to `MIGRATIONS` in `kdp_autopilot/db/migrations.py`
 with explicit DDL, and add a test that upgrades from the previous version.
 
-Current schema version: **6**. Version 2 adds ASIN, Best Sellers Rank, page
+Current schema version: **7**. Version 2 adds ASIN, Best Sellers Rank, page
 count and publication date to `competitors` (unique ASIN per niche) and the
 `competitor_snapshots`, `niche_evidence` and `opportunity_scores` tables.
 Version 3 links `projects` to the opportunity score they started from and adds
@@ -365,7 +404,10 @@ the production build it used. Version 6 adds `owner_accounts` (one row),
 `owner_sessions`, `listing_versions` and `publication_events` (append-only),
 `publication_approvals` (no deletes; approved fields can never change) and
 `publications` (unique ASIN), and links each quality report to the listing it
-used. Older databases upgrade automatically on first start, after a backup.
+used. Version 7 adds `sales_imports` (no deletes; only a withdrawal can be
+recorded), `sales_records` (append-only), `sales_identifiers`, `kenp_rates`,
+`royalty_payments` and `expenses`. Older databases upgrade automatically on
+first start, after a backup.
 
 ## Safety rules built in from the start
 
@@ -380,13 +422,33 @@ used. Older databases upgrade automatically on first start, after a backup.
 - A crashing or missing check reports FAIL or NOT_EVALUABLE, never PASS.
 - Originality results never claim legal clearance; serious findings block approval until resolved, and human review is required.
 - Uploaded pictures are decoded and re-encoded before storage; stored files are checked against their SHA-256 hash before they are offered for download or used by Quality Control.
+- Sales reports are only files you import; imported lines are append-only, the same file or line is never counted twice, and missing figures are never treated as zero.
 - Only the signed-in owner, after re-entering the password, can approve publication. The approval is tied to exact versions and file hashes and is cancelled by any change. Nothing is submitted automatically; the KDP website is only shown as a link.
 
 ## Test results
 
 `python -m pytest` on Python 3.13, Streamlit 1.68, SQLAlchemy 2.1, Pydantic 2.14,
 pandas 3.0, RapidFuzz 3.14, scikit-learn 1.10, pyspellchecker 0.9, Pillow 13.0,
-python-docx 1.2, ReportLab 5.1, EbookLib 0.21, pypdf 7.4: **445 passed**.
+python-docx 1.2, ReportLab 5.1, EbookLib 0.21, pypdf 7.4, Plotly 7.2: **525 passed**.
+
+The 445 tests from Phases 1-6 still pass (six were updated for the v7 schema
+and because Sales Analytics is now built, so the "not built yet" page is
+tested with a made-up section), plus 80 for Phase 7: number, money and date
+reading, marketplaces and ASIN/ISBN spelling, royalty, KENP and orders report
+reading (header search, total rows, column variants, defaults, bad rows with
+row numbers, repeated lines, size limits), royalty recalculation for Kindle
+70% and 35%, paperback and free promotions, KENP royalty, expense and payment
+CSVs, duplicate imports (same file refused, same lines in another file
+skipped, conflicts needing a choice, use-newer and keep-existing, withdrawal
+restoring the older line, re-import after withdrawal), append-only triggers,
+daily and monthly lines not added together, unknown figures and months never
+becoming zero, KENP royalty unknown until a rate is entered, book and niche
+matching by link, ASIN and listing ISBN, paid versus estimated royalties,
+expense add, change, delete and duplicate checks, other currencies left out of
+USD profit, the Markdown, PDF and CSV exports, filters, a v6 to v7 upgrade, and
+headless UI tests of the page (import preview, duplicate refusal, conflict
+choice, dashboard and charts, withdrawal, forms and export). The app was also
+started with `streamlit run` and the Sales Analytics page answered.
 
 The 364 tests from Phases 1-5 still pass (seven were updated for the v6
 schema, the owner setup code at start, the two new pages and the KDP address
@@ -435,7 +497,12 @@ started with `streamlit run` and its health endpoint answered `ok`.
 - Listing checks are rule-based (word lists, patterns and comparisons with your book and research). They cannot judge whether a description is fair or appealing; you confirm that yourself.
 - The draft description is plain and built from your own premise and chapter titles; expect to rewrite it.
 - Settings are read-only in the UI; change them through environment variables.
-- Sales and expenses are added by Phase 7, through the upgrade process.
+- Sales Analytics reads CSV only. KDP gives XLSX workbooks: save each sheet as CSV first. The column names it accepts come from KDP's report layout as known when this was written and were not checked against live KDP downloads; a renamed column is reported as missing rather than guessed. Report layouts in other languages are not read.
+- Royalty recalculation uses the published plan percentages and the prices in the report. VAT, KDP's own rounding, price changes within a period, expanded distribution and region-specific rules can make it differ; a difference is a prompt to check, not proof of an error.
+- No currency conversion: profit is USD only and other currencies are listed separately. KENP royalties need you to enter the KDP Select per-page rate for each month and marketplace.
+- Estimated royalties are what the reports say was earned, not what KDP paid; paid royalties are only what you record. The app cannot tell whether a month's report is complete, and it treats a month as covered once any royalty report line for it is imported.
+- A month covered by a royalty report but with no lines for a marketplace counts as zero for that marketplace, because KDP's report lists every marketplace with sales.
+- Page-read royalties are included in a month's estimate only when you imported a KENP report for it; the app cannot tell whether a book is in KDP Select.
 - Ollama was tested only against a simulated server, not a real one. Answer quality depends on the model you run.
 - Originality checks only compare against what the app holds: your comparison library, your other books and recorded competitor titles. They cannot search the web or other published books, so a clean result is not proof of originality and never legal clearance.
 - The trademark and character lists are short and not complete; add your own terms to the watch list.
@@ -461,8 +528,8 @@ started with `streamlit run` and its health endpoint answered `ok`.
 - Research reports are Markdown, CSV, JSON and PDF.
 - No restore command yet (backups are plain SQLite files; restore by copying one back while the app is stopped). Backup and restore tooling is Phase 8.
 - Streamlit's responsive layout was checked through headless tests, not on a physical iPhone.
-- Plotly (analytics) is not installed yet, by design.
 
 ## Next phase
 
-**Phase 7** (sales analytics) waits for the owner's go-ahead.
+**Phase 8** (security hardening, backups and restore, deployment) waits for the
+owner's go-ahead.

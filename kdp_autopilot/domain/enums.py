@@ -363,3 +363,60 @@ PUBLICATION_FORMAT_LABELS: dict[PublicationFormat, str] = {
     PublicationFormat.KINDLE: "Kindle eBook",
     PublicationFormat.PAPERBACK: "Paperback",
 }
+
+
+# --- Phase 7: business analytics ---------------------------------------------------------
+
+class SalesReportKind(str, Enum):
+    """Which KDP report a sales line came from."""
+
+    ROYALTY = "ROYALTY"  # estimated royalties (units sold, refunds, royalty per line)
+    KENP = "KENP"  # Kindle Edition Normalized Pages read (Kindle Unlimited / KDP Select)
+    ORDERS = "ORDERS"  # units ordered (dashboard orders report)
+
+
+SALES_REPORT_KIND_LABELS: dict[SalesReportKind, str] = {
+    SalesReportKind.ROYALTY: "Royalty report (estimated royalties)",
+    SalesReportKind.KENP: "KENP read report (pages read)",
+    SalesReportKind.ORDERS: "Orders report (units ordered)",
+}
+
+
+class PeriodGranularity(str, Enum):
+    DAY = "DAY"
+    MONTH = "MONTH"
+
+
+class SalesImportStatus(str, Enum):
+    ACTIVE = "ACTIVE"
+    WITHDRAWN = "WITHDRAWN"  # its lines no longer count; kept for the audit trail
+
+
+class ExpenseCategory(str, Enum):
+    ADVERTISING = "ADVERTISING"
+    COVER_DESIGN = "COVER_DESIGN"
+    EDITING = "EDITING"
+    ILLUSTRATION = "ILLUSTRATION"
+    ISBN = "ISBN"
+    AUTHOR_COPIES = "AUTHOR_COPIES"
+    SOFTWARE = "SOFTWARE"
+    MARKETING = "MARKETING"
+    OTHER = "OTHER"
+
+
+EXPENSE_CATEGORY_LABELS: dict[ExpenseCategory, str] = {
+    ExpenseCategory.ADVERTISING: "Advertising (for example Amazon Ads)",
+    ExpenseCategory.COVER_DESIGN: "Cover design",
+    ExpenseCategory.EDITING: "Editing and proofreading",
+    ExpenseCategory.ILLUSTRATION: "Illustration and images",
+    ExpenseCategory.ISBN: "ISBNs",
+    ExpenseCategory.AUTHOR_COPIES: "Author copies and proofs",
+    ExpenseCategory.SOFTWARE: "Software and tools",
+    ExpenseCategory.MARKETING: "Other marketing",
+    ExpenseCategory.OTHER: "Other",
+}
+
+
+class EntrySource(str, Enum):
+    MANUAL = "MANUAL"
+    CSV_IMPORT = "CSV_IMPORT"

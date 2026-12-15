@@ -22,9 +22,10 @@ their description TXT and metadata JSON files), publication approvals tied to
 exact versions and file hashes, publication status events and publications
 (ASIN per format); quality reports record the listing version they checked.
 
-The remaining tables named in the spec (sales, expenses) are added in the
-phase that uses them, through the schema-upgrade process in
-``kdp_autopilot.db.migrations``.
+Phase 7 (schema v7): sales report imports and their lines (estimated
+royalties, KENP pages read, units ordered), the owner's identifier-to-book
+links, KENP per-page rates, royalty payments (paid, kept apart from
+estimates) and expenses.
 
 Design rules applied here:
 * Missing data stays NULL. Rating, review count and price are nullable so an
@@ -53,12 +54,18 @@ from sqlalchemy import (
     UniqueConstraint,
     event,
 )
+from sqlalchemy import text as text_clause
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from kdp_autopilot.db.base import Base, TimestampMixin, new_uuid, utcnow
 from kdp_autopilot.domain.enums import (
     AIDisclosure,
     AssetKind,
+    EntrySource,
+    ExpenseCategory,
+    PeriodGranularity,
+    SalesImportStatus,
+    SalesReportKind,
     PublicationFormat,
     BookFormat,
     BookType,
@@ -891,9 +898,210 @@ class Publication(TimestampMixin, Base):
     notes: Mapped[str | None] = mapped_column(Text)
 
 
+# --- Phase 7: business analytics --------------------------------------------------------
+# Money is held in micro-units of its own currency (1 unit = 1_000_000) and never converted.
+
+class SalesImport(Base):
+    """One imported KDP report file. Withdrawing it stops its lines counting; nothing is deleted."""
+
+    __tablename__ = "sales_imports"
+    __table_args__ = (
+        CheckConstraint("length(file_sha256) = 64", name="file_sha256_length"),
+        CheckConstraint("status = 'ACTIVE' OR withdrawn_reason IS NOT NULL", name="withdrawal_has_reason"),
+        # The same file cannot be active twice.
+        Index("uq_sales_imports_active_file", "file_sha256", unique=True, sqlite_where=text_clause("status = 'ACTIVE'")),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    filename: Mapped[str] = mapped_column(String(200), nullable=False)
+    file_sha256: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    report_kind: Mapped[SalesReportKind] = mapped_column(_enum(SalesReportKind, "sales_report_kind"), nullable=False)
+    period_start: Mapped[date | None] = mapped_column(Date)
+    period_end: Mapped[date | None] = mapped_column(Date)
+    rows_in_file: Mapped[int] = mapped_column(Integer, nullable=False)
+    added_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    duplicate_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    replaced_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    kept_older_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    error_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    column_map_json: Mapped[str] = mapped_column(Text, nullable=False)
+    warnings_json: Mapped[str] = mapped_column(Text, nullable=False)
+    errors_json: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[SalesImportStatus] = mapped_column(_enum(SalesImportStatus, "sales_import_status"),
+                                                      default=SalesImportStatus.ACTIVE, nullable=False)
+    imported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    imported_by: Mapped[str] = mapped_column(String(100), nullable=False)
+    withdrawn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    withdrawn_reason: Mapped[str | None] = mapped_column(Text)
+
+    records: Mapped[list[SalesRecord]] = relationship(back_populates="sales_import",
+                                                      foreign_keys="SalesRecord.import_id")
+
+
+class SalesRecord(Base):
+    """One line of a KDP report. Append-only (triggers): nothing about a line can change.
+
+    ``line_key`` identifies the line across files (report kind, period, book,
+    marketplace, format, royalty and transaction type, occurrence);
+    ``value_hash`` covers its figures. Unknown figures stay NULL.
+
+    Several active imports can hold a line with the same key (the same report
+    imported again inside a bigger file, or a corrected report). Only one of
+    them counts: the one with the highest ``precedence``. A line from a newer
+    report that the owner chose to use gets its import id; a line the owner
+    chose not to use, or an exact duplicate, gets minus its import id, so the
+    line already counted keeps counting. Withdrawing an import lets the next
+    line in order count again, so nothing is ever counted twice or lost.
+    """
+
+    __tablename__ = "sales_records"
+    __table_args__ = (
+        CheckConstraint("length(line_key) = 64", name="line_key_length"),
+        CheckConstraint("units_sold IS NULL OR units_sold >= 0", name="units_sold_non_negative"),
+        CheckConstraint("units_refunded IS NULL OR units_refunded >= 0", name="units_refunded_non_negative"),
+        CheckConstraint("free_units IS NULL OR free_units >= 0", name="free_units_non_negative"),
+        CheckConstraint("kenp_pages IS NULL OR kenp_pages >= 0", name="kenp_pages_non_negative"),
+        CheckConstraint("period_end >= period_start", name="period_order"),
+        CheckConstraint("precedence <> 0", name="precedence_not_zero"),
+        Index("ix_sales_records_line_key", "line_key"),
+        Index("ix_sales_records_period", "period_start"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    import_id: Mapped[int] = mapped_column(ForeignKey("sales_imports.id", ondelete="RESTRICT"), nullable=False,
+                                           index=True)
+    source_row: Mapped[int] = mapped_column(Integer, nullable=False)
+    kind: Mapped[SalesReportKind] = mapped_column(_enum(SalesReportKind, "sales_record_kind"), nullable=False)
+    line_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    value_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    period_start: Mapped[date] = mapped_column(Date, nullable=False)
+    period_end: Mapped[date] = mapped_column(Date, nullable=False)
+    granularity: Mapped[PeriodGranularity] = mapped_column(_enum(PeriodGranularity, "period_granularity"),
+                                                           nullable=False)
+    title: Mapped[str | None] = mapped_column(String(500))
+    author: Mapped[str | None] = mapped_column(String(300))
+    identifier: Mapped[str | None] = mapped_column(String(13), index=True)
+    marketplace: Mapped[str | None] = mapped_column(String(50))
+    book_format: Mapped[BookFormat | None] = mapped_column(_enum(BookFormat, "sales_book_format"))
+    royalty_type: Mapped[str | None] = mapped_column(String(50))
+    transaction_type: Mapped[str | None] = mapped_column(String(100))
+    units_sold: Mapped[int | None] = mapped_column(Integer)
+    units_refunded: Mapped[int | None] = mapped_column(Integer)
+    net_units: Mapped[int | None] = mapped_column(Integer)
+    units_ordered: Mapped[int | None] = mapped_column(Integer)
+    free_units: Mapped[int | None] = mapped_column(Integer)
+    kenp_pages: Mapped[int | None] = mapped_column(Integer)
+    list_price_micros: Mapped[int | None] = mapped_column(Integer)
+    offer_price_micros: Mapped[int | None] = mapped_column(Integer)
+    delivery_cost_micros: Mapped[int | None] = mapped_column(Integer)
+    manufacturing_cost_micros: Mapped[int | None] = mapped_column(Integer)
+    royalty_micros: Mapped[int | None] = mapped_column(Integer)
+    currency: Mapped[str | None] = mapped_column(String(3))
+    precedence: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    sales_import: Mapped[SalesImport] = relationship(back_populates="records", foreign_keys=[import_id])
+
+
+class SalesIdentifier(Base):
+    """The owner's link from an ASIN or ISBN in KDP reports to one of their book projects."""
+
+    __tablename__ = "sales_identifiers"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    identifier: Mapped[str] = mapped_column(String(13), nullable=False, unique=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="RESTRICT"), nullable=False,
+                                            index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    created_by: Mapped[str] = mapped_column(String(100), nullable=False)
+
+
+class KenpRate(TimestampMixin, Base):
+    """KDP Select per-page rate for one month and marketplace, as the owner reads it from KDP."""
+
+    __tablename__ = "kenp_rates"
+    __table_args__ = (
+        UniqueConstraint("month", "marketplace", name="uq_kenp_rates_month_marketplace"),
+        CheckConstraint("rate_micros_per_page > 0", name="rate_positive"),
+        CheckConstraint("CAST(strftime('%d', month) AS INTEGER) = 1", name="month_is_first_day"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    month: Mapped[date] = mapped_column(Date, nullable=False)
+    marketplace: Mapped[str] = mapped_column(String(50), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    rate_micros_per_page: Mapped[int] = mapped_column(Integer, nullable=False)
+    note: Mapped[str | None] = mapped_column(Text)
+
+
+class RoyaltyPayment(Base):
+    """Royalties KDP actually paid (finalized), kept apart from the estimates in the reports."""
+
+    __tablename__ = "royalty_payments"
+    __table_args__ = (
+        CheckConstraint("CAST(strftime('%d', royalty_month) AS INTEGER) = 1", name="month_is_first_day"),
+        CheckConstraint("length(fingerprint) = 64", name="fingerprint_length"),
+        UniqueConstraint("fingerprint", name="uq_royalty_payments_fingerprint"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    royalty_month: Mapped[date] = mapped_column(Date, nullable=False, index=True)  # month the sales happened
+    marketplace: Mapped[str] = mapped_column(String(50), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    amount_micros: Mapped[int] = mapped_column(Integer, nullable=False)
+    paid_on: Mapped[date | None] = mapped_column(Date)
+    reference: Mapped[str | None] = mapped_column(String(200))
+    note: Mapped[str | None] = mapped_column(Text)
+    source: Mapped[EntrySource] = mapped_column(_enum(EntrySource, "payment_source"), nullable=False)
+    fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    created_by: Mapped[str] = mapped_column(String(100), nullable=False)
+
+
+class Expense(TimestampMixin, Base):
+    """A business expense, optionally for one book. Money in micro-units of its currency."""
+
+    __tablename__ = "expenses"
+    __table_args__ = (
+        CheckConstraint("amount_micros > 0", name="amount_positive"),
+        CheckConstraint("length(fingerprint) = 64", name="fingerprint_length"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    spent_on: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    amount_micros: Mapped[int] = mapped_column(Integer, nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    category: Mapped[ExpenseCategory] = mapped_column(_enum(ExpenseCategory, "expense_category"), nullable=False)
+    project_id: Mapped[str | None] = mapped_column(ForeignKey("projects.id", ondelete="RESTRICT"), index=True)
+    description: Mapped[str] = mapped_column(String(500), nullable=False)
+    vendor: Mapped[str | None] = mapped_column(String(200))
+    source: Mapped[EntrySource] = mapped_column(_enum(EntrySource, "expense_source"), nullable=False)
+    fingerprint: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+
+    project: Mapped[Project | None] = relationship()
+
+
 # Immutability triggers. Attached to the tables so they are created both for a
 # fresh database (create_all) and by the v3 migration (Table.create).
 IMMUTABILITY_TRIGGERS: dict[str, tuple[str, ...]] = {
+    "sales_records": (
+        "CREATE TRIGGER trg_sales_records_no_delete BEFORE DELETE ON sales_records "
+        "BEGIN SELECT RAISE(ABORT, 'sales lines cannot be deleted; withdraw their import instead'); END",
+        "CREATE TRIGGER trg_sales_records_no_update BEFORE UPDATE ON sales_records "
+        "BEGIN SELECT RAISE(ABORT, 'sales lines are append-only'); END",
+    ),
+    "sales_imports": (
+        "CREATE TRIGGER trg_sales_imports_no_delete BEFORE DELETE ON sales_imports "
+        "BEGIN SELECT RAISE(ABORT, 'imports cannot be deleted; withdraw them instead'); END",
+        "CREATE TRIGGER trg_sales_imports_withdrawn BEFORE UPDATE ON sales_imports "
+        "WHEN OLD.status = 'WITHDRAWN' "
+        "BEGIN SELECT RAISE(ABORT, 'a withdrawn import cannot be changed'); END",
+        "CREATE TRIGGER trg_sales_imports_frozen BEFORE UPDATE ON sales_imports "
+        "WHEN NEW.file_sha256 IS NOT OLD.file_sha256 OR NEW.report_kind IS NOT OLD.report_kind "
+        "OR NEW.imported_at IS NOT OLD.imported_at OR NEW.added_count IS NOT OLD.added_count "
+        "OR NEW.filename IS NOT OLD.filename OR NEW.status NOT IN ('ACTIVE', 'WITHDRAWN') "
+        "BEGIN SELECT RAISE(ABORT, 'only the withdrawal of an import can be recorded'); END",
+    ),
     "listing_versions": (
         "CREATE TRIGGER trg_listing_versions_no_update BEFORE UPDATE ON listing_versions "
         "BEGIN SELECT RAISE(ABORT, 'listing versions are append-only'); END",

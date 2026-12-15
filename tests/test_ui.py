@@ -27,7 +27,7 @@ def test_navigation_keys_unique_and_phases_valid():
     assert {s.key for s in all_sections() if s.built} == {
         "dashboard", "settings", HEALTH_SECTION.key, "market-scanner", "opportunities", "research-library",
         "book-factory", "manuscript-editor", "cover-studio", "originality-guard", "quality-control",
-        "kdp-listing-builder", "publishing-manager",
+        "kdp-listing-builder", "publishing-manager", "sales-analytics",
     }
     assert all(s.built == (s.phase <= CURRENT_PHASE) for s in all_sections())
 
@@ -86,8 +86,17 @@ def test_health_page_renders_checks(tmp_path, monkeypatch):
     assert not at.exception
 
 
+PLANNED_SCRIPT = """
+from kdp_autopilot.ui import pages
+from kdp_autopilot.ui.navigation import Section
+pages.render_planned(Section("future", "Future page", ":material/schedule:", 7, "Something for a later phase."))
+"""
+
+
 def test_planned_page_is_honest_and_has_no_controls(tmp_path, monkeypatch):
-    at = _page(tmp_path, monkeypatch, "sales-analytics").run()
+    # Every navigation section is built after Phase 7, so the placeholder is checked with a made-up section.
+    _app(tmp_path, monkeypatch)
+    at = AppTest.from_string(PLANNED_SCRIPT, default_timeout=30).run()
     assert not at.exception, at.exception
     assert "Not built yet" in at.info[0].value and "Phase 7" in at.info[0].value
     assert len(at.button) == 0 and len(at.text_input) == 0

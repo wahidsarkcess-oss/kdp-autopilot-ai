@@ -4,12 +4,31 @@ from __future__ import annotations
 
 import sqlite3
 
+PHASE7_TABLES = ("sales_records", "sales_imports", "sales_identifiers", "kenp_rates", "royalty_payments",
+                 "expenses")
 PHASE6_TABLES = ("publications", "publication_events", "publication_approvals", "listing_versions",
                  "owner_sessions", "owner_accounts")
 
 
+def _drop_tables(con: sqlite3.Connection, tables: tuple[str, ...]) -> None:
+    marks = ", ".join("?" for _ in tables)
+    for (trigger,) in con.execute(f"SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name IN ({marks})",
+                                  tables).fetchall():
+        con.execute(f"DROP TRIGGER {trigger}")
+    for table in tables:
+        con.execute(f"DROP TABLE IF EXISTS {table}")
+
+
+def make_like_phase6(con: sqlite3.Connection) -> None:
+    """Remove the Phase 7 tables and triggers and the v7 version row."""
+    _drop_tables(con, PHASE7_TABLES)
+    con.execute("DELETE FROM schema_version WHERE version = 7")
+    con.commit()
+
+
 def make_like_phase5(con: sqlite3.Connection) -> None:
-    """Remove the Phase 6 tables, triggers and quality report column, keeping every quality report."""
+    """Remove the Phase 6 and 7 tables, triggers and quality report column, keeping every quality report."""
+    make_like_phase6(con)
     sql = con.execute("SELECT sql FROM sqlite_master WHERE name = 'quality_reports'").fetchone()[0]
     sql = sql.replace("\tlisting_version_id INTEGER, \n", "")
     sql = sql.replace(", \n\tCONSTRAINT fk_quality_reports_listing_version_id_listing_versions FOREIGN KEY"
