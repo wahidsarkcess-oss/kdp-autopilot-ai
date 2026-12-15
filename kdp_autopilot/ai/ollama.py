@@ -177,6 +177,20 @@ class OllamaProvider(AIProvider):
             message = f"Ollama is running and '{self.options.model}' is installed."
         return ConnectionReport(True, message, str(version) if version else None, models, available)
 
+    def embed(self, texts: list[str], model: str | None = None) -> list[list[float]]:
+        """Embedding vectors from a local Ollama embedding model (used by the optional originality check)."""
+        name = (model or self.options.model or "").strip()
+        if not name:
+            raise ProviderUnavailable("Choose an Ollama embedding model first.")
+        if not texts:
+            return []
+        payload = self._call("POST", "/api/embed", {"model": name, "input": list(texts)}, self.options.timeout_seconds)
+        vectors = payload.get("embeddings")
+        if (not isinstance(vectors, list) or len(vectors) != len(texts)
+                or not all(isinstance(v, list) and v and all(isinstance(x, (int, float)) for x in v) for v in vectors)):
+            raise ProviderError("Ollama returned embeddings in an unexpected shape.")
+        return [[float(x) for x in v] for v in vectors]
+
     def generate(self, request: GenerationRequest) -> GenerationResult:
         if not self.options.model:
             raise ProviderUnavailable("Choose an Ollama model in the AI provider settings first.")

@@ -113,6 +113,18 @@ def _phase3_book_factory(connection: Connection) -> None:
         model.__table__.create(connection)
 
 
+def _phase4_originality_quality(connection: Connection) -> None:
+    # Order matters: quality_reports references originality_reports and compliance_declarations.
+    for model in (
+        models.ComparisonDocument,
+        models.OriginalityReport,
+        models.OriginalityFinding,
+        models.ComplianceDeclaration,
+        models.QualityReport,
+    ):
+        model.__table__.create(connection)
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(1, "Phase 1 baseline: settings, audit, AI usage, niches, research, competitors, projects", _baseline),
     Migration(
@@ -126,6 +138,12 @@ MIGRATIONS: tuple[Migration, ...] = (
         "Phase 3 book factory: generation requests, book ideas, manuscripts, chapters, "
         "chapter revisions, manuscript versions, project opportunity score",
         _phase3_book_factory,
+    ),
+    Migration(
+        4,
+        "Phase 4 originality and quality: comparison library, originality reports and findings, "
+        "compliance declarations, quality reports",
+        _phase4_originality_quality,
     ),
 )
 LATEST_VERSION = MIGRATIONS[-1].version

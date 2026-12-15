@@ -1,0 +1,611 @@
+"""Quality Control checks (spec section 9): content, formatting and compliance.
+
+Every check returns PASS, WARNING, FAIL or NOT_EVALUABLE. A check that cannot
+run is NOT_EVALUABLE, never PASS. ``owner_confirmable`` marks the few
+NOT_EVALUABLE results that the owner's signed review can cover (for example
+fact checking, which no offline tool can do). Every other NOT_EVALUABLE result
+blocks publishing approval until the data it needs exists (formatting needs the
+Phase 5 production files; the book description needs the Phase 6 listing).
+
+These are rule-based screens. They do not replace an editor or KDP's own review.
+"""
+
+from __future__ import annotations
+
+import re
+import statistics
+from collections import Counter
+from collections.abc import Sequence
+from dataclasses import asdict, dataclass, field
+from functools import lru_cache
+
+from kdp_autopilot.domain.enums import (
+    AIDisclosure,
+    BookType,
+    CheckStatus,
+    QualityCategory,
+    RevisionSource,
+    RightsBasis,
+)
+from kdp_autopilot.factory.guards import STYLE_IMITATION, find_boilerplate, find_placeholders, normalize_title
+from kdp_autopilot.quality.originality import FICTION_TYPES, citation_inventory, title_score, worst
+from kdp_autopilot.quality.reference_lists import ADULT_THEMES
+from kdp_autopilot.quality.text import (
+    ChapterText,
+    normalize,
+    plain_text,
+    prose_paragraphs,
+    sentences,
+    syllables,
+    words,
+)
+
+ENGINE_VERSION = "4.0"
+AI_SOURCES = {RevisionSource.MANUAL_CLAUDE, RevisionSource.OLLAMA}
+# KDP limits change; these are configurable starting values. Check KDP's current guidance.
+TITLE_SUBTITLE_MAX_CHARS = 200
+LONG_SENTENCE_WORDS = 45
+MIN_WORDS_BY_TYPE = {BookType.NONFICTION_GUIDE: 2500, BookType.EDUCATIONAL: 2500, BookType.WORKBOOK: 1000,
+                     BookType.CHILDRENS_STORY: 100, BookType.ACTIVITY_BOOK: 0, BookType.JOURNAL_PLANNER: 0}
+PHASE5 = "Needs the production files (interior PDF, EPUB and cover) that Phase 5, the Production Studio, creates."
+PHASE6 = "Needs the KDP listing (description, keywords, categories) that Phase 6, the KDP Listing Builder, creates."
+
+
+@dataclass(frozen=True)
+class QualityCheck:
+    category: QualityCategory
+    key: str
+    name: str
+    status: CheckStatus
+    detail: str
+    evidence: tuple[str, ...] = ()
+    owner_confirmable: bool = False
+
+    @property
+    def blocks_approval(self) -> bool:
+        if self.status == CheckStatus.FAIL:
+            return True
+        return self.status == CheckStatus.NOT_EVALUABLE and not self.owner_confirmable
+
+    def to_dict(self) -> dict:
+        data = asdict(self)
+        data.update(category=self.category.value, status=self.status.value, evidence=list(self.evidence),
+                    blocks_approval=self.blocks_approval)
+        return data
+
+
+@dataclass(frozen=True)
+class Declaration:
+    rights_basis: RightsBasis
+    ai_text: AIDisclosure
+    ai_images: AIDisclosure
+    ai_translation: AIDisclosure
+
+
+@dataclass(frozen=True)
+class OriginalitySummary:
+    report_id: int
+    status: CheckStatus
+    open_blocking: int
+    open_warnings: int
+    reviewed: bool
+
+
+@dataclass(frozen=True)
+class QualityInput:
+    title: str
+    subtitle: str | None
+    book_type: BookType | None
+    chapters: Sequence[ChapterText]  # chapters with text in this version
+    toc_titles: Sequence[str]  # every chapter in the table of contents, in order
+    missing_chapters: Sequence[str] = ()
+    chapter_validation: dict[str, CheckStatus] = field(default_factory=dict)  # title -> structure check result
+    target_reader: str | None = None
+    reading_level: str | None = None
+    age_range: str | None = None
+    revision_sources: frozenset[RevisionSource] = frozenset()  # every source in the text's revision history
+    declaration: Declaration | None = None
+    originality: OriginalitySummary | None = None
+    competitor_titles: Sequence[str] = ()
+    competitor_authors: Sequence[str] = ()
+    spelling_allowlist: frozenset[str] = frozenset()
+
+
+def _c(key: str, name: str, status: CheckStatus, detail: str, evidence=(), *, confirmable=False):
+    return QualityCheck(QualityCategory.CONTENT, key, name, status, detail, tuple(evidence), confirmable)
+
+
+def _p(key: str, name: str, status: CheckStatus, detail: str, evidence=(), *, confirmable=False):
+    return QualityCheck(QualityCategory.COMPLIANCE, key, name, status, detail, tuple(evidence), confirmable)
+
+
+def _all_text(data: QualityInput) -> str:
+    return "\n\n".join(c.content for c in data.chapters)
+
+
+def _prose(data: QualityInput) -> str:
+    return "\n\n".join("\n\n".join(prose_paragraphs(c.content)) for c in data.chapters)
+
+
+# --- content ------------------------------------------------------------------------------
+
+_REPEATED_WORD = re.compile(r"\b(\w+)\s+\1\b", re.I)
+_A_AN = re.compile(r"\b(a|an)\s+([A-Za-z]+)", re.I)
+_SPACE_BEFORE_PUNCT = re.compile(r"\w\s+[,.;:!?](?:\s|$)")
+_MULTI_PUNCT = re.compile(r"[!?]{2,}")
+_AN_EXCEPTIONS = ("hour", "honest", "honor", "honour", "heir", "herb")
+_A_EXCEPTIONS = ("uni", "use", "usu", "uti", "eu", "one", "once", "ure", "uro")
+
+
+def _article_problem(article: str, word: str) -> bool:
+    w = word.lower()
+    vowel = w[0] in "aeiou"
+    if article.lower() == "a":
+        return vowel and not w.startswith(_A_EXCEPTIONS)
+    return (not vowel and not w.startswith(_AN_EXCEPTIONS)) or w.startswith(_A_EXCEPTIONS)
+
+
+def check_grammar(data: QualityInput) -> QualityCheck:
+    prose = _prose(data)
+    if not prose.strip():
+        return _c("grammar", "Grammar", CheckStatus.NOT_EVALUABLE, "No prose to check.", confirmable=True)
+    issues: list[str] = []
+    for m in _REPEATED_WORD.finditer(prose):
+        if m.group(1).lower() not in ("that", "had", "is", "very", "bye", "no", "so", "ha"):
+            issues.append(f"Repeated word: '{m.group(0)}'")
+    for m in _A_AN.finditer(prose):
+        if _article_problem(m.group(1), m.group(2)):
+            issues.append(f"Check the article: '{m.group(0)}'")
+    for m in _SPACE_BEFORE_PUNCT.finditer(prose):
+        issues.append(f"Space before punctuation: '{m.group(0).strip()}'")
+    for m in _MULTI_PUNCT.finditer(prose):
+        issues.append(f"Repeated punctuation: '{m.group(0)}'")
+    long_sentences = 0
+    for sentence in sentences(prose):
+        stripped = sentence.lstrip("\"'“‘(")
+        if stripped and stripped[0].isalpha() and stripped[0].islower():
+            issues.append(f"Sentence starts in lower case: '{sentence[:50]}'")
+        if len(words(sentence)) > LONG_SENTENCE_WORDS:
+            long_sentences += 1
+        if sentence.count("(") != sentence.count(")"):
+            issues.append(f"Unbalanced brackets: '{sentence[:50]}'")
+    if long_sentences:
+        issues.append(f"{long_sentences} sentence(s) longer than {LONG_SENTENCE_WORDS} words")
+    note = " Basic rule checks only; this is not a full grammar review."
+    if not issues:
+        return _c("grammar", "Grammar", CheckStatus.PASS, "No rule-based grammar problems found." + note)
+    return _c("grammar", "Grammar", CheckStatus.WARNING, f"{len(issues)} possible problem(s)." + note, issues[:15])
+
+
+@lru_cache(maxsize=1)
+def _spellchecker():
+    from spellchecker import SpellChecker  # pure-Python, offline dictionary (US English)
+    return SpellChecker(language="en")
+
+
+def check_spelling(data: QualityInput) -> QualityCheck:
+    try:
+        checker = _spellchecker()
+    except Exception as exc:  # noqa: BLE001 - a missing dictionary is NOT_EVALUABLE, never PASS
+        return _c("spelling", "Spelling", CheckStatus.NOT_EVALUABLE, f"The spelling dictionary is unavailable ({exc}).",
+                  confirmable=True)
+    tokens = [w for w in words(plain_text(_prose(data)))]
+    if not tokens:
+        return _c("spelling", "Spelling", CheckStatus.NOT_EVALUABLE, "No prose to check.", confirmable=True)
+    allow = {a.lower() for a in data.spelling_allowlist}
+    candidates = []
+    for token in tokens:
+        if any(ch.isdigit() for ch in token) or any(ch.isupper() for ch in token):
+            continue  # numbers and proper nouns / acronyms are skipped
+        for part in normalize(token).replace("’", "'").split("-"):
+            part = part.strip("'")
+            if len(part) > 2 and "'" not in part and part not in allow:
+                candidates.append(part)
+    unknown = checker.unknown(set(candidates))
+    if not unknown:
+        return _c("spelling", "Spelling", CheckStatus.PASS,
+                  f"No unknown words among {len(tokens):,} (US English dictionary; names are skipped).")
+    counts = Counter(c for c in candidates if c in unknown)
+    rate = sum(counts.values()) / len(tokens)
+    listed = [f"{w} ({n}x)" + (f" → {checker.correction(w)}?" if checker.correction(w) not in (None, w) else "")
+              for w, n in counts.most_common(15)]
+    status = CheckStatus.FAIL if rate > 0.03 else CheckStatus.WARNING
+    return _c("spelling", "Spelling", status,
+              f"{len(unknown)} unknown word(s), {rate:.1%} of all words. Add correct terms to your spelling list.",
+              listed)
+
+
+def readability_scores(text: str) -> tuple[float, float] | None:
+    sents = sentences(text)
+    tokens = words(text)
+    if len(tokens) < 30 or not sents:
+        return None
+    syl = sum(syllables(w) for w in tokens)
+    wps, spw = len(tokens) / len(sents), syl / len(tokens)
+    ease = 206.835 - 1.015 * wps - 84.6 * spw
+    grade = 0.39 * wps + 11.8 * spw - 15.59
+    return round(ease, 1), round(grade, 1)
+
+
+def age_bounds(age_range: str | None) -> tuple[int, int] | None:
+    nums = [int(n) for n in re.findall(r"\d+", age_range or "")]
+    if not nums:
+        return None
+    return (min(nums), max(nums))
+
+
+def max_grade_for(data: QualityInput) -> tuple[float, str]:
+    bounds = age_bounds(data.age_range)
+    if bounds and bounds[1] <= 18:
+        return max(1.0, bounds[1] - 5.0), f"ages {data.age_range}"
+    return 12.0, "a general adult reader"
+
+
+def check_readability(data: QualityInput) -> QualityCheck:
+    scores = readability_scores(plain_text(_prose(data)))
+    if scores is None:
+        return _c("readability", "Readability", CheckStatus.NOT_EVALUABLE, "Too little prose to measure.",
+                  confirmable=True)
+    ease, grade = scores
+    limit, who = max_grade_for(data)
+    detail = f"Flesch reading ease {ease}, US grade level {grade}. Suggested maximum for {who}: grade {limit:.0f}."
+    if grade > limit + 2:
+        return _c("readability", "Readability", CheckStatus.WARNING, detail + " The text may be too hard.")
+    return _c("readability", "Readability", CheckStatus.PASS, detail)
+
+
+def check_completeness(data: QualityInput) -> QualityCheck:
+    name = "Chapter completeness"
+    if not data.toc_titles:
+        return _c("completeness", name, CheckStatus.FAIL, "The book has no table of contents.")
+    if data.missing_chapters:
+        return _c("completeness", name, CheckStatus.FAIL,
+                  f"{len(data.missing_chapters)} of {len(data.toc_titles)} chapters have no text in this version.",
+                  data.missing_chapters)
+    failing = [t for t, s in data.chapter_validation.items() if s == CheckStatus.FAIL]
+    if failing:
+        return _c("completeness", name, CheckStatus.FAIL, "Chapters fail their structure checks.", failing)
+    short = [f"{c.title}: {len(words(c.content))} of {c.target_words} words" for c in data.chapters
+             if c.target_words and len(words(c.content)) < 0.6 * c.target_words]
+    warned = [t for t, s in data.chapter_validation.items() if s in (CheckStatus.WARNING, CheckStatus.NOT_EVALUABLE)]
+    if short or warned:
+        return _c("completeness", name, CheckStatus.WARNING,
+                  f"All {len(data.toc_titles)} chapters have text, but some need attention.",
+                  short + [f"{t}: structure check warnings" for t in warned])
+    return _c("completeness", name, CheckStatus.PASS, f"All {len(data.toc_titles)} chapters are written and pass "
+                                                      "their structure checks.")
+
+
+def check_repetition(data: QualityInput) -> QualityCheck:
+    sents = [" ".join(normalize(s).split()) for s in sentences(plain_text(_prose(data)))]
+    long_ones = [s for s in sents if len(s.split()) >= 8]
+    if not long_ones:
+        return _c("repetition", "Repetition", CheckStatus.NOT_EVALUABLE, "Too little prose to measure.",
+                  confirmable=True)
+    counts = Counter(long_ones)
+    repeated = {s: n for s, n in counts.items() if n > 1}
+    extra = sum(n - 1 for n in repeated.values())
+    if not repeated:
+        return _c("repetition", "Repetition", CheckStatus.PASS, f"No sentence is repeated ({len(long_ones)} checked).")
+    share = extra / len(long_ones)
+    examples = [f"{n}x: {s[:90]}" for s, n in sorted(repeated.items(), key=lambda kv: -kv[1])[:5]]
+    return _c("repetition", "Repetition", CheckStatus.WARNING,
+              f"{len(repeated)} sentence(s) appear more than once ({share:.0%} of sentences are repeats).", examples)
+
+
+def check_accuracy(data: QualityInput) -> QualityCheck:
+    return _c("accuracy", "Accuracy", CheckStatus.NOT_EVALUABLE,
+              "Facts cannot be verified automatically without trusted sources. Check every fact, figure, date and "
+              "name yourself, then confirm it in your review.", confirmable=True)
+
+
+_CLAIMS = (
+    r"\bguarantee[sd]?\b", r"\b(?:scientifically |clinically )?proven\b", r"\bcures?\b", r"\b100\s?%",
+    r"\balways works\b", r"\bnever fails\b", r"\bmiracle\b", r"\bdoctors (?:recommend|agree)\b",
+    r"\b(?:studies|research|science) (?:shows?|proves?)\b", r"\bexperts agree\b", r"\bget rich\b",
+    r"\blose \d+ (?:pounds|lbs|kg)\b", r"\brisk[- ]free\b", r"\bno side effects\b",
+)
+_CLAIM = re.compile("|".join(_CLAIMS), re.I)
+_STAT = re.compile(r"\b\d+(?:\.\d+)?\s?(?:%|percent\b)|\b\d+ (?:out of|in) (?:every )?\d+\b", re.I)
+_CITED = re.compile(r"\[\^[^\]]+\]|\(\s*[A-Z][^)]*\d{4}[a-z]?\)|https?://|\[SOURCE NEEDED", re.I)
+
+
+def check_unsupported_claims(data: QualityInput) -> QualityCheck:
+    hits = []
+    for chapter in data.chapters:
+        for sentence in sentences(chapter.content):
+            if _CITED.search(sentence):
+                continue
+            if m := _CLAIM.search(sentence):
+                hits.append(f"{chapter.title}: absolute claim '{m.group(0)}' in '{sentence[:80]}'")
+            elif m := _STAT.search(sentence):
+                hits.append(f"{chapter.title}: figure '{m.group(0)}' without a source in '{sentence[:80]}'")
+    if not hits:
+        return _c("unsupported_claims", "Unsupported claims", CheckStatus.PASS,
+                  "No absolute claims or unsourced statistics found (rule-based screen).")
+    return _c("unsupported_claims", "Unsupported claims", CheckStatus.WARNING,
+              f"{len(hits)} statement(s) need a source or softer wording.", hits[:15])
+
+
+def check_citation_integrity(data: QualityInput) -> QualityCheck:
+    inv = citation_inventory(data.chapters)
+    name = "Citation integrity"
+    problems_fail = [f"Footnote [^{k}] has no definition" for k in inv["missing_defs"]]
+    problems_fail += [f"Still marked: {m}" for m, _ in inv["source_needed"]]
+    problems_warn = [f"Link not usable: {u[:80]}" for u, _ in inv["bad_links"]]
+    problems_warn += [f"Footnote [^{k}] is never used" for k in inv["unused_defs"]]
+    if inv["author_year"] and not inv["has_reference_section"]:
+        problems_warn.append("Author-year citations but no References section")
+    total = len(inv["footnote_refs"]) + len(inv["links"]) + len(inv["author_year"])
+    if problems_fail:
+        return _c("citations", name, CheckStatus.FAIL, "Citations are incomplete.", problems_fail + problems_warn)
+    if problems_warn:
+        return _c("citations", name, CheckStatus.WARNING, "Some citations need attention.", problems_warn)
+    if not total:
+        return _c("citations", name, CheckStatus.PASS, "The book cites no sources, and nothing is marked as needing one.")
+    return _c("citations", name, CheckStatus.PASS,
+              f"{total} citation(s) are structurally complete. The app never opens links; check each source yourself.")
+
+
+def _is_childrens(data: QualityInput) -> bool:
+    bounds = age_bounds(data.age_range)
+    return data.book_type in (BookType.CHILDRENS_STORY, BookType.ACTIVITY_BOOK) or bool(bounds and bounds[1] <= 12)
+
+
+def check_audience(data: QualityInput) -> QualityCheck:
+    name = "Audience suitability"
+    if not (data.target_reader or "").strip():
+        return _c("audience", name, CheckStatus.NOT_EVALUABLE, "No target reader is recorded for this book.")
+    if not _is_childrens(data):
+        return _c("audience", name, CheckStatus.PASS,
+                  f"Written for: {data.target_reader[:120]}. The adult-themes screen applies to children's books.")
+    if not age_bounds(data.age_range):
+        return _c("audience", name, CheckStatus.WARNING, "A children's book needs an age range in the reader profile.")
+    text = normalize(_all_text(data))
+    found = [t for t in ADULT_THEMES if re.search(rf"\b{re.escape(t)}\b", text)]
+    if found:
+        return _c("audience", name, CheckStatus.WARNING,
+                  f"Words that may not suit ages {data.age_range}: review them in context.", found)
+    return _c("audience", name, CheckStatus.PASS, f"No watched adult themes found for ages {data.age_range}.")
+
+
+_SPELLING_PAIRS = (("color", "colour"), ("favorite", "favourite"), ("organize", "organise"), ("center", "centre"),
+                   ("behavior", "behaviour"), ("gray", "grey"), ("analyze", "analyse"), ("practice", "practise"),
+                   ("traveled", "travelled"), ("program", "programme"), ("realize", "realise"), ("mold", "mould"))
+_VARIANTS = (("email", "e-mail"), ("online", "on-line"), ("website", "web site"), ("ebook", "e-book"),
+             ("wifi", "wi-fi"), ("okay", "ok"), ("healthcare", "health care"))
+
+
+def check_consistency(data: QualityInput) -> QualityCheck:
+    """Consistency across chapters (Book Factory stage 10)."""
+    name = "Consistency across chapters"
+    if len(data.chapters) < 2:
+        return _c("consistency", name, CheckStatus.NOT_EVALUABLE, "Needs at least two written chapters.",
+                  confirmable=True)
+    issues = []
+    for c in data.chapters:
+        first = c.content.strip().splitlines()[0] if c.content.strip() else ""
+        heading = first.lstrip("#").strip()
+        if not first.startswith("#"):
+            issues.append(f"{c.title}: no chapter heading")
+        elif normalize_title(heading) and normalize_title(c.title) and \
+                title_score(heading, c.title) < 80 and normalize_title(c.title) not in normalize_title(heading):
+            issues.append(f"Heading '{heading[:60]}' does not match the contents entry '{c.title}'")
+    text = normalize(_all_text(data))
+    for pair in _SPELLING_PAIRS + _VARIANTS:
+        used = [p for p in pair if re.search(rf"(?<![\w-]){re.escape(p)}(?![\w-])", text)]
+        if len(used) > 1:
+            issues.append("Mixed spellings: " + " / ".join(used))
+    lengths = [len(words(c.content)) for c in data.chapters]
+    median = statistics.median(lengths)
+    for c, n in zip(data.chapters, lengths):
+        if median and n < 0.3 * median:
+            issues.append(f"{c.title} is much shorter than the others ({n} words, median {median:.0f})")
+    if issues:
+        return _c("consistency", name, CheckStatus.WARNING, f"{len(issues)} inconsistency(ies) found.", issues[:15])
+    return _c("consistency", name, CheckStatus.PASS,
+              f"Headings match the contents, spelling is consistent and chapter lengths are balanced "
+              f"({len(data.chapters)} chapters).")
+
+
+def content_checks(data: QualityInput) -> list[QualityCheck]:
+    return [check_grammar(data), check_spelling(data), check_readability(data), check_completeness(data),
+            check_repetition(data), check_accuracy(data), check_unsupported_claims(data),
+            check_citation_integrity(data), check_audience(data), check_consistency(data)]
+
+
+# --- formatting (Phase 5 supplies the files) ---------------------------------------------
+
+FORMATTING_CHECKS: tuple[tuple[str, str], ...] = (
+    ("page_dimensions", "Page dimensions"), ("margins", "Margins"), ("gutter", "Gutter"), ("bleed", "Bleed"),
+    ("pagination", "Pagination"), ("font_embedding", "Font embedding"), ("image_resolution", "Image resolution"),
+    ("missing_pages", "Missing pages"), ("cover_dimensions", "Cover dimensions"),
+    ("epub_structure", "EPUB structural validation"),
+)
+
+
+def formatting_checks(data: QualityInput) -> list[QualityCheck]:
+    return [QualityCheck(QualityCategory.FORMATTING, key, name, CheckStatus.NOT_EVALUABLE, PHASE5)
+            for key, name in FORMATTING_CHECKS]
+
+
+# --- compliance ----------------------------------------------------------------------------
+
+def check_rights(data: QualityInput) -> QualityCheck:
+    name = "Rights ownership"
+    d = data.declaration
+    if d is None or d.rights_basis == RightsBasis.NOT_CONFIRMED:
+        return _p("rights", name, CheckStatus.NOT_EVALUABLE, "Record your rights declaration for this book.")
+    if data.originality and data.originality.open_blocking:
+        return _p("rights", name, CheckStatus.FAIL,
+                  "You declared the rights, but the Originality Guard has unresolved serious findings.")
+    if d.rights_basis == RightsBasis.OWN_WITH_LICENSED_MATERIAL:
+        return _p("rights", name, CheckStatus.WARNING, "Includes licensed material: keep your licences on file.")
+    if d.rights_basis == RightsBasis.PUBLIC_DOMAIN_BASED:
+        return _p("rights", name, CheckStatus.WARNING,
+                  "Public-domain based: KDP expects such books to be clearly differentiated and labelled.")
+    return _p("rights", name, CheckStatus.PASS, "You declared the content as your own original work.")
+
+
+def check_ai_disclosure(data: QualityInput) -> QualityCheck:
+    name = "AI-generated content disclosure"
+    ai_used = bool(data.revision_sources & AI_SOURCES)
+    d = data.declaration
+    used = ", ".join(sorted(s.value.replace("_", " ").lower() for s in data.revision_sources & AI_SOURCES))
+    if d is None:
+        return _p("ai_disclosure", name, CheckStatus.NOT_EVALUABLE,
+                  "Record whether AI tools created any text, images or translations."
+                  + (f" This app's records show chapter text from: {used}." if ai_used else ""))
+    if ai_used and d.ai_text != AIDisclosure.AI_GENERATED:
+        return _p("ai_disclosure", name, CheckStatus.FAIL,
+                  f"Chapter text in this book was created with an AI tool ({used}), so the text counts as "
+                  "AI-generated even after editing. Update the declaration.")
+    detail = (f"Text: {d.ai_text.value}, images: {d.ai_images.value}, translation: {d.ai_translation.value}. "
+              "Give the same answers in KDP's AI content questions when you publish.")
+    return _p("ai_disclosure", name, CheckStatus.PASS, detail)
+
+
+_PROMO = re.compile(r"\b(best[- ]?sell(?:er|ing)|#\s?1|number one|free|sale|discount|bonus|new release|"
+                    r"kindle unlimited|limited time)\b", re.I)
+
+
+def check_title_metadata(data: QualityInput) -> QualityCheck:
+    name = "Metadata: title and subtitle"
+    title, subtitle = (data.title or "").strip(), (data.subtitle or "").strip()
+    if not title:
+        return _p("metadata_title", name, CheckStatus.FAIL, "The book has no title.")
+    problems_fail, problems_warn = [], []
+    combined = f"{title} {subtitle}".strip()
+    if len(title) + len(subtitle) > TITLE_SUBTITLE_MAX_CHARS:
+        problems_fail.append(f"Title and subtitle are {len(title) + len(subtitle)} characters "
+                             f"(limit used here: {TITLE_SUBTITLE_MAX_CHARS}; check KDP's current limit)")
+    if m := _PROMO.search(combined):
+        problems_fail.append(f"Promotional wording '{m.group(0)}' is not allowed in a title")
+    if re.search(r"<[^>]+>|https?://|www\.", combined):
+        problems_fail.append("Markup or a web address in the title")
+    for author in data.competitor_authors:
+        if author and len(author.split()) >= 2 and author.lower() in combined.lower():
+            problems_fail.append(f"Names the competitor author '{author}'")
+    for other in data.competitor_titles:
+        if title_score(title, other) >= 95:
+            problems_fail.append(f"Same as the competitor title '{other}'")
+    if subtitle.count(",") >= 3 or subtitle.count("|") or subtitle.count(";") >= 2:
+        problems_warn.append("The subtitle looks like a keyword list")
+    counts = Counter(w.lower() for w in words(combined) if len(w) > 3)
+    if any(n >= 3 for n in counts.values()):
+        problems_warn.append("A word is repeated three or more times (keyword stuffing)")
+    if title.isupper() and len(title) > 4:
+        problems_warn.append("The title is all capitals")
+    if problems_fail:
+        return _p("metadata_title", name, CheckStatus.FAIL, "The title would break KDP metadata rules.",
+                  problems_fail + problems_warn)
+    if problems_warn:
+        return _p("metadata_title", name, CheckStatus.WARNING, "The title needs a look.", problems_warn)
+    return _p("metadata_title", name, CheckStatus.PASS, f"'{combined[:150]}' passes the title rules.")
+
+
+def check_listing_metadata(data: QualityInput) -> QualityCheck:
+    return _p("metadata_listing", "Metadata: description, keywords and categories", CheckStatus.NOT_EVALUABLE, PHASE6)
+
+
+_ADS = re.compile(r"\b(buy now|click here|order now|subscribe now|use (?:the )?code|coupon|"
+                  r"(?:5|five)[- ]star review)\b", re.I)
+
+
+def check_content_policy(data: QualityInput) -> QualityCheck:
+    name = "KDP content policy screen"
+    text = _all_text(data)
+    fails, warns = [], []
+    if found := find_placeholders(text):
+        fails.append("Placeholder text: " + ", ".join(found[:3]))
+    if found := find_boilerplate(text):
+        fails.append("AI assistant remarks: " + ", ".join(found[:3]))
+    if STYLE_IMITATION.search(text):
+        fails.append("Wording about imitating someone's style")
+    total = len(words(plain_text(text)))
+    minimum = MIN_WORDS_BY_TYPE.get(data.book_type, 2500) if data.book_type else 2500
+    if minimum and total < minimum:
+        warns.append(f"Only {total:,} words; books with very little content can disappoint readers "
+                     f"(guide used here: {minimum:,} for this type)")
+    links = len(re.findall(r"https?://|www\.", text))
+    if links and total and links / total > 0.01:
+        warns.append(f"{links} links in {total:,} words; KDP restricts link-heavy books")
+    if m := _ADS.search(text):
+        warns.append(f"Advertising or review-request wording: '{m.group(0)}'")
+    detail_note = " Rule-based screen; it is not KDP's own review."
+    if fails:
+        return _p("content_policy", name, CheckStatus.FAIL, "Content that KDP would reject." + detail_note,
+                  fails + warns)
+    if warns:
+        return _p("content_policy", name, CheckStatus.WARNING, "Content that may cause problems." + detail_note, warns)
+    return _p("content_policy", name, CheckStatus.PASS, "No placeholders, AI remarks, ads or link stuffing." + detail_note)
+
+
+def check_ip_risk(data: QualityInput) -> QualityCheck:
+    name = "Trademark and copyright risk"
+    o = data.originality
+    if o is None:
+        return _p("ip_risk", name, CheckStatus.NOT_EVALUABLE, "Run the Originality Guard on this version first.")
+    if o.open_blocking:
+        return _p("ip_risk", name, CheckStatus.FAIL,
+                  f"Originality report {o.report_id} has {o.open_blocking} unresolved serious finding(s).")
+    if o.open_warnings:
+        return _p("ip_risk", name, CheckStatus.WARNING,
+                  f"Originality report {o.report_id} has {o.open_warnings} open warning(s) to review.")
+    if o.status == CheckStatus.NOT_EVALUABLE:
+        return _p("ip_risk", name, CheckStatus.WARNING,
+                  f"Originality report {o.report_id} could not run every check; see the Originality Guard.")
+    return _p("ip_risk", name, CheckStatus.PASS,
+              f"Originality report {o.report_id} has no open findings. This is not legal clearance.")
+
+
+def check_target_audience(data: QualityInput) -> QualityCheck:
+    name = "Correct target audience"
+    if data.book_type is None:
+        return _p("target_audience", name, CheckStatus.NOT_EVALUABLE, "The book type is not set.")
+    if not (data.target_reader or "").strip():
+        return _p("target_audience", name, CheckStatus.NOT_EVALUABLE, "No target reader is recorded.")
+    bounds = age_bounds(data.age_range)
+    if data.book_type in FICTION_TYPES and not bounds:
+        return _p("target_audience", name, CheckStatus.FAIL,
+                  "Children's and activity books need an age range so KDP shows them to the right readers.")
+    if bounds and bounds[0] > bounds[1]:
+        return _p("target_audience", name, CheckStatus.FAIL, f"The age range '{data.age_range}' is not valid.")
+    scores = readability_scores(plain_text(_prose(data)))
+    if bounds and scores and scores[1] > max(1.0, bounds[1] - 5.0) + 3:
+        return _p("target_audience", name, CheckStatus.WARNING,
+                  f"The text reads at grade {scores[1]}, which is hard for ages {data.age_range}.")
+    who = f"ages {data.age_range}" if bounds else "adult readers"
+    return _p("target_audience", name, CheckStatus.PASS, f"Set for {who}: {data.target_reader[:120]}.")
+
+
+def check_description(data: QualityInput) -> QualityCheck:
+    return _p("description", "Accurate book description", CheckStatus.NOT_EVALUABLE, PHASE6)
+
+
+def compliance_checks(data: QualityInput) -> list[QualityCheck]:
+    return [check_rights(data), check_ai_disclosure(data), check_title_metadata(data), check_listing_metadata(data),
+            check_content_policy(data), check_ip_risk(data), check_target_audience(data), check_description(data)]
+
+
+@dataclass(frozen=True)
+class QualityResult:
+    checks: list[QualityCheck]
+
+    def category(self, category: QualityCategory) -> list[QualityCheck]:
+        return [c for c in self.checks if c.category == category]
+
+    def category_status(self, category: QualityCategory) -> CheckStatus:
+        return worst(c.status for c in self.category(category))
+
+    @property
+    def overall_status(self) -> CheckStatus:
+        return worst(c.status for c in self.checks)
+
+    @property
+    def blockers(self) -> list[QualityCheck]:
+        return [c for c in self.checks if c.blocks_approval]
+
+
+def run_quality(data: QualityInput) -> QualityResult:
+    return QualityResult(content_checks(data) + formatting_checks(data) + compliance_checks(data))

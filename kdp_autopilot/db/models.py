@@ -10,8 +10,10 @@ Phase 3 (schema v3): AI generation records (prompts and answers), book
 ideas (concepts), manuscripts, chapters, immutable chapter revisions and
 manuscript versions; projects link to the opportunity score they started from.
 
-The remaining tables named in the spec (originality and quality reports,
-assets, metadata, approvals, publications, sales, expenses) are added in the
+Phase 4 (schema v4): comparison library, originality reports and findings,
+quality reports and the owner's rights / AI-use declarations.
+
+The remaining tables named in the spec (assets, metadata, approvals, publications, sales, expenses) are added in the
 phase that uses them, through the schema-upgrade process in
 ``kdp_autopilot.db.migrations``.
 
@@ -46,16 +48,22 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from kdp_autopilot.db.base import Base, TimestampMixin, new_uuid, utcnow
 from kdp_autopilot.domain.enums import (
+    AIDisclosure,
     BookFormat,
     BookType,
     CheckStatus,
+    ComparisonRights,
     Confidence,
+    FindingResolution,
+    FindingSeverity,
     Freshness,
     GenerationStage,
     GenerationStatus,
+    OriginalityCheck,
     PublicationStatus,
     Recommendation,
     RevisionSource,
+    RightsBasis,
     ScoreFactor,
     ScoreStatus,
     SourceType,
@@ -487,6 +495,134 @@ class ManuscriptVersion(Base):
     manuscript: Mapped[Manuscript] = relationship(back_populates="versions")
 
 
+# --- Phase 4: originality and quality --------------------------------------------------
+
+class ComparisonDocument(Base):
+    """Lawful comparison material the owner adds for phrase matching (own work, public domain, licensed).
+
+    Never competitor interiors or reviews: the owner records why the text may be kept.
+    """
+
+    __tablename__ = "comparison_documents"
+    __table_args__ = (CheckConstraint("word_count >= 0", name="word_count_non_negative"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    author: Mapped[str | None] = mapped_column(String(300))
+    rights_basis: Mapped[ComparisonRights] = mapped_column(_enum(ComparisonRights, "comparison_rights"),
+                                                           nullable=False)
+    source_note: Mapped[str | None] = mapped_column(Text)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    word_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class OriginalityReport(Base):
+    """One run of the Originality Guard on one saved manuscript version."""
+
+    __tablename__ = "originality_reports"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="RESTRICT"), nullable=False, index=True)
+    manuscript_version_id: Mapped[int] = mapped_column(
+        ForeignKey("manuscript_versions.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    version_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    engine_version: Mapped[str] = mapped_column(String(20), nullable=False)
+    overall_status: Mapped[CheckStatus] = mapped_column(_enum(CheckStatus, "originality_status"), nullable=False)
+    checks_json: Mapped[str] = mapped_column(Text, nullable=False)  # per-check status and detail
+    settings_json: Mapped[str] = mapped_column(Text, nullable=False)  # thresholds and inputs used
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reviewed_by: Mapped[str | None] = mapped_column(String(100))
+    review_note: Mapped[str | None] = mapped_column(Text)
+
+    findings: Mapped[list[OriginalityFinding]] = relationship(back_populates="report",
+                                                               order_by="OriginalityFinding.id")
+    manuscript_version: Mapped[ManuscriptVersion] = relationship()
+
+
+class OriginalityFinding(Base):
+    """One finding with its source evidence and confidence. SERIOUS findings block publishing approval."""
+
+    __tablename__ = "originality_findings"
+    __table_args__ = (
+        CheckConstraint("resolution = 'OPEN' OR (resolution_note IS NOT NULL AND resolved_at IS NOT NULL)",
+                        name="resolution_has_note"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    report_id: Mapped[int] = mapped_column(ForeignKey("originality_reports.id", ondelete="RESTRICT"),
+                                           nullable=False, index=True)
+    check_key: Mapped[OriginalityCheck] = mapped_column(_enum(OriginalityCheck, "originality_check"), nullable=False)
+    severity: Mapped[FindingSeverity] = mapped_column(_enum(FindingSeverity, "finding_severity"), nullable=False)
+    confidence: Mapped[Confidence] = mapped_column(_enum(Confidence, "finding_confidence"), nullable=False)
+    blocking: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    location: Mapped[str | None] = mapped_column(String(300))
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    evidence_json: Mapped[str] = mapped_column(Text, nullable=False)
+    resolution: Mapped[FindingResolution] = mapped_column(
+        _enum(FindingResolution, "finding_resolution"), default=FindingResolution.OPEN, nullable=False
+    )
+    resolution_note: Mapped[str | None] = mapped_column(Text)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    resolved_by: Mapped[str | None] = mapped_column(String(100))
+
+    report: Mapped[OriginalityReport] = relationship(back_populates="findings")
+
+
+class QualityReport(Base):
+    """One quality-control run (content, formatting, compliance) on one saved manuscript version."""
+
+    __tablename__ = "quality_reports"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="RESTRICT"), nullable=False, index=True)
+    manuscript_version_id: Mapped[int] = mapped_column(
+        ForeignKey("manuscript_versions.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    originality_report_id: Mapped[int | None] = mapped_column(
+        ForeignKey("originality_reports.id", ondelete="RESTRICT"), index=True
+    )
+    declaration_id: Mapped[int | None] = mapped_column(
+        ForeignKey("compliance_declarations.id", ondelete="RESTRICT"), index=True
+    )
+    version_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    engine_version: Mapped[str] = mapped_column(String(20), nullable=False)
+    overall_status: Mapped[CheckStatus] = mapped_column(_enum(CheckStatus, "quality_status"), nullable=False)
+    content_status: Mapped[CheckStatus] = mapped_column(_enum(CheckStatus, "quality_content_status"), nullable=False)
+    formatting_status: Mapped[CheckStatus] = mapped_column(_enum(CheckStatus, "quality_formatting_status"),
+                                                           nullable=False)
+    compliance_status: Mapped[CheckStatus] = mapped_column(_enum(CheckStatus, "quality_compliance_status"),
+                                                           nullable=False)
+    checks_json: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reviewed_by: Mapped[str | None] = mapped_column(String(100))
+    review_note: Mapped[str | None] = mapped_column(Text)
+
+    manuscript_version: Mapped[ManuscriptVersion] = relationship()
+    originality_report: Mapped[OriginalityReport | None] = relationship()
+
+
+class ComplianceDeclaration(Base):
+    """The owner's rights and AI-use declaration for a project. Append-only: the newest one applies."""
+
+    __tablename__ = "compliance_declarations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="RESTRICT"), nullable=False, index=True)
+    rights_basis: Mapped[RightsBasis] = mapped_column(_enum(RightsBasis, "rights_basis"), nullable=False)
+    ai_text: Mapped[AIDisclosure] = mapped_column(_enum(AIDisclosure, "ai_text_disclosure"), nullable=False)
+    ai_images: Mapped[AIDisclosure] = mapped_column(_enum(AIDisclosure, "ai_images_disclosure"), nullable=False)
+    ai_translation: Mapped[AIDisclosure] = mapped_column(_enum(AIDisclosure, "ai_translation_disclosure"),
+                                                         nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text)
+    declared_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    declared_by: Mapped[str] = mapped_column(String(100), nullable=False)
+
+
 # Immutability triggers. Attached to the tables so they are created both for a
 # fresh database (create_all) and by the v3 migration (Table.create).
 IMMUTABILITY_TRIGGERS: dict[str, tuple[str, ...]] = {
@@ -495,6 +631,12 @@ IMMUTABILITY_TRIGGERS: dict[str, tuple[str, ...]] = {
         "BEGIN SELECT RAISE(ABORT, 'chapter revisions are immutable'); END",
         "CREATE TRIGGER trg_chapter_revisions_no_delete BEFORE DELETE ON chapter_revisions "
         "BEGIN SELECT RAISE(ABORT, 'chapter revisions are immutable'); END",
+    ),
+    "compliance_declarations": (
+        "CREATE TRIGGER trg_compliance_declarations_no_update BEFORE UPDATE ON compliance_declarations "
+        "BEGIN SELECT RAISE(ABORT, 'compliance declarations are append-only'); END",
+        "CREATE TRIGGER trg_compliance_declarations_no_delete BEFORE DELETE ON compliance_declarations "
+        "BEGIN SELECT RAISE(ABORT, 'compliance declarations are append-only'); END",
     ),
     "manuscript_versions": (
         "CREATE TRIGGER trg_manuscript_versions_locked BEFORE UPDATE ON manuscript_versions "

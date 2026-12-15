@@ -153,3 +153,101 @@ class RevisionSource(str, Enum):
     MANUAL_CLAUDE = "MANUAL_CLAUDE"
     OLLAMA = "OLLAMA"
     OWNER_EDIT = "OWNER_EDIT"
+
+
+# --- Phase 4: originality and quality -------------------------------------------------
+
+class FindingSeverity(str, Enum):
+    """How serious an originality finding is. SERIOUS findings block publishing approval."""
+
+    LOW = "LOW"
+    MEDIUM = "MEDIUM"
+    HIGH = "HIGH"
+    SERIOUS = "SERIOUS"
+
+
+class FindingResolution(str, Enum):
+    OPEN = "OPEN"
+    DISMISSED = "DISMISSED"  # owner reviewed it and recorded why it is not a problem
+
+
+class OriginalityCheck(str, Enum):
+    """The originality checks from spec section 8."""
+
+    INTERNAL_SIMILARITY = "INTERNAL_SIMILARITY"
+    CHAPTER_REPETITION = "CHAPTER_REPETITION"
+    PHRASE_MATCHING = "PHRASE_MATCHING"
+    TITLE_MATCHING = "TITLE_MATCHING"
+    CITATIONS = "CITATIONS"
+    QUOTATIONS = "QUOTATIONS"
+    TRADEMARK_RISK = "TRADEMARK_RISK"
+    COPYRIGHT_RISK = "COPYRIGHT_RISK"
+    CHARACTER_BRAND_SCREEN = "CHARACTER_BRAND_SCREEN"
+    EMBEDDING_SIMILARITY = "EMBEDDING_SIMILARITY"
+
+
+ORIGINALITY_CHECK_LABELS: dict[OriginalityCheck, str] = {
+    OriginalityCheck.INTERNAL_SIMILARITY: "Similarity to other documents (TF-IDF)",
+    OriginalityCheck.CHAPTER_REPETITION: "Chapter-to-chapter repetition",
+    OriginalityCheck.PHRASE_MATCHING: "Phrase matching against comparison material",
+    OriginalityCheck.TITLE_MATCHING: "Fuzzy title matching",
+    OriginalityCheck.CITATIONS: "Citation verification",
+    OriginalityCheck.QUOTATIONS: "Quotation checks",
+    OriginalityCheck.TRADEMARK_RISK: "Trademark-risk flags",
+    OriginalityCheck.COPYRIGHT_RISK: "Copyright-risk review",
+    OriginalityCheck.CHARACTER_BRAND_SCREEN: "Character and brand-reference screening",
+    OriginalityCheck.EMBEDDING_SIMILARITY: "Local embedding comparison (optional)",
+}
+
+
+class QualityCategory(str, Enum):
+    CONTENT = "CONTENT"
+    FORMATTING = "FORMATTING"
+    COMPLIANCE = "COMPLIANCE"
+
+
+class ComparisonRights(str, Enum):
+    """Why the owner may lawfully keep a comparison text in the library."""
+
+    OWN_WORK = "OWN_WORK"  # the owner's own earlier writing
+    PUBLIC_DOMAIN = "PUBLIC_DOMAIN"
+    LICENSED = "LICENSED"  # the owner holds a licence to use it
+    SHORT_EXCERPT = "SHORT_EXCERPT"  # a short excerpt kept only for comparison
+
+
+COMPARISON_RIGHTS_LABELS: dict[ComparisonRights, str] = {
+    ComparisonRights.OWN_WORK: "My own earlier writing",
+    ComparisonRights.PUBLIC_DOMAIN: "Public domain",
+    ComparisonRights.LICENSED: "Licensed to me",
+    ComparisonRights.SHORT_EXCERPT: "Short excerpt kept only for comparison",
+}
+
+
+class RightsBasis(str, Enum):
+    """The owner's declaration of rights in the book's content."""
+
+    OWN_ORIGINAL = "OWN_ORIGINAL"
+    OWN_WITH_LICENSED_MATERIAL = "OWN_WITH_LICENSED_MATERIAL"
+    PUBLIC_DOMAIN_BASED = "PUBLIC_DOMAIN_BASED"
+    NOT_CONFIRMED = "NOT_CONFIRMED"
+
+
+RIGHTS_BASIS_LABELS: dict[RightsBasis, str] = {
+    RightsBasis.OWN_ORIGINAL: "I hold the rights: the content is my own original work",
+    RightsBasis.OWN_WITH_LICENSED_MATERIAL: "My own work plus material I have a licence or permission to use",
+    RightsBasis.PUBLIC_DOMAIN_BASED: "Based on public-domain material, with my own original additions",
+    RightsBasis.NOT_CONFIRMED: "Not confirmed yet",
+}
+
+
+class AIDisclosure(str, Enum):
+    NONE = "NONE"
+    AI_ASSISTED = "AI_ASSISTED"
+    AI_GENERATED = "AI_GENERATED"
+
+
+AI_DISCLOSURE_LABELS: dict[AIDisclosure, str] = {
+    AIDisclosure.NONE: "No AI tool was used",
+    AIDisclosure.AI_ASSISTED: "AI-assisted (I created it; AI only helped edit, brainstorm or check)",
+    AIDisclosure.AI_GENERATED: "AI-generated (an AI tool created the content, even if I edited it afterwards)",
+}
