@@ -78,6 +78,41 @@ def _phase2_market_intelligence(connection: Connection) -> None:
         model.__table__.create(connection)
 
 
+def _rebuild_projects(connection: Connection) -> None:
+    """Add projects.opportunity_score_id as a proper table-level foreign key.
+
+    SQLite cannot add a table-level constraint with ALTER TABLE, so the table
+    is rebuilt (the recipe from the SQLite documentation): create the new
+    table from the model, copy the rows, drop the old table, rename. No other
+    table references ``projects`` at schema v2, so nothing else is affected.
+    """
+    from sqlalchemy.schema import CreateIndex, CreateTable
+
+    table = models.Project.__table__
+    ddl = str(CreateTable(table).compile(connection)).strip()
+    connection.exec_driver_sql(ddl.replace("CREATE TABLE projects ", "CREATE TABLE projects_v3 ", 1))
+    columns = "id, working_title, book_type, status, niche_id, notes, created_at, updated_at"
+    connection.exec_driver_sql(f"INSERT INTO projects_v3 ({columns}) SELECT {columns} FROM projects")
+    connection.exec_driver_sql("DROP TABLE projects")
+    connection.exec_driver_sql("ALTER TABLE projects_v3 RENAME TO projects")
+    for index in table.indexes:
+        connection.exec_driver_sql(str(CreateIndex(index).compile(connection)))
+
+
+def _phase3_book_factory(connection: Connection) -> None:
+    _rebuild_projects(connection)
+    # Order matters: generation_requests references chapters, which references manuscripts.
+    for model in (
+        models.BookIdea,
+        models.Manuscript,
+        models.Chapter,
+        models.GenerationRecord,
+        models.ChapterRevision,
+        models.ManuscriptVersion,
+    ):
+        model.__table__.create(connection)
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(1, "Phase 1 baseline: settings, audit, AI usage, niches, research, competitors, projects", _baseline),
     Migration(
@@ -85,6 +120,12 @@ MIGRATIONS: tuple[Migration, ...] = (
         "Phase 2 market intelligence: competitor ASIN/rank/pages/publication date, snapshots, "
         "niche evidence, opportunity scores",
         _phase2_market_intelligence,
+    ),
+    Migration(
+        3,
+        "Phase 3 book factory: generation requests, book ideas, manuscripts, chapters, "
+        "chapter revisions, manuscript versions, project opportunity score",
+        _phase3_book_factory,
     ),
 )
 LATEST_VERSION = MIGRATIONS[-1].version

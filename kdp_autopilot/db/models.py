@@ -6,10 +6,14 @@ Phase 2 (schema v2): competitor ASIN / Best Sellers Rank / page count /
 publication date, competitor snapshots (research history), niche evidence
 (owner research notes per scoring factor) and opportunity scores.
 
-The remaining tables named in the spec (manuscripts, chapters, versions,
-originality and quality reports, assets, metadata, approvals, publications,
-sales, expenses, book ideas) are added in the phase that uses them, through
-the schema-upgrade process in ``kdp_autopilot.db.migrations``.
+Phase 3 (schema v3): AI generation records (prompts and answers), book
+ideas (concepts), manuscripts, chapters, immutable chapter revisions and
+manuscript versions; projects link to the opportunity score they started from.
+
+The remaining tables named in the spec (originality and quality reports,
+assets, metadata, approvals, publications, sales, expenses) are added in the
+phase that uses them, through the schema-upgrade process in
+``kdp_autopilot.db.migrations``.
 
 Design rules applied here:
 * Missing data stays NULL. Rating, review count and price are nullable so an
@@ -23,6 +27,7 @@ from __future__ import annotations
 from datetime import date, datetime
 
 from sqlalchemy import (
+    DDL,
     Boolean,
     CheckConstraint,
     Date,
@@ -34,6 +39,8 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
+    event,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -41,10 +48,14 @@ from kdp_autopilot.db.base import Base, TimestampMixin, new_uuid, utcnow
 from kdp_autopilot.domain.enums import (
     BookFormat,
     BookType,
+    CheckStatus,
     Confidence,
     Freshness,
+    GenerationStage,
+    GenerationStatus,
     PublicationStatus,
     Recommendation,
+    RevisionSource,
     ScoreFactor,
     ScoreStatus,
     SourceType,
@@ -283,5 +294,222 @@ class Project(TimestampMixin, Base):
     )
     niche_id: Mapped[int | None] = mapped_column(ForeignKey("niches.id", ondelete="RESTRICT"), index=True)
     notes: Mapped[str | None] = mapped_column(Text)
+    # Phase 3: the scoring run the owner started this book from.
+    opportunity_score_id: Mapped[int | None] = mapped_column(
+        ForeignKey("opportunity_scores.id", ondelete="RESTRICT"), index=True
+    )
 
     niche: Mapped[Niche | None] = relationship(back_populates="projects")
+    opportunity_score: Mapped[OpportunityScore | None] = relationship()
+    ideas: Mapped[list[BookIdea]] = relationship(back_populates="project", order_by="BookIdea.id")
+    generations: Mapped[list[GenerationRecord]] = relationship(
+        back_populates="project", order_by="GenerationRecord.id"
+    )
+    manuscript: Mapped[Manuscript | None] = relationship(back_populates="project", uselist=False)
+
+
+# --- Phase 3: AI book factory ---------------------------------------------------------
+
+class GenerationRecord(Base):
+    """One AI request for a Book Factory stage: the exact prompt, the answer and the outcome.
+
+    Manual Claude requests wait in AWAITING_RESPONSE until the owner pastes
+    Claude's answer. Every answer is validated before it is used.
+    """
+
+    __tablename__ = "generation_requests"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="RESTRICT"), nullable=False, index=True)
+    stage: Mapped[GenerationStage] = mapped_column(_enum(GenerationStage, "generation_stage"), nullable=False)
+    chapter_id: Mapped[int | None] = mapped_column(ForeignKey("chapters.id", ondelete="RESTRICT"), index=True)
+    provider: Mapped[str] = mapped_column(String(50), nullable=False)
+    model: Mapped[str | None] = mapped_column(String(200))
+    status: Mapped[GenerationStatus] = mapped_column(
+        _enum(GenerationStatus, "generation_status"), nullable=False, index=True
+    )
+    system_text: Mapped[str] = mapped_column(Text, nullable=False)
+    prompt_text: Mapped[str] = mapped_column(Text, nullable=False)
+    response_text: Mapped[str | None] = mapped_column(Text)
+    parsed_json: Mapped[str | None] = mapped_column(Text)
+    warnings_json: Mapped[str | None] = mapped_column(Text)
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    project: Mapped[Project] = relationship(back_populates="generations")
+    chapter: Mapped[Chapter | None] = relationship()
+
+
+class BookIdea(Base):
+    """One generated book concept. Five are created per concept run; the owner selects one."""
+
+    __tablename__ = "book_ideas"
+    __table_args__ = (
+        CheckConstraint("position >= 1 AND position <= 5", name="position_range"),
+        CheckConstraint("estimated_pages IS NULL OR estimated_pages >= 1", name="pages_positive"),
+        UniqueConstraint("generation_id", "position", name="uq_book_ideas_generation_position"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="RESTRICT"), nullable=False, index=True)
+    generation_id: Mapped[int] = mapped_column(
+        ForeignKey("generation_requests.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    working_title: Mapped[str] = mapped_column(String(200), nullable=False)
+    premise: Mapped[str] = mapped_column(Text, nullable=False)
+    target_reader: Mapped[str] = mapped_column(Text, nullable=False)
+    angle: Mapped[str] = mapped_column(Text, nullable=False)
+    book_type: Mapped[BookType] = mapped_column(_enum(BookType, "idea_book_type"), nullable=False)
+    estimated_pages: Mapped[int | None] = mapped_column(Integer)
+    selected: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    project: Mapped[Project] = relationship(back_populates="ideas")
+
+
+class Manuscript(TimestampMixin, Base):
+    """The book plan and text for one project (one manuscript per project)."""
+
+    __tablename__ = "manuscripts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="RESTRICT"), nullable=False, unique=True
+    )
+    concept_id: Mapped[int | None] = mapped_column(ForeignKey("book_ideas.id", ondelete="RESTRICT"))
+    title: Mapped[str | None] = mapped_column(String(200))
+    subtitle: Mapped[str | None] = mapped_column(String(250))
+    target_reader: Mapped[str | None] = mapped_column(Text)
+    reader_needs_json: Mapped[str | None] = mapped_column(Text)
+    learning_outcomes_json: Mapped[str | None] = mapped_column(Text)
+    reading_level: Mapped[str | None] = mapped_column(String(100))
+    age_range: Mapped[str | None] = mapped_column(String(50))
+    tone: Mapped[str | None] = mapped_column(String(200))
+
+    project: Mapped[Project] = relationship(back_populates="manuscript")
+    concept: Mapped[BookIdea | None] = relationship()
+    chapters: Mapped[list[Chapter]] = relationship(back_populates="manuscript", order_by="Chapter.position")
+    versions: Mapped[list[ManuscriptVersion]] = relationship(
+        back_populates="manuscript", order_by="ManuscriptVersion.version_no"
+    )
+
+
+class Chapter(TimestampMixin, Base):
+    """One entry of the table of contents, with its writing brief. Text lives in revisions."""
+
+    __tablename__ = "chapters"
+    __table_args__ = (
+        CheckConstraint("position >= 1", name="position_positive"),
+        CheckConstraint("target_words IS NULL OR target_words >= 1", name="target_words_positive"),
+        UniqueConstraint("manuscript_id", "position", name="uq_chapters_manuscript_position"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    manuscript_id: Mapped[int] = mapped_column(
+        ForeignKey("manuscripts.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    summary: Mapped[str] = mapped_column(Text, nullable=False)
+    key_points_json: Mapped[str] = mapped_column(Text, nullable=False)
+    brief_purpose: Mapped[str | None] = mapped_column(Text)
+    brief_points_json: Mapped[str | None] = mapped_column(Text)
+    brief_activities_json: Mapped[str | None] = mapped_column(Text)
+    target_words: Mapped[int | None] = mapped_column(Integer)
+
+    manuscript: Mapped[Manuscript] = relationship(back_populates="chapters")
+    revisions: Mapped[list[ChapterRevision]] = relationship(
+        back_populates="chapter", order_by="ChapterRevision.revision_no"
+    )
+
+
+class ChapterRevision(Base):
+    """An immutable copy of a chapter's text. Edits add a revision; nothing is overwritten.
+
+    A database trigger refuses UPDATE and DELETE on this table.
+    """
+
+    __tablename__ = "chapter_revisions"
+    __table_args__ = (
+        CheckConstraint("revision_no >= 1", name="revision_positive"),
+        CheckConstraint("word_count >= 0", name="word_count_non_negative"),
+        UniqueConstraint("chapter_id", "revision_no", name="uq_chapter_revisions_chapter_revision"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    chapter_id: Mapped[int] = mapped_column(ForeignKey("chapters.id", ondelete="RESTRICT"), nullable=False, index=True)
+    revision_no: Mapped[int] = mapped_column(Integer, nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    word_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    source: Mapped[RevisionSource] = mapped_column(_enum(RevisionSource, "revision_source"), nullable=False)
+    generation_id: Mapped[int | None] = mapped_column(ForeignKey("generation_requests.id", ondelete="RESTRICT"))
+    validation_status: Mapped[CheckStatus] = mapped_column(_enum(CheckStatus, "check_status"), nullable=False)
+    validation_json: Mapped[str] = mapped_column(Text, nullable=False)
+    note: Mapped[str | None] = mapped_column(String(500))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    chapter: Mapped[Chapter] = relationship(back_populates="revisions")
+
+
+class ManuscriptVersion(Base):
+    """A saved snapshot of the whole manuscript: which revision of every chapter, plus title.
+
+    ``locked_at`` marks the owner's content approval. A trigger refuses any
+    change to a locked version and any DELETE, so an approved manuscript can
+    never be overwritten silently; later edits always become a new version.
+    (Publication approval, tied to cover and metadata too, is Phase 6.)
+    """
+
+    __tablename__ = "manuscript_versions"
+    __table_args__ = (
+        CheckConstraint("version_no >= 1", name="version_positive"),
+        UniqueConstraint("manuscript_id", "version_no", name="uq_manuscript_versions_manuscript_version"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    manuscript_id: Mapped[int] = mapped_column(
+        ForeignKey("manuscripts.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    version_no: Mapped[int] = mapped_column(Integer, nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    subtitle: Mapped[str | None] = mapped_column(String(250))
+    chapters_json: Mapped[str] = mapped_column(Text, nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    word_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    note: Mapped[str | None] = mapped_column(String(500))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    locked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    locked_by: Mapped[str | None] = mapped_column(String(100))
+
+    manuscript: Mapped[Manuscript] = relationship(back_populates="versions")
+
+
+# Immutability triggers. Attached to the tables so they are created both for a
+# fresh database (create_all) and by the v3 migration (Table.create).
+IMMUTABILITY_TRIGGERS: dict[str, tuple[str, ...]] = {
+    "chapter_revisions": (
+        "CREATE TRIGGER trg_chapter_revisions_no_update BEFORE UPDATE ON chapter_revisions "
+        "BEGIN SELECT RAISE(ABORT, 'chapter revisions are immutable'); END",
+        "CREATE TRIGGER trg_chapter_revisions_no_delete BEFORE DELETE ON chapter_revisions "
+        "BEGIN SELECT RAISE(ABORT, 'chapter revisions are immutable'); END",
+    ),
+    "manuscript_versions": (
+        "CREATE TRIGGER trg_manuscript_versions_locked BEFORE UPDATE ON manuscript_versions "
+        "WHEN OLD.locked_at IS NOT NULL "
+        "BEGIN SELECT RAISE(ABORT, 'an approved manuscript version cannot be changed'); END",
+        "CREATE TRIGGER trg_manuscript_versions_content BEFORE UPDATE ON manuscript_versions "
+        "WHEN NEW.chapters_json IS NOT OLD.chapters_json OR NEW.content_hash IS NOT OLD.content_hash "
+        "OR NEW.title IS NOT OLD.title OR NEW.subtitle IS NOT OLD.subtitle OR NEW.version_no IS NOT OLD.version_no "
+        "BEGIN SELECT RAISE(ABORT, 'manuscript version content is immutable'); END",
+        "CREATE TRIGGER trg_manuscript_versions_no_delete BEFORE DELETE ON manuscript_versions "
+        "BEGIN SELECT RAISE(ABORT, 'manuscript versions cannot be deleted'); END",
+    ),
+}
+
+for _table_name, _statements in IMMUTABILITY_TRIGGERS.items():
+    _table = Base.metadata.tables[_table_name]
+    for _sql in _statements:
+        event.listen(_table, "after_create", DDL(_sql).execute_if(dialect="sqlite"))

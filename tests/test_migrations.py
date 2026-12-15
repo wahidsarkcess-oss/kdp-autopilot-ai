@@ -139,7 +139,8 @@ def test_upgrade_v1_to_v2_keeps_data_and_backs_up(tmp_path):
     _make_v1_database(db)
     engine = create_db_engine(db)
     result = upgrade_database(engine, db, tmp_path / "backups")
-    assert result.from_version == 1 and result.applied == (2,) and result.to_version == LATEST_VERSION == 2
+    # Phase 3 added v3, so a v1 database now gets both upgrades after one backup.
+    assert result.from_version == 1 and result.applied == (2, 3) and result.to_version == LATEST_VERSION == 3
     assert result.backup_path is not None and "pre-v2" in result.backup_path.name
     with engine.connect() as conn:
         row = conn.execute(text("SELECT title, rating, asin, best_sellers_rank FROM competitors")).one()
@@ -192,4 +193,40 @@ def test_v1_baseline_replays_frozen_ddl_not_current_models(tmp_path):
         MIGRATIONS[0].apply(conn)
     columns = {c["name"] for c in inspect(engine).get_columns("competitors")}
     assert "asin" not in columns and not inspect(engine).has_table("opportunity_scores")
+    engine.dispose()
+
+
+# --- Phase 3: upgrade from schema v2 -------------------------------------------------
+
+def _make_v2_database(path, tmp_path):
+    """Upgrade a v1 file to v2 only, then add a Phase 2 project row."""
+    _make_v1_database(path)
+    engine = create_db_engine(path)
+    upgrade_database(engine, path, tmp_path / "b0", migrations=MIGRATIONS[:2])
+    with engine.begin() as conn:
+        conn.execute(text("INSERT INTO projects (id, working_title, status, niche_id, created_at, updated_at) "
+                          "VALUES ('11111111-1111-1111-1111-111111111111', 'Phase 2 project', 'DRAFT', 1, "
+                          "'2026-12-10', '2026-12-10')"))
+    engine.dispose()
+
+
+def test_upgrade_v2_to_v3_keeps_projects_and_adds_book_factory(tmp_path):
+    db = tmp_path / "v2.db"
+    _make_v2_database(db, tmp_path)
+    engine = create_db_engine(db)
+    result = upgrade_database(engine, db, tmp_path / "backups")
+    assert result.from_version == 2 and result.applied == (3,)
+    assert result.backup_path is not None and "pre-v3" in result.backup_path.name
+    with engine.connect() as conn:
+        row = conn.execute(text("SELECT working_title, status, niche_id, opportunity_score_id FROM projects")).one()
+        triggers = {r[0] for r in conn.execute(text("SELECT name FROM sqlite_master WHERE type = 'trigger'"))}
+    assert tuple(row) == ("Phase 2 project", "DRAFT", 1, None)
+    for table in ("generation_requests", "book_ideas", "manuscripts", "chapters", "chapter_revisions",
+                  "manuscript_versions"):
+        assert inspect(engine).has_table(table)
+    assert {"trg_chapter_revisions_no_update", "trg_manuscript_versions_locked"} <= triggers
+    import sqlalchemy.exc
+    with pytest.raises(sqlalchemy.exc.IntegrityError):  # the new foreign key is enforced
+        with engine.begin() as conn:
+            conn.execute(text("UPDATE projects SET opportunity_score_id = 999"))
     engine.dispose()

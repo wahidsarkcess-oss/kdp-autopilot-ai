@@ -107,3 +107,49 @@ class Freshness(str, Enum):
     AGING = "AGING"  # 31-90 days
     STALE = "STALE"  # older than 90 days
     UNKNOWN = "UNKNOWN"  # no dated evidence
+
+
+BOOK_TYPE_LABELS: dict[BookType, str] = {
+    BookType.NONFICTION_GUIDE: "Non-fiction guide",
+    BookType.EDUCATIONAL: "Educational book",
+    BookType.WORKBOOK: "Workbook",
+    BookType.CHILDRENS_STORY: "Children's original story",
+    BookType.ACTIVITY_BOOK: "Activity book",
+    BookType.JOURNAL_PLANNER: "Journal or planner",
+}
+
+
+class GenerationStage(str, Enum):
+    """Book Factory stages that produce AI output (spec section 7, stages 2-8)."""
+
+    CONCEPTS = "CONCEPTS"
+    TITLES = "TITLES"
+    READER_PROFILE = "READER_PROFILE"
+    OUTLINE = "OUTLINE"
+    CHAPTER_BRIEFS = "CHAPTER_BRIEFS"
+    CHAPTER = "CHAPTER"
+
+
+STAGE_LABELS: dict[GenerationStage, str] = {
+    GenerationStage.CONCEPTS: "Five original concepts",
+    GenerationStage.TITLES: "Title and subtitle candidates",
+    GenerationStage.READER_PROFILE: "Target reader and learning outcomes",
+    GenerationStage.OUTLINE: "Table of contents",
+    GenerationStage.CHAPTER_BRIEFS: "Chapter-by-chapter writing brief",
+    GenerationStage.CHAPTER: "Chapter text",
+}
+
+
+class GenerationStatus(str, Enum):
+    AWAITING_RESPONSE = "AWAITING_RESPONSE"  # manual prompt waiting for a pasted answer
+    COMPLETED = "COMPLETED"
+    FAILED = "FAILED"
+    CANCELLED = "CANCELLED"
+
+
+class RevisionSource(str, Enum):
+    """Where a chapter revision's text came from."""
+
+    MANUAL_CLAUDE = "MANUAL_CLAUDE"
+    OLLAMA = "OLLAMA"
+    OWNER_EDIT = "OWNER_EDIT"
