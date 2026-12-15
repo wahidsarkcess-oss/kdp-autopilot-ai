@@ -109,7 +109,7 @@ class Settings(BaseModel):
             "Marketplace": self.marketplace,
             "External AI providers": "enabled" if self.external_ai_enabled else "disabled",
             "Max external API spend (USD)": str(self.max_external_api_spend_usd),
-            "Ollama URL (optional, not contacted yet)": self.ollama_base_url,
+            "Ollama URL (optional, local only)": self.ollama_base_url,
         }
 
 

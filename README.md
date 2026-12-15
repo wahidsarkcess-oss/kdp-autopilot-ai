@@ -5,9 +5,9 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Primary marketplace: Amazon.com. Zero recurring API cost by
 default.
 
-> **Status: Phase 2 (Market intelligence) complete.** Phases 1-2 are built.
+> **Status: Phase 3 (AI book factory) complete.** Phases 1-3 are built.
 > Every later section in the app says plainly which phase delivers it and has
-> no controls until then. Phase 3 starts only on the owner's go-ahead.
+> no controls until then. Phase 4 starts only on the owner's go-ahead.
 
 ## What Phase 1 delivers
 
@@ -37,6 +37,37 @@ default.
 | INSUFFICIENT_DATA | A niche gets no score when fewer than 3 competitors have market data, when reader demand can't be measured (needs 3+ Best Sellers Ranks) or when less than 70% of the weight could be scored. The app then says what is missing. Nothing is filled in with invented numbers. |
 | Research reports | Markdown, competitor CSV (re-importable) and JSON per niche, from Research Library. |
 | Provider adapter | `research/providers.py`: an interface for future authorized data providers. None ships; paid ones stay off unless explicitly allowed. The app needs no Amazon credentials. |
+
+## What Phase 3 delivers
+
+| Area | What is real and tested |
+| --- | --- |
+| AI provider layer | `kdp_autopilot/ai/`: one interface for every provider. **Manual Claude** (default, no API, no cost), **Ollama** (optional, local) and a disabled placeholder for future paid APIs. No paid AI client is installed, and a test fails if one is imported. |
+| Cost control | `ai/cost.py`: every request passes a spend check. Local providers always pass. A paid provider would need external AI enabled, a cap above $0, a cost estimate within the remaining cap and the owner's confirmation; with the defaults it is always refused. Usage is recorded in `ai_usage`. |
+| Manual Claude workflow | The Book Factory shows each prompt in a copy box. You paste it into Claude yourself, paste the answer back, and the app checks it before using it. Claude Code is never assumed to give free API access. |
+| Ollama | `ai/ollama.py`: model list, connection test, generation with editable model, context length, temperature, top-p, answer length and timeout (saved in the database). Only `localhost` or private-network addresses are accepted, system proxies are bypassed, and a missing server or model gives a clear message instead of a crash. |
+| Book projects | Started from a niche with a usable opportunity score (a NOT RECOMMENDED niche needs an extra confirmation). Each project has a unique ID, its own manuscript and a link to the score it was started from. |
+| Factory stages | Spec stages 1-9: five distinct concepts, title options (or your own), target reader and learning outcomes (editable), table of contents (review, then accept), chapter briefs, then each chapter separately. Stages are unlocked in order, and every prompt and answer is stored. |
+| Answer checks | Answers must match a strict JSON shape (chapters are Markdown). They are refused when they reuse a competitor title (85% similarity), name a competitor author, ask to write in a named author's style, or contain placeholders or AI remarks ("As an AI…", "Here is your chapter"). Refused answers are kept in the request history with the reason. |
+| Chapter checks | Content present, length against the brief's target, chapter heading, no placeholders or AI remarks, complete ending, brief points covered, no repeated paragraphs, and facts needing a source flagged as `[SOURCE NEEDED: …]`. Each is PASS / WARNING / FAIL / NOT_EVALUABLE. |
+| Manuscript Editor | Edit any chapter; each save is a new numbered revision (never an overwrite), with history and a side-by-side diff. Save manuscript versions, download one as Markdown, and approve (lock) the newest version once every chapter is written and none fails its checks. |
+| Never overwritten | Revisions can't be changed or deleted, and an approved version can't be changed or deleted, enforced by database triggers as well as by the app. Editing after approval needs an explicit confirmation, is audited, and starts a new version. |
+
+### Using the Book Factory
+
+1. Score a niche on the Opportunities page.
+2. Book Factory → Start a book project.
+3. Pick **Manual Claude (copy and paste)** or **Ollama (local)**.
+4. Press Generate for each stage. In manual mode, copy the prompt into a Claude
+   chat and paste the whole answer back into "Claude's answer".
+5. Select a concept, choose a title, check the reader profile, accept a table of
+   contents, generate briefs, then write chapters one by one.
+6. Edit and approve in the Manuscript Editor.
+
+For Ollama, install it from ollama.com, run `ollama pull <model>` (for example
+`llama3.2`), enter the model name under "AI provider settings" and press
+"Test Ollama connection". Quality depends heavily on the model; small models
+often fail the JSON checks, and a refused answer can simply be generated again.
 
 ### CSV columns
 
@@ -95,12 +126,27 @@ kdp_autopilot/
   ui/pages.py                Page renderers
   ui/shell.py                Page config, start-up errors, navigation
   ui/research_pages.py       Market Scanner, Opportunities, Research Library
+  ui/factory_pages.py        Book Factory, Manuscript Editor
+  ai/base.py                 Provider interface, requests and results
+  ai/cost.py                 Spend checks and usage records
+  ai/manual.py               Manual Claude (copy and paste) provider
+  ai/ollama.py               Local Ollama client (the only network code)
+  ai/external.py             Disabled placeholder for paid APIs
+  ai/registry.py             Builds the chosen provider
+  factory/schemas.py         Validated concept, title, reader, outline, brief shapes
+  factory/parsing.py         JSON extraction from model answers
+  factory/prompts.py         Prompt builders with the originality rules
+  factory/guards.py          Competitor title/author, style and placeholder checks
+  factory/chapter_checks.py  Chapter structure checks
+  services/book_factory.py   Projects and the generation workflow
+  services/manuscripts.py    Revisions, versions, approval, Markdown export
+  services/ai_settings.py    Saved Ollama options
 tests/                       pytest suite
 .streamlit/config.toml       Local-only server settings
 ```
 
 UI, database, services and domain vocabulary are separate packages. Later
-phases add `providers/` (AI), `production/` and `analytics/` packages beside them.
+phases add `production/` and `analytics/` packages beside them.
 
 ## Install
 
@@ -159,7 +205,7 @@ All settings are optional. See `.env.example`.
 | `KDP_MARKETPLACE` | `amazon.com` | Only Amazon.com is supported |
 | `KDP_EXTERNAL_AI_ENABLED` | `false` | Paid providers stay off unless true |
 | `KDP_MAX_EXTERNAL_API_SPEND_USD` | `0` | Rejected above 0 unless external AI is enabled |
-| `KDP_OLLAMA_BASE_URL` | `http://localhost:11434` | Optional, not contacted yet |
+| `KDP_OLLAMA_BASE_URL` | `http://localhost:11434` | Optional; contacted only when you choose Ollama. Local or private-network addresses only |
 
 ## Schema upgrades
 
@@ -169,18 +215,23 @@ transaction, after the file is backed up to `data/backups/`. To add a
 migration, append a `Migration` to `MIGRATIONS` in `kdp_autopilot/db/migrations.py`
 with explicit DDL, and add a test that upgrades from the previous version.
 
-Current schema version: **2**. Version 2 adds ASIN, Best Sellers Rank, page
+Current schema version: **3**. Version 2 adds ASIN, Best Sellers Rank, page
 count and publication date to `competitors` (unique ASIN per niche) and the
-`competitor_snapshots`, `niche_evidence` and `opportunity_scores` tables. A
-Phase 1 database upgrades automatically on first start, after a backup.
+`competitor_snapshots`, `niche_evidence` and `opportunity_scores` tables.
+Version 3 links `projects` to the opportunity score they started from and adds
+`generation_requests`, `book_ideas`, `manuscripts`, `chapters`,
+`chapter_revisions` and `manuscript_versions`, with triggers that keep
+revisions and approved versions unchanged. Older databases upgrade
+automatically on first start, after a backup.
 
 ## Safety rules built in from the start
 
 - No Amazon or KDP connection, credentials or passwords; nothing is published.
-- No crawling: Amazon links are only parsed, never opened. A test fails if any network library is imported.
+- No crawling: Amazon links are only parsed, never opened. A test fails if any network library is imported outside the Ollama client.
 - No copying of reviews, descriptions or book interiors; CSV files with such columns are refused.
 - Uploads are checked for type, size, NUL bytes and binary content; filenames are sanitized; CSV exports are protected against spreadsheet formula injection.
-- No paid API clients in the dependencies; external AI spend is capped at $0.
+- No paid API clients in the dependencies; external AI spend is capped at $0. Only the Ollama client may make a network call, and only to a local or private address.
+- Prompts tell the model not to copy competitors or imitate any author; answers that do are refused.
 - Database, logs, `.env` and secrets are excluded from Git.
 - Server binds to `localhost` by default.
 - A crashing or missing check reports FAIL or NOT_EVALUABLE, never PASS.
@@ -188,16 +239,24 @@ Phase 1 database upgrades automatically on first start, after a backup.
 ## Test results
 
 `python -m pytest` on Python 3.13, Streamlit 1.68, SQLAlchemy 2.1, Pydantic 2.14,
-pandas 3.1: **189 passed** (63 from Phase 1, still passing, plus 126 for Phase 2,
-including headless UI tests of the three research pages and a v1 to v2 upgrade
-test). The app was also started with `streamlit run` and its health endpoint
-answered `ok`.
+pandas 3.0: **277 passed**. The 189 tests from Phases 1-2 still pass, plus 88
+for Phase 3: providers and cost guard (Ollama is mocked, no server needed),
+answer parsing and checks, the full manual workflow from concept to approved
+version, revision and version immutability, a v2 to v3 upgrade, and headless
+UI tests of the Book Factory and Manuscript Editor. The app was also started
+with `streamlit run` and its health endpoint answered `ok`.
 
 ## Known limitations
 
 - No owner authentication yet. Run locally only. Login and approval security arrive in Phase 6, hardening in Phase 8.
 - Settings are read-only in the UI; change them through environment variables.
-- Manuscripts, chapters, versions, assets, metadata, approvals, publications, sales, expenses and book ideas are added by the phases that use them, through the upgrade process.
+- Assets, metadata, approvals, publications, sales and expenses are added by the phases that use them, through the upgrade process.
+- Ollama was tested only against a simulated server, not a real one. Answer quality depends on the model you run.
+- Book Factory checks are basic safeguards, not an originality, plagiarism, fact or legal review. Similarity, consistency, fact-check and editorial checks arrive in Phase 4, which is also where a manuscript must pass quality control.
+- Approving a manuscript version locks its content only. Publication approval tied to the exact files, cover, metadata and quality report, with owner login, arrives in Phase 6.
+- Manuscript export is Markdown only; DOCX, PDF and EPUB arrive in Phase 5.
+- Chapters are generated one at a time on request; there is no batch "write the whole book" run.
+- Answers longer than about 400,000 characters are refused; very long chapters should be split.
 - Market data comes only from what you enter or import. There is no automatic data provider; the adapter interface is ready for an authorized one.
 - A new observation replaces all of a book's latest market values, so a field left blank in it becomes unknown (the older value stays in history).
 - Duplicates are detected by ASIN only; books saved without an ASIN are not matched.
@@ -209,6 +268,6 @@ answered `ok`.
 
 ## Next phase
 
-**Phase 3: Book Factory and Manuscript Editor** waits for the owner's go-ahead. It follows the
-spec's Phase 3 scope and builds on the niches, competitors and scores from
-Phase 2.
+**Phase 4: Originality and quality** waits for the owner's go-ahead. It adds
+the similarity, consistency, fact and editorial checks to the manuscripts the
+Book Factory produces.

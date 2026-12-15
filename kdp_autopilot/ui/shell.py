@@ -10,7 +10,7 @@ from kdp_autopilot import APP_NAME
 from kdp_autopilot.config import ConfigError
 from kdp_autopilot.db.migrations import MigrationError
 from kdp_autopilot.services.bootstrap import AppContext, bootstrap
-from kdp_autopilot.ui import pages, research_pages
+from kdp_autopilot.ui import factory_pages, pages, research_pages
 from kdp_autopilot.ui.navigation import HEALTH_SECTION, SECTIONS, Section
 
 
@@ -26,6 +26,8 @@ def _page_for(section: Section, ctx: AppContext) -> st.Page:
         "market-scanner": research_pages.render_market_scanner,
         "opportunities": research_pages.render_opportunities,
         "research-library": research_pages.render_research_library,
+        "book-factory": factory_pages.render_book_factory,
+        "manuscript-editor": factory_pages.render_manuscript_editor,
         "system-health": pages.render_health,
     }
     renderer = renderers.get(section.key)
