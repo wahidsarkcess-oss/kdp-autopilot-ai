@@ -1,0 +1,102 @@
+"""App-wide owner sign-in (Phase 8).
+
+With ``KDP_REQUIRE_LOGIN`` on (the default, and always on in production) no
+page is shown until the owner signs in. The same owner password and session
+token as the Publishing Manager are used (``services/owner_auth.py``), so
+signing in once covers both, and every rule there applies: salted scrypt
+hash, five wrong passwords lock sign-in for five minutes, sessions end after
+30 idle minutes or 8 hours, and the token lives only in this browser
+session's memory on the server (the database keeps its SHA-256).
+"""
+
+from __future__ import annotations
+
+import streamlit as st
+
+from kdp_autopilot import APP_NAME
+from kdp_autopilot.db.session import session_scope
+from kdp_autopilot.services import owner_auth as auth
+from kdp_autopilot.services.bootstrap import AppContext
+from kdp_autopilot.ui.kdp_pages import TOKEN_KEY
+
+NOTICE_KEY = "login_notice"
+
+
+def token() -> str | None:
+    return st.session_state.get(TOKEN_KEY)
+
+
+def signed_in(ctx: AppContext) -> bool:
+    with session_scope(ctx.session_factory) as session:
+        return auth.current_session(session, token()) is not None
+
+
+def _setup_form(ctx: AppContext) -> None:
+    st.subheader("Set up the owner password")
+    st.caption("Enter the one-time setup code shown in the window where the app was started (it is also in the "
+               "log file), or run `python -m kdp_autopilot.owner_cli` on the computer running the app. "
+               "This is a password for this app only. Never enter your Amazon or KDP password here.")
+    with st.form("gate_setup"):
+        code = st.text_input("Setup code")
+        first = st.text_input("New owner password (12 characters or more)", type="password")
+        second = st.text_input("Type it again", type="password")
+        go = st.form_submit_button("Create owner password", type="primary")
+    if go:
+        if first != second:
+            st.error("The two passwords are different.")
+            return
+        try:
+            with session_scope(ctx.session_factory) as session:
+                auth.create_owner(session, first, code)
+        except auth.AuthError as exc:
+            st.error(str(exc))
+            return
+        st.session_state[NOTICE_KEY] = "Owner password created. Sign in now."
+        st.rerun()
+
+
+def _sign_in_form(ctx: AppContext) -> None:
+    st.subheader("Sign in")
+    st.caption("Enter the owner password for this app. It is not your Amazon or KDP password.")
+    with st.form("gate_login"):
+        password = st.text_input("Owner password", type="password")
+        go = st.form_submit_button("Sign in", type="primary")
+    if go:
+        with session_scope(ctx.session_factory) as session:
+            result = auth.login(session, password)
+        if result.ok:
+            st.session_state[TOKEN_KEY] = result.token
+            st.session_state.pop(NOTICE_KEY, None)
+            st.rerun()
+        st.error(result.message)
+    st.caption("Forgot it? On the computer running the app, run `python -m kdp_autopilot.owner_cli` to set a new "
+               "one. That ends every signed-in session.")
+
+
+def render_gate(ctx: AppContext) -> None:
+    """The only page shown until the owner signs in."""
+    st.title(APP_NAME)
+    if notice := st.session_state.get(NOTICE_KEY):
+        st.success(notice)
+    with session_scope(ctx.session_factory) as session:
+        exists = auth.owner_exists(session)
+    if exists:
+        _sign_in_form(ctx)
+    else:
+        _setup_form(ctx)
+
+
+def sidebar_account(ctx: AppContext) -> None:
+    """Who is signed in, and a sign-out button, in the sidebar."""
+    with st.sidebar:
+        if not ctx.settings.require_login:
+            st.caption("Sign-in is switched off (development only). Only the Publishing Manager asks for the "
+                       "owner password.")
+            return
+        st.caption("Signed in as the owner. You are signed out after 30 idle minutes.")
+        if st.button("Sign out", key="gate_logout", icon=":material/logout:"):
+            with session_scope(ctx.session_factory) as session:
+                auth.logout(session, token())
+            st.session_state.pop(TOKEN_KEY, None)
+            st.session_state[NOTICE_KEY] = "Signed out."
+            st.rerun()

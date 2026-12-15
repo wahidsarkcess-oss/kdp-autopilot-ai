@@ -19,8 +19,11 @@ exact file versions, publishing checklist, guided KDP steps and status tracking.
 Phase 7 (business analytics): KDP report CSV import with duplicate detection,
 royalty and KENP calculations, sales dashboards, expenses, profit estimates
 and report export.
+Phase 8 (hardening): owner sign-in on every page, security audit and hardened
+web server settings, full backups with verification and restore, deployment
+scripts and checks for Windows and iPhone access, and mobile layout checks.
 """
 
-__version__ = "0.7.0"
+__version__ = "0.8.0"
 APP_NAME = "KDP AUTOPILOT AI"
-CURRENT_PHASE = 7
+CURRENT_PHASE = 8

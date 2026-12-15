@@ -1,4 +1,4 @@
-# KDP AUTOPILOT AI - runtime dependencies (Phases 1-7).
+# KDP AUTOPILOT AI - runtime dependencies (Phases 1-8).
 # Every package here is free and open source. No paid API client is listed.
 streamlit>=1.46,<2
 SQLAlchemy>=2.0,<3

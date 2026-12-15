@@ -5,9 +5,41 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Primary marketplace: Amazon.com. Zero recurring API cost by
 default.
 
-> **Status: Phase 7 (business analytics) complete.** Phases 1-7 are built.
-> Phase 8 (security hardening, backups, deployment) starts only on the owner's
-> go-ahead.
+> **Status: Phase 8 (hardening) complete.** All eight phases of the build
+> specification are built. The app runs on your own computer; nothing is put
+> online. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) to install and use it
+> on Windows and an iPhone, and [SECURITY.md](SECURITY.md) for the security
+> audit.
+
+## What Phase 8 delivers
+
+| Area | What is real and tested |
+| --- | --- |
+| Sign-in on every page | `ui/login.py` and `ui/shell.py`: no page, not even the Dashboard, shows before the owner signs in. The first start shows a setup form that takes the one-time code from the terminal and log. Sign-out is in the sidebar. Uses the existing owner password rules (scrypt, 12 characters, lockout after 5 wrong answers, 30-minute idle and 8-hour limits). `KDP_REQUIRE_LOGIN=false` turns the gate off for development only; it is refused when `KDP_ENVIRONMENT=production`. |
+| Full backups | `backup.py`: one zip holding a consistent copy of the database (SQLite online backup, safe while the app runs) and every stored file (production files, listings, uploads), with a manifest of SHA-256 hashes. Logs and older backups are left out. A backup is written under a temporary name and only then renamed, so a half-written zip never looks finished. Backup files are readable only by your user account where the system allows it. |
+| Automatic backup | At each start, if the newest full backup is more than 24 hours old, one is made (not on a brand-new empty database). The 14 newest automatic and manual backups are kept (`KDP_BACKUP_KEEP`); safety copies made before a restore are never deleted automatically. A backup failure is logged and does not stop the app. |
+| Checking a backup | Before anything is restored, the zip is checked: known format, no paths that escape the folder, no links, size limits against zip bombs, every file present with the hash in the manifest, the database passes SQLite's integrity and foreign-key checks, and its schema is not newer than this app. |
+| Restore | `python -m kdp_autopilot.backup_cli restore FILE` (or `restore.bat`). It refuses while the app is running (the app writes a heartbeat file every page load), checks the zip, makes a safety backup of what you have now, unpacks into a staging folder, moves your current data to `data/restore-previous-<time>/` and puts the backup in place. If anything fails, your current data is put back. Afterwards an older database is upgraded and the restore is written to the audit log. You type RESTORE to confirm unless you pass `--yes`. |
+| Backups page | Settings > Backups: make a full backup, list them, check one, and download one (the download is recorded in the audit log). Restore stays a command on the computer, because a restore must not happen while someone is using the app. |
+| Readiness checks | `deploy_check.py` and Settings > Security: owner password set, sign-in on, production mode, a full backup in the last 7 days, paid AI off, and the web server settings (local address, XSRF and CORS protection, error details hidden, no static file serving). `--network` exits with an error when any line fails; the home Wi-Fi start scripts run it first and refuse to start. |
+| Web server settings | `.streamlit/config.toml`: local address only, 25 MB upload limit, XSRF protection, error details hidden from the browser, no static file serving, no file watcher, no usage statistics. |
+| Windows scripts | `scripts/windows/`: `install.bat`, `start.bat`, `start-home-wifi.bat`, `backup.bat`, `restore.bat`, `set-owner-password.bat`, `check.bat`. `scripts/run.sh` does the same on macOS and Linux. Windows line endings are kept by `.gitattributes`. |
+| Mobile layout | The sidebar collapses on narrow screens; no page puts more than four columns side by side (Sales Analytics profit figures now use three and two), and a test checks every page for this. |
+| Security audit | `SECURITY.md` maps each security rule in the specification to the code and the test that covers it, and lists the risks that remain. A test fails if `eval`, `exec`, `pickle`, `shell=True`, `os.system` or an unchecked upload widget appears in the code. |
+| Documentation | `docs/DEPLOYMENT.md`: install and start on Windows, use from an iPhone on home Wi-Fi, back up and restore, readiness checks, macOS and Linux, and the choices for use away from home. |
+
+### Backing up and restoring
+
+```bash
+python -m kdp_autopilot.backup_cli create          # make a full backup now
+python -m kdp_autopilot.backup_cli list            # newest first
+python -m kdp_autopilot.backup_cli verify FILE     # check a backup
+python -m kdp_autopilot.backup_cli restore FILE    # stop the app first
+```
+
+Full backups are in `data/backups/full/`. Copy them to a USB drive or another
+computer regularly: a backup on the same disk does not help if the disk fails.
+Backups are not encrypted; keep them as private as the app itself.
 
 ## What Phase 7 delivers
 
@@ -304,8 +336,17 @@ kdp_autopilot/
   analytics/export.py        CSV tables and the Markdown business report
   services/sales.py          Imports, duplicates, withdrawal, book matching, KENP rates, payments, expenses
   ui/analytics_pages.py      Sales Analytics
+  ui/login.py                Sign-in gate, first-time setup, sign-out
+  backup.py                  Full backups, checks, restore with roll-back, heartbeat
+  backup_cli.py              Backup command line (create, list, verify, restore)
+  deploy_check.py            Readiness checks before opening the app to other devices
+scripts/windows/*.bat        Install, start, home Wi-Fi, backup, restore, password, checks
+scripts/run.sh               Start on macOS and Linux
+scripts/lan_address.py       Shows the computer's home network address
 tests/                       pytest suite
-.streamlit/config.toml       Local-only server settings
+.streamlit/config.toml       Hardened local-only server settings
+SECURITY.md                  Security audit and remaining risks
+docs/DEPLOYMENT.md           Windows, iPhone, backups, deployment choices
 ```
 
 UI, database, services, analytics and domain vocabulary are separate packages.
@@ -313,6 +354,9 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Install
 
 Requires Python 3.11 or later.
+
+**Windows (easiest)**: double-click `scripts\windows\install.bat`, then
+`scripts\windows\start.bat`. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 **Windows (PowerShell)**
 
@@ -341,16 +385,21 @@ streamlit run app.py
 Open http://localhost:8501. The database, logs and backups are created in
 `./data/` on first start (excluded from Git).
 
-To use it from an iPhone on the same Wi-Fi, run
-`streamlit run app.py --server.address 0.0.0.0` and open
-`http://<your-computer-ip>:8501`. Only do this on a trusted network: the
-owner password protects approval and publishing actions only; every other
-page is open to anyone who can reach the address until Phase 8.
+For everyday use set `KDP_ENVIRONMENT=production` (the Windows and shell
+start scripts do this), which makes sign-in impossible to switch off.
+
+To use it from an iPhone on the same home Wi-Fi, run
+`scripts\windows\start-home-wifi.bat` (or `scripts/run.sh --home-wifi`). It
+runs the readiness checks first, refuses to start if any fails, and prints the
+address to open on the phone. Only do this on your own trusted network: the
+connection is plain HTTP, so others on the same Wi-Fi could read the traffic.
+Never forward a router port to the app.
 
 ### Owner password
 
 On the first start the terminal (and `data/logs/`) shows a one-time owner
-setup code. Enter it on the Publishing Manager page with a new password. A new
+setup code. Open the app, enter the code on the sign-in page and choose a
+password (12 characters or more). A new
 code is made at each start until the owner is set up. To set or reset the
 password from the computer that runs the app:
 
@@ -380,6 +429,9 @@ All settings are optional. See `.env.example`.
 | `KDP_EXTERNAL_AI_ENABLED` | `false` | Paid providers stay off unless true |
 | `KDP_MAX_EXTERNAL_API_SPEND_USD` | `0` | Rejected above 0 unless external AI is enabled |
 | `KDP_OLLAMA_BASE_URL` | `http://localhost:11434` | Optional; contacted only when you choose Ollama. Local or private-network addresses only |
+| `KDP_REQUIRE_LOGIN` | `true` | Sign-in on every page. Cannot be false in production |
+| `KDP_AUTO_BACKUP` | `true` | Full backup at start when the newest is over 24 hours old |
+| `KDP_BACKUP_KEEP` | `14` | Automatic and manual full backups kept (1-365) |
 
 ## Schema upgrades
 
@@ -423,11 +475,33 @@ first start, after a backup.
 - Originality results never claim legal clearance; serious findings block approval until resolved, and human review is required.
 - Uploaded pictures are decoded and re-encoded before storage; stored files are checked against their SHA-256 hash before they are offered for download or used by Quality Control.
 - Sales reports are only files you import; imported lines are append-only, the same file or line is never counted twice, and missing figures are never treated as zero.
+- Since Phase 8 every page needs the owner's sign-in, full backups are made daily and checked before any restore, and the app refuses to open to the home network until the readiness checks pass.
 - Only the signed-in owner, after re-entering the password, can approve publication. The approval is tied to exact versions and file hashes and is cancelled by any change. Nothing is submitted automatically; the KDP website is only shown as a link.
 
 ## Test results
 
-`python -m pytest` on Python 3.13, Streamlit 1.68, SQLAlchemy 2.1, Pydantic 2.14,
+Phase 8: `python -m pytest` on Python 3.13 with the same packages: **582 passed**.
+
+The 525 tests from Phases 1-7 still pass (three were updated: the Dashboard
+test now signs in first, the Settings test expects the new backup button, and
+the start-up test expects the daily backup on the second start), plus 57 for
+Phase 8: the sign-in gate (no page before sign-in, first-time setup with the
+code, wrong password, sign-out, gate switched off in development, production
+refusing to switch it off), full backups (contents, hashes, excluded folders,
+consistent copy while the database is open, naming, pruning that keeps
+pre-restore copies, the daily automatic backup), backup checks against
+tampered files, missing files, path tricks, links, oversized entries, a
+damaged database and a newer schema, restore (refused while the app runs,
+safety copy, previous data kept, roll-back when placing fails, an older
+database upgraded, the audit entry), the command line, the Backups page, the
+readiness checks on good and weakened server settings, the scan for dangerous
+calls and unchecked uploads, `.gitignore`, passwords never reaching the log,
+the Windows scripts, the home network address helper, and the mobile layout
+rule on every page. The app was also started with `streamlit run` in
+production mode; it listened on localhost only and its health endpoint
+answered `ok`.
+
+Phase 7: `python -m pytest` on Python 3.13, Streamlit 1.68, SQLAlchemy 2.1, Pydantic 2.14,
 pandas 3.0, RapidFuzz 3.14, scikit-learn 1.10, pyspellchecker 0.9, Pillow 13.0,
 python-docx 1.2, ReportLab 5.1, EbookLib 0.21, pypdf 7.4, Plotly 7.2: **525 passed**.
 
@@ -489,7 +563,14 @@ started with `streamlit run` and its health endpoint answered `ok`.
 
 ## Known limitations
 
-- The owner password protects approval, status changes, the checklist, ASIN entry and the export only. The other pages have no login; run locally or on a trusted network. App-wide login and hardening are Phase 8.
+- Use on the home network is plain HTTP: anyone else on the same Wi-Fi could read what is sent, including the password as you sign in. There is no HTTPS setup; use it only on your own trusted network. Use away from home is not set up (see docs/DEPLOYMENT.md for the options, which need your decision).
+- Refreshing the browser page signs you out, because the sign-in lives in the open page only.
+- Someone on the same network can lock the owner out for 5 minutes at a time by typing wrong passwords.
+- The first-time setup code is written to the terminal and the log file until the owner password is set.
+- Backups are not encrypted and are kept on the same disk unless you copy them elsewhere.
+- The Windows `.bat` scripts were written for Windows but could only be checked by tests on Linux, not run on a Windows computer. The iPhone layout was checked by headless tests and layout rules, not in a real iPhone browser.
+- No Content-Security-Policy or other extra browser security headers: Streamlit does not let an app set them. No outside penetration test was done.
+- No Docker image is provided.
 - One owner only. There is no password recovery by email: reset it with `python -m kdp_autopilot.owner_cli` on the computer running the app.
 - This app never submits, uploads or publishes, and cannot see KDP. Statuses, dates and ASINs are only what you record; it cannot tell whether KDP really published or rejected a book.
 - The listing limits, royalty rates and printing costs are starting values from KDP's published guidance as known when this was written, not checked against KDP's live site. Colour printing costs are the least certain. Check them on KDP and edit the rules where they differ; royalties shown are estimates and nothing predicts sales or ranking.
@@ -526,10 +607,11 @@ started with `streamlit run` and its health endpoint answered `ok`.
 - Duplicates are detected by ASIN only; books saved without an ASIN are not matched.
 - Rank bands mix formats and categories; treat scores as rough guidance.
 - Research reports are Markdown, CSV, JSON and PDF.
-- No restore command yet (backups are plain SQLite files; restore by copying one back while the app is stopped). Backup and restore tooling is Phase 8.
-- Streamlit's responsive layout was checked through headless tests, not on a physical iPhone.
+- The automatic backup before a schema upgrade is still a plain SQLite file in `data/backups/`; full backups (database and files) are in `data/backups/full/`.
 
-## Next phase
+## Project status
 
-**Phase 8** (security hardening, backups and restore, deployment) waits for the
-owner's go-ahead.
+All eight phases of the build specification are built and tested. Putting the
+app online (reachable away from home) is deliberately not done: it needs your
+decision, and possibly an account with a hosting or private-network service.
+docs/DEPLOYMENT.md lists the choices and their risks.

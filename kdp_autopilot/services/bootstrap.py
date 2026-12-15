@@ -8,6 +8,7 @@ from sqlalchemy import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from kdp_autopilot import __version__
+from kdp_autopilot.backup import BackupError, auto_backup_if_due, heartbeat
 from kdp_autopilot.config import Settings, get_settings
 from kdp_autopilot.db.migrations import UpgradeResult, upgrade_database
 from kdp_autopilot.db.session import create_db_engine, make_session_factory, session_scope
@@ -47,11 +48,22 @@ def bootstrap(settings: Settings | None = None) -> AppContext:
                     "app_version": __version__,
                 },
             )
+    if not result.created_fresh:
+        try:
+            made = auto_backup_if_due(settings)
+        except BackupError as exc:  # a failed backup must not stop the app; it is logged and shown in health
+            logger.error("Automatic backup failed: %s", exc)
+        else:
+            if made is not None:
+                with session_scope(factory) as session:
+                    record_audit(session, "backup_created", entity_type="database",
+                                 details={"file": made.name, "label": "auto"})
+    heartbeat(settings)
     with session_scope(factory) as session:
         code = owner_auth.issue_setup_code(session)
     if code:
         # Shown only on the computer running the app, so only its user can claim the owner login.
-        logger.warning("No owner password is set. One-time owner setup code: %s (enter it on the Publishing "
-                       "Manager page; a new code is made at each start until the owner is set up)", code)
+        logger.warning("No owner password is set. One-time owner setup code: %s (enter it on the sign-in "
+                       "page; a new code is made at each start until the owner is set up)", code)
     logger.info("KDP Autopilot AI %s ready (schema v%s)", __version__, result.to_version)
     return AppContext(settings=settings, engine=engine, session_factory=factory, upgrade=result)

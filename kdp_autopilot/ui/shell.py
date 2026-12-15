@@ -7,10 +7,12 @@ from functools import partial
 import streamlit as st
 
 from kdp_autopilot import APP_NAME
+from kdp_autopilot.backup import heartbeat
 from kdp_autopilot.config import ConfigError
 from kdp_autopilot.db.migrations import MigrationError
 from kdp_autopilot.services.bootstrap import AppContext, bootstrap
-from kdp_autopilot.ui import analytics_pages, factory_pages, kdp_pages, pages, production_pages, quality_pages, research_pages
+from kdp_autopilot.ui import (analytics_pages, factory_pages, kdp_pages, login, pages, production_pages, quality_pages,
+                              research_pages)
 from kdp_autopilot.ui.navigation import HEALTH_SECTION, SECTIONS, Section
 
 
@@ -50,12 +52,21 @@ def _page_for(section: Section, ctx: AppContext) -> st.Page:
 
 
 def run() -> None:
-    st.set_page_config(page_title=APP_NAME, page_icon=":material/menu_book:", layout="wide")
+    # "auto" collapses the sidebar into a menu button on phones.
+    st.set_page_config(page_title=APP_NAME, page_icon=":material/menu_book:", layout="wide",
+                       initial_sidebar_state="auto")
     try:
         ctx = _get_context()
     except (ConfigError, MigrationError) as exc:
         st.error(f"KDP Autopilot AI could not start: {exc}")
         st.stop()
+    heartbeat(ctx.settings)  # lets the restore command see that the app is in use
+
+    if ctx.settings.require_login and not login.signed_in(ctx):
+        # Nothing but the sign-in page is built until the owner signs in, whatever address was opened.
+        login.render_gate(ctx)
+        return
+    login.sidebar_account(ctx)
 
     navigation = {
         "Workspace": [_page_for(s, ctx) for s in SECTIONS if s.key != "settings"],

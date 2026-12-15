@@ -122,7 +122,9 @@ def _dashboard(ctx: AppContext) -> None:
     months = agg.profit_by_month(chosen, exp, pay, rates)
     total = agg.profit_total(months)
     st.subheader("Profit in USD")
-    m1, m2, m3, m4, m5 = st.columns(5)
+    # Two short rows instead of five narrow boxes, so the figures stay readable on a phone or tablet.
+    m1, m2, m3 = st.columns(3)
+    m4, m5 = st.columns(2)
     m1.metric("Estimated royalties", _money(total.estimated_royalty_micros, "USD"),
               help="From your sales reports, plus KENP reads where you entered the per-page rate.")
     m2.metric("Paid royalties", _money(total.paid_royalty_micros, "USD"), help="Payments you recorded.")

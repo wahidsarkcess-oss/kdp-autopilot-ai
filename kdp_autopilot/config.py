@@ -42,6 +42,11 @@ class Settings(BaseModel):
     external_ai_enabled: bool = False
     max_external_api_spend_usd: Decimal = Field(default=Decimal("0"), ge=0)
     ollama_base_url: str = "http://localhost:11434"
+    # Phase 8: every page needs the owner's sign-in. Can be switched off only outside production.
+    require_login: bool = True
+    # Phase 8: automatic full backup at start-up when the newest one is older than a day, and how many to keep.
+    auto_backup: bool = True
+    backup_keep: int = Field(default=14, ge=1, le=365)
 
     @field_validator("log_level")
     @classmethod
@@ -76,6 +81,12 @@ class Settings(BaseModel):
             )
         return self
 
+    @model_validator(mode="after")
+    def _production_requires_login(self) -> "Settings":
+        if self.environment == "production" and not self.require_login:
+            raise ValueError("require_login cannot be false when environment is production")
+        return self
+
     # Derived paths -----------------------------------------------------
     @property
     def resolved_data_dir(self) -> Path:
@@ -96,6 +107,10 @@ class Settings(BaseModel):
         return self.resolved_data_dir / "backups"
 
     @property
+    def full_backup_dir(self) -> Path:
+        return self.backup_dir / "full"
+
+    @property
     def database_url(self) -> str:
         return f"sqlite:///{self.resolved_db_path}"
 
@@ -110,6 +125,9 @@ class Settings(BaseModel):
             "External AI providers": "enabled" if self.external_ai_enabled else "disabled",
             "Max external API spend (USD)": str(self.max_external_api_spend_usd),
             "Ollama URL (optional, local only)": self.ollama_base_url,
+            "Sign-in required on every page": "yes" if self.require_login else "no (development only)",
+            "Automatic daily backup at start": "on" if self.auto_backup else "off",
+            "Full backups kept": str(self.backup_keep),
         }
 
 
@@ -122,7 +140,11 @@ _FIELD_ENV = {
     "external_ai_enabled": "EXTERNAL_AI_ENABLED",
     "max_external_api_spend_usd": "MAX_EXTERNAL_API_SPEND_USD",
     "ollama_base_url": "OLLAMA_BASE_URL",
+    "require_login": "REQUIRE_LOGIN",
+    "auto_backup": "AUTO_BACKUP",
+    "backup_keep": "BACKUP_KEEP",
 }
+_BOOL_FIELDS = {"external_ai_enabled", "require_login", "auto_backup"}
 
 
 def read_env_file(path: Path) -> dict[str, str]:
@@ -151,7 +173,7 @@ def load_settings(env: Mapping[str, str] | None = None, env_file: Path | None = 
         raw = merged.get(ENV_PREFIX + suffix)
         if raw is None or raw == "":
             continue
-        if field == "external_ai_enabled":
+        if field in _BOOL_FIELDS:
             lowered = raw.strip().lower()
             if lowered not in {"true", "false", "1", "0", "yes", "no"}:
                 raise ConfigError(f"{ENV_PREFIX}{suffix} must be true or false")

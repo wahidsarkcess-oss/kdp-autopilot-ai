@@ -1,8 +1,20 @@
+# Hardened defaults (Phase 8). The app listens on this computer only.
+# To reach it from an iPhone on your home Wi-Fi use scripts\windows\start-home-wifi.bat,
+# which checks the owner password and sign-in first (see docs/DEPLOYMENT.md).
 [server]
-# Local use by default. Do not expose publicly until owner authentication exists (Phase 6/8).
 address = "localhost"
 headless = true
 maxUploadSize = 25
+enableXsrfProtection = true
+enableCORS = true
+enableStaticServing = false
+runOnSave = false
+fileWatcherType = "none"
+
+[client]
+# Show only generic messages in the browser; details go to the terminal and log.
+showErrorDetails = "none"
+toolbarMode = "viewer"
 
 [browser]
 gatherUsageStats = false

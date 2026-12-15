@@ -42,8 +42,28 @@ def _app(tmp_path, monkeypatch) -> AppTest:
     return AppTest.from_file(str(PROJECT_ROOT / "app.py"), default_timeout=30)
 
 
+def _sign_in(at: AppTest, tmp_path) -> AppTest:
+    """Set the owner password from 'this computer' and sign in on the gate (Phase 8: every page needs it)."""
+    from kdp_autopilot.db.session import create_db_engine, make_session_factory, session_scope
+    from kdp_autopilot.services import owner_auth
+
+    engine = create_db_engine(tmp_path / "data" / "kdp_autopilot.db")
+    try:
+        with session_scope(make_session_factory(engine)) as session:
+            owner_auth.set_password_locally(session, "correct horse battery 1")
+    finally:
+        engine.dispose()
+    at.run()
+    at.text_input[0].set_value("correct horse battery 1")
+    at.button[0].click().run()
+    return at
+
+
 def test_app_starts_and_dashboard_renders(tmp_path, monkeypatch):
     at = _app(tmp_path, monkeypatch).run()
+    assert not at.exception, at.exception
+    assert at.title[0].value == "KDP AUTOPILOT AI"  # the sign-in gate comes first
+    at = _sign_in(at, tmp_path)
     assert not at.exception, at.exception
     assert at.title[0].value == "Dashboard"
     labels = [m.label for m in at.metric]
@@ -106,7 +126,8 @@ def test_settings_page_shows_cost_limits(tmp_path, monkeypatch):
     at = _page(tmp_path, monkeypatch, "settings").run()
     assert not at.exception, at.exception
     assert at.title[0].value == "Settings"
-    assert len(at.button) == 0
+    # Since Phase 8 the only control is the (working) backup button; the configuration itself stays read-only.
+    assert [b.label for b in at.button] == ["Create a full backup now"]
     df = at.dataframe[0].value
     row = df[df["Setting"] == "Max external API spend (USD)"]
     assert row["Value"].iloc[0] == "0"
