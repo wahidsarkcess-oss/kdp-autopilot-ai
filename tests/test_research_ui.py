@@ -68,7 +68,7 @@ def test_scanner_starts_with_create_niche(env):
     widget(at.button, "Create niche").click().run()
     assert not at.exception, at.exception
     assert any("Created niche" in s.value for s in at.success)
-    assert len(at.tabs) == 3
+    assert len(at.tabs) == 4
 
 
 def test_add_book_from_link(env):

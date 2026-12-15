@@ -11,6 +11,30 @@ default.
 > on Windows and an iPhone, and [SECURITY.md](SECURITY.md) for the security
 > audit.
 
+## Best-seller list paste (Market Scanner)
+
+The Market Scanner can read a whole Amazon.com best-seller list that you copy
+and paste, so you can size up a niche in one step. The app still never visits
+Amazon: you open the page in your own browser and copy the text.
+
+| Area | What is real and tested |
+| --- | --- |
+| Paste reader | `research/bestseller_paste.py` reads text copied from a Best Sellers page on a PC or in iPhone Safari (`#1`, `#2` ... with title, author, star rating, number of ratings, format and price) and from a search results page (books found by their "by Author" line, kept in page order, sponsored ads left out by default). Delivery lines, buttons, badges, reseller offers and page footers are skipped. The list name and category ("Best Sellers in Nursing") are picked up and suggested as the niche name. |
+| Unknown stays unknown | A field that is not on the page stays empty, never zero. Blocks with no readable title are listed as unread, never guessed. Rounded counts ("12.3K"), prices shown as a range and non-dollar prices are flagged; the last two are left empty. Repeated books are flagged and left out unless you tick them. |
+| Check before saving | An editable table: fix titles, authors, stars, ratings, prices and formats, untick rows, and optionally type each book's **Amazon BSR** (from its own page). Rows with a problem are listed and nothing is saved until they are fixed or unticked. |
+| Saving | Books are saved as competitors in a niche you pick or a new one, with one research source (the optional page link is checked to be Amazon.com and stored without tracking parts, never opened) and a dated snapshot each. Pasting the same list again matches books by title, author and format and adds a new observation instead of a duplicate. The pasted text itself is not stored, and nothing from reviews or descriptions is kept. |
+| Result | The niche is scored straight away with the scoring engine, with a quick read of the list (median ratings, how many books have under 400 ratings, how many are under 4 stars, price range, formats) and the books in list order. |
+| Rank is not sales | The list position (#1, #2 ...) is stored in the book's note, **not** as its Best Sellers Rank, because the demand bands expect Amazon's overall rank ("#12,345 in Books"). A list alone therefore scores competition and pricing but not reader demand. Type the Amazon BSR for at least 3 books and add one research note (for example on content gaps) for a full score. No sales figures are calculated. |
+
+### Copying a list
+
+- **PC:** open the category's Best Sellers page, select from just above #1 to
+  the last book (or Ctrl+A), Ctrl+C, then paste into **Market Scanner > Paste
+  best-seller list**.
+- **iPhone (Safari):** open the page, press and hold on #1, tap **Select
+  All** (or drag the handles), tap **Copy**, then press and hold in the paste
+  box and tap **Paste**.
+
 ## What Phase 8 delivers
 
 | Area | What is real and tested |
@@ -159,7 +183,7 @@ the files KDP asks for, then checks those files. Nothing is uploaded anywhere.
 
 | Area | What is real and tested |
 | --- | --- |
-| Market Scanner | Create niches, then add competitor books one at a time (form) or by CSV import with a preview, row-level errors and a downloadable template. Search, filter, open a book's observation history (with a rank chart), edit its details or delete it. |
+| Market Scanner | Create niches, then paste a best-seller list (see above), add competitor books one at a time (form) or by CSV import with a preview, row-level errors and a downloadable template. Search, filter, open a book's observation history (with a rank chart), edit its details or delete it. |
 | Amazon.com links | `research/amazon_urls.py` reads the ASIN from a link you paste and stores a clean `https://www.amazon.com/dp/<ASIN>` link. The app **never opens the link**. Other marketplaces, ports, credentials in links and non-http schemes are refused. |
 | Snapshots | Every save records a dated observation (price, rating, review count, Best Sellers Rank) with its source. Saving the same ASIN again in a niche adds an observation instead of a duplicate. An older observation is kept as history only. |
 | Research sources | Each entry is tied to how it was gathered: manual entry, user-provided URL, CSV import or a public source you note down (forum, blog, search page). Research Library lists them all. |
@@ -270,6 +294,7 @@ kdp_autopilot/
   research/amazon_urls.py    Amazon.com link parsing (never fetches)
   research/schemas.py        Validated competitor, evidence and weights input
   research/csv_import.py     CSV preview and validation
+  research/bestseller_paste.py  Pasted best-seller list reader and table checks
   research/scoring.py        Opportunity scoring engine
   research/reports.py        Markdown / CSV / JSON reports
   research/providers.py      Adapter interface for authorized data providers
@@ -480,7 +505,7 @@ first start, after a backup.
 
 ## Test results
 
-Phase 8: `python -m pytest` on Python 3.13 with the same packages: **582 passed**.
+Phase 8: `python -m pytest` on Python 3.13 with the same packages: **582 passed**. With the best-seller list paste: **613 passed**.
 
 The 525 tests from Phases 1-7 still pass (three were updated: the Dashboard
 test now signs in first, the Settings test expects the new backup button, and

@@ -21,6 +21,7 @@ from kdp_autopilot.domain.enums import (
     SourceType,
 )
 from kdp_autopilot.files import UploadError
+from kdp_autopilot.research import bestseller_paste as paste
 from kdp_autopilot.research.csv_import import COLUMN_ALIASES, CsvImportError, parse_competitor_csv
 from kdp_autopilot.production.report_pdf import render_report_pdf
 from kdp_autopilot.research.reports import (
@@ -48,7 +49,7 @@ REC_TEXT = {
     Recommendation.GATHER_MORE_DATA: ":gray-badge[GATHER MORE DATA]",
 }
 COMPLIANCE_NOTE = (
-    "Research comes only from links you paste, your own entries and CSV files you upload. "
+    "Research comes only from lists and links you paste, your own entries and CSV files you upload. "
     "The app never visits Amazon, and it stores book metadata only: no reviews, descriptions or book content."
 )
 
@@ -126,15 +127,206 @@ def render_market_scanner(ctx: AppContext) -> None:
     _create_niche_form(ctx, expanded=not has_niches)
     if not has_niches:
         st.info("Create a niche first. Competitors are always recorded against a niche.")
+        st.subheader("Or paste a best-seller list")
+        st.caption("The app reads the list and creates the niche for you.")
+        _bestseller_paste(ctx, None)
         return
     niche_id = _niche_picker(ctx, "scanner_niche")
-    add_tab, csv_tab, list_tab = st.tabs(["Add a book", "Import CSV", "Competitors"])
+    paste_tab, add_tab, csv_tab, list_tab = st.tabs(
+        ["Paste best-seller list", "Add a book", "Import CSV", "Competitors"]
+    )
+    with paste_tab:
+        _bestseller_paste(ctx, niche_id)
     with add_tab:
         _add_competitor_form(ctx, niche_id)
     with csv_tab:
         _csv_import(ctx, niche_id)
     with list_tab:
         _competitor_list(ctx, niche_id)
+
+
+PASTE_HOW_TO = """
+**On a PC or laptop**
+1. Open an Amazon.com **Best Sellers** page for a category (for example Books > Medical Books > Nursing) in your browser.
+2. Click just above **#1** and drag down to the last book you want (or press Ctrl+A to select the whole page).
+3. Press **Ctrl+C** to copy, come back here, click the box below and press **Ctrl+V**.
+
+**On an iPhone (Safari)**
+1. Open the Amazon.com Best Sellers page for the category in Safari.
+2. Press and hold on the **#1** line until it highlights, tap **Select All** (or drag the handles down the list), then tap **Copy**.
+3. Come back here, press and hold in the box below and tap **Paste**.
+
+A search results page works too, but its order is not a sales rank. Paste one page at a time (50 books).
+Only titles, authors, star ratings, numbers of ratings, formats and prices are read. The pasted text is not saved,
+and the app never visits Amazon.
+"""
+
+
+def _bestseller_paste(ctx: AppContext, niche_id: int | None) -> None:
+    with st.expander("How to copy a best-seller list", icon=":material/help:"):
+        st.markdown(PASTE_HOW_TO)
+    text = st.text_area("Paste the list here", height=200, key="paste_text",
+                        placeholder="#1\nBook title\nAuthor\n4.7 out of 5 stars\n1,234\nPaperback\n$14.99\n#2 ...")
+    if not text or not text.strip():
+        return
+    try:
+        preview = paste.parse_bestseller_paste(text)
+    except paste.PasteError as exc:
+        st.error(str(exc))
+        return
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+    kind = "best-seller list" if preview.mode == paste.MODE_BESTSELLER else "search results page"
+    st.markdown(
+        f"Read **{len(preview.books)} books** from a {kind}"
+        + (f": **{preview.list_name}**" if preview.list_name else "") + "."
+    )
+    for warning in preview.warnings:
+        st.warning(warning)
+    if preview.unread:
+        with st.expander(f"Parts of the text that could not be read ({len(preview.unread)})"):
+            st.dataframe([{"Where": u.label, "Starts with": u.first_line, "Why": u.reason} for u in preview.unread],
+                         hide_index=True, width="stretch")
+
+    st.markdown("**Check the books.** Fix anything that is wrong, untick rows to leave them out.")
+    edited = st.data_editor(
+        paste.preview_rows(preview),
+        key=f"paste_editor_{digest}",
+        hide_index=True,
+        width="stretch",
+        num_rows="fixed",
+        disabled=[paste.COL_ROW, paste.COL_RANK, paste.COL_NOTES],
+        column_config={
+            paste.COL_KEEP: st.column_config.CheckboxColumn(paste.COL_KEEP, width="small"),
+            paste.COL_ROW: st.column_config.NumberColumn(paste.COL_ROW, width="small"),
+            paste.COL_RANK: st.column_config.NumberColumn(paste.COL_RANK, width="small",
+                                                          help="Place on the pasted list (not Amazon's Best Sellers Rank)"),
+            paste.COL_TITLE: st.column_config.TextColumn(paste.COL_TITLE, max_chars=500, width="large"),
+            paste.COL_AUTHOR: st.column_config.TextColumn(paste.COL_AUTHOR, max_chars=300),
+            paste.COL_STARS: st.column_config.NumberColumn(paste.COL_STARS, min_value=0.0, max_value=5.0,
+                                                           step=0.1, format="%.1f"),
+            paste.COL_RATINGS: st.column_config.NumberColumn(paste.COL_RATINGS, min_value=0, step=1),
+            paste.COL_PRICE: st.column_config.NumberColumn(paste.COL_PRICE, min_value=0.0, max_value=1000.0,
+                                                           step=0.01, format="%.2f"),
+            paste.COL_FORMAT: st.column_config.SelectboxColumn(paste.COL_FORMAT, options=paste.FORMAT_CHOICES),
+            paste.COL_BSR: st.column_config.NumberColumn(
+                paste.COL_BSR, min_value=1, step=1,
+                help="Optional. The 'Best Sellers Rank' number from the book's own page, for example 12345"),
+            paste.COL_NOTES: st.column_config.TextColumn(paste.COL_NOTES),
+        },
+    )
+    rows = edited.to_dict(orient="records") if hasattr(edited, "to_dict") else list(edited)
+    st.caption(
+        "Empty cells are unknown, not zero. **List #** is the book's place on this list, not Amazon's "
+        "Best Sellers Rank, and neither is a sales figure. To score reader demand, open at least 3 of these books "
+        "on Amazon and type the Best Sellers Rank from their Product details into **Amazon BSR**."
+    )
+
+    with session_scope(ctx.session_factory) as session:
+        niches = {n.id: n.name for n in research.list_niches(session)}
+    suggested = preview.category or ""
+    c1, c2 = st.columns(2)
+    if niche_id is not None and niche_id in niches:
+        target = c1.radio("Save into", ["selected", "new"], horizontal=True, key=f"paste_target_{digest}",
+                          format_func=lambda v: f"Niche '{niches[niche_id]}'" if v == "selected" else "A new niche")
+    else:
+        target = "new"
+    new_name = ""
+    if target == "new":
+        new_name = c1.text_input("New niche name", value=suggested, max_chars=200, key=f"paste_niche_{digest}")
+    captured = c2.date_input("Date you copied the list", value="today", max_value="today", key=f"paste_date_{digest}")
+    source_url = st.text_input("Link to the Amazon page you copied (optional, never opened)", max_chars=2000,
+                               key=f"paste_url_{digest}")
+
+    done = st.session_state.setdefault("pasted_lists", {})
+    saved_niches = st.session_state.setdefault("pasted_list_niches", {})
+    kept = sum(1 for r in rows if r.get(paste.COL_KEEP))
+    rows_key = hashlib.sha256(repr([sorted(r.items()) for r in rows]).encode("utf-8")).hexdigest()[:16]
+    save_key = f"{digest}:{rows_key}:{target}:{niche_id if target == 'selected' else new_name.strip().lower()}"
+    if save_key in done:
+        st.success(f"This list is saved in '{done[save_key]['niche']}'. Change the table to save it again.")
+        _show_paste_result(done[save_key])
+        return
+    if not st.button(f"Save {kept} books and score the niche", type="primary", disabled=kept == 0,
+                     icon=":material/save:"):
+        return
+
+    captured_at = _as_datetime(captured)
+    try:
+        clean_url = paste.clean_source_url(source_url)
+    except paste.PasteError as exc:
+        st.error(f"Not saved. {exc}")
+        return
+    category = preview.category or (new_name.strip() if target == "new" else niches.get(niche_id))
+    items, problems, left_out = paste.rows_to_inputs(rows, preview=preview, category=category or None,
+                                                     captured_at=captured_at)
+    if problems:
+        st.error("Not saved. Fix or untick these rows:")
+        st.dataframe([{"Row": p.row, "Problem": p.message} for p in problems], hide_index=True, width="stretch")
+        return
+    try:
+        with session_scope(ctx.session_factory) as session:
+            reuse = saved_niches.get(digest)
+            if target == "new" and reuse and reuse[1].lower() == new_name.strip().lower():
+                niche = research.get_niche(session, reuse[0])  # this list was saved before; add to the same niche
+            elif target == "new":
+                niche = research.create_niche(
+                    session, new_name, f"Created from a pasted Amazon list ({preview.list_name or 'no list name'})."
+                )
+            else:
+                niche = research.get_niche(session, niche_id)
+            summary = research.import_pasted_list(
+                session, niche.id, [item for _, item in items], list_name=preview.list_name, source_url=clean_url,
+                captured_at=captured_at, skipped_rows=left_out,
+            )
+            _, result = opportunities.run_scoring(session, niche.id)
+            niche_name, niche_id_saved = niche.name, niche.id
+    except research.ResearchError as exc:
+        st.error(f"Not saved. {exc}")
+        return
+    rank_of = {r.get(paste.COL_ROW): r.get(paste.COL_RANK) for r in rows}
+
+    def order(pair):
+        rank = rank_of.get(pair[0])
+        known = rank is not None and rank == rank  # NaN check
+        return (not known, rank if known else 0, pair[0])
+
+    ranked = sorted(items, key=order)
+    saved_niches[digest] = (niche_id_saved, niche_name)
+    done[save_key] = {
+        "niche": niche_name,
+        "summary": summary,
+        "result": result.to_dict(),
+        "quick": paste.summarize_inputs([item for _, item in items]).lines(),
+        "books": [
+            {"List #": paste.as_whole(rank_of.get(row)), "Title": item.title,
+             "Author": item.author, "Stars": item.rating, "Ratings": item.review_count,
+             "Price": None if item.price_usd is None else f"${item.price_usd}",
+             "Format": item.book_format.value.title() if item.book_format else None}
+            for row, item in ranked
+        ],
+    }
+    st.success(
+        f"Saved to '{niche_name}': {summary.created} new books, {summary.updated} already recorded and updated, "
+        f"{summary.history_only} added to history, {summary.skipped_rows} rows left out."
+    )
+    _show_paste_result(done[save_key])
+
+
+def _show_paste_result(saved: dict) -> None:
+    result = OpportunityResult.from_dict(saved["result"])
+    st.subheader("Is this niche worth it?")
+    st.markdown("\n".join(f"- {line}" for line in saved["quick"]))
+    _show_result(result)
+    if result.status == ScoreStatus.INSUFFICIENT_DATA:
+        st.info(
+            "To get a full score: type the Amazon Best Sellers Rank for at least 3 books (from each book's page) "
+            "and save the list again, then add your notes on reader problems and content gaps on the "
+            "Opportunities page."
+        )
+    st.markdown("**Books by list position**")
+    st.dataframe(saved["books"], hide_index=True, width="stretch")
+    st.caption("Empty cells are unknown, not zero.")
 
 
 def _add_competitor_form(ctx: AppContext, niche_id: int) -> None:

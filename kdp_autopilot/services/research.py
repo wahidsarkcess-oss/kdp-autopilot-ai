@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from kdp_autopilot.db.models import Competitor, CompetitorSnapshot, Niche, NicheEvidence, ResearchSource
 from kdp_autopilot.domain.enums import BookFormat, SourceType
+from kdp_autopilot.research.bestseller_paste import book_key
 from kdp_autopilot.research.csv_import import CsvPreview
 from kdp_autopilot.research.schemas import CompetitorInput, EvidenceInput, PublicSourceInput
 from kdp_autopilot.services.audit import record_audit
@@ -146,11 +147,14 @@ def save_competitor(
     item: CompetitorInput,
     *,
     source: ResearchSource | None = None,
+    match_title: bool = False,
     actor: str = OWNER,
 ) -> SaveResult:
     """Add a competitor, or record a new observation of one already in this niche (same ASIN).
 
-    Every call stores a snapshot, so the research history is kept.
+    With ``match_title`` a book without an ASIN is also matched by title, author
+    and format (used for pasted lists, which carry no ASIN). Every call stores a
+    snapshot, so the research history is kept.
     """
     get_niche(session, niche_id)
     captured_at = item.captured_at or (source.captured_at if source is not None else _now())
@@ -166,6 +170,8 @@ def save_competitor(
         existing = session.scalar(
             select(Competitor).where(Competitor.niche_id == niche_id, Competitor.asin == item.asin)
         )
+    elif match_title:
+        existing = find_same_book(session, niche_id, item)
 
     if existing is None:
         competitor = Competitor(niche_id=niche_id, currency="USD", **{f: getattr(item, f) for f in _DETAIL_FIELDS})
@@ -191,6 +197,21 @@ def save_competitor(
                  entity_id=str(existing.id), details={"niche_id": niche_id, "asin": item.asin,
                                                       "latest": became_latest})
     return SaveResult(existing, False, became_latest)
+
+
+def find_same_book(session: Session, niche_id: int, item: CompetitorInput) -> Competitor | None:
+    """A competitor in this niche with the same title and author (and format when both are known)."""
+    key = book_key(item.title, item.author)
+    candidates = session.scalars(
+        select(Competitor).where(Competitor.niche_id == niche_id, func.lower(Competitor.title) == item.title.lower())
+    )
+    for comp in candidates:
+        if book_key(comp.title, comp.author) != key:
+            continue
+        if item.book_format is not None and comp.book_format is not None and item.book_format != comp.book_format:
+            continue
+        return comp
+    return None
 
 
 @dataclass(frozen=True)
@@ -228,6 +249,50 @@ def import_competitors(session: Session, niche_id: int, preview: CsvPreview, *, 
                                                     "created": created, "updated": updated,
                                                     "history_only": history, "skipped": len(preview.errors)})
     return ImportSummary(source.id, created, updated, history, len(preview.errors))
+
+
+def import_pasted_list(
+    session: Session,
+    niche_id: int,
+    items: list[CompetitorInput],
+    *,
+    list_name: str | None,
+    source_url: str | None,
+    captured_at: datetime,
+    skipped_rows: int = 0,
+    actor: str = OWNER,
+) -> ImportSummary:
+    """Save books read from a pasted Amazon list as one research source.
+
+    The pasted text itself is not stored. Books are matched to ones already in
+    the niche by ASIN, or by title, author and format, so pasting the same list
+    again adds a new observation instead of a duplicate.
+    """
+    get_niche(session, niche_id)
+    if not items:
+        raise ResearchError("There are no books to save. Tick at least one row")
+    label = list_name or "Amazon list"
+    source = create_source(
+        session, niche_id, SourceType.USER_PROVIDED_URL if source_url else SourceType.MANUAL_ENTRY,
+        url=source_url, captured_at=captured_at,
+        notes=f"Pasted from {label} by the owner: {len(items)} books saved, {skipped_rows} rows left out. "
+              "The app did not visit Amazon.",
+        actor=actor,
+    )
+    created = updated = history = 0
+    for item in items:
+        result = save_competitor(session, niche_id, item, source=source, match_title=True, actor=actor)
+        if result.created:
+            created += 1
+        elif result.became_latest:
+            updated += 1
+        else:
+            history += 1
+    record_audit(session, "bestseller_list_pasted", actor=actor, entity_type="research_source",
+                 entity_id=str(source.id), details={"niche_id": niche_id, "list": label, "created": created,
+                                                    "updated": updated, "history_only": history,
+                                                    "skipped": skipped_rows})
+    return ImportSummary(source.id, created, updated, history, skipped_rows)
 
 
 def update_competitor_details(

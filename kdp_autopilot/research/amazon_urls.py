@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 ALLOWED_HOSTS = frozenset({"amazon.com", "www.amazon.com", "smile.amazon.com", "m.amazon.com"})
 ASIN_RE = re.compile(r"^[A-Z0-9]{10}$")
@@ -73,3 +73,23 @@ def parse_amazon_url(raw: str) -> AmazonBookUrl:
             asin = normalize_asin(match.group(1))
             return AmazonBookUrl(asin=asin, canonical_url=canonical_url(asin))
     raise AmazonUrlError("No book ID (ASIN) found. Use the book's product page link, which contains /dp/ followed by 10 characters")
+
+
+def clean_page_url(raw: str | None) -> str | None:
+    """Check an optional Amazon.com page address (for example a Best Sellers list) and drop tracking parts.
+
+    Used to record where a pasted list came from. The address is stored, never requested.
+    """
+    text = (raw or "").strip()
+    if not text:
+        return None
+    if len(text) > MAX_URL_LENGTH or any(ch.isspace() for ch in text):
+        raise AmazonUrlError("The page link must be one web address with no spaces")
+    if "://" not in text:
+        text = "https://" + text
+    parts = urlsplit(text)
+    if parts.scheme.lower() not in ("http", "https") or (parts.hostname or "").lower() not in ALLOWED_HOSTS:
+        raise AmazonUrlError("The page link must be an Amazon.com address (for example a www.amazon.com page)")
+    if parts.username or parts.password:
+        raise AmazonUrlError("The page link must not contain a user name or password")
+    return urlunsplit(("https", parts.hostname.lower(), parts.path or "/", "", ""))
