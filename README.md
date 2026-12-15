@@ -5,9 +5,9 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Primary marketplace: Amazon.com. Zero recurring API cost by
 default.
 
-> **Status: Phase 3 (AI book factory) complete.** Phases 1-3 are built.
+> **Status: Phase 4 (originality and quality) complete.** Phases 1-4 are built.
 > Every later section in the app says plainly which phase delivers it and has
-> no controls until then. Phase 4 starts only on the owner's go-ahead.
+> no controls until then. Phase 5 starts only on the owner's go-ahead.
 
 ## What Phase 1 delivers
 
@@ -68,6 +68,32 @@ For Ollama, install it from ollama.com, run `ollama pull <model>` (for example
 `llama3.2`), enter the model name under "AI provider settings" and press
 "Test Ollama connection". Quality depends heavily on the model; small models
 often fail the JSON checks, and a refused answer can simply be generated again.
+
+## What Phase 4 delivers
+
+Both pages work on a **saved manuscript version**, so every result is tied to
+exact, unchangeable text (its content hash is stored with the report).
+
+| Area | What is real and tested |
+| --- | --- |
+| Originality Guard | `quality/originality.py`: TF-IDF similarity to other documents, chapter-to-chapter repetition (8-word shingles plus TF-IDF), phrase matching against the comparison library and your other books, fuzzy title matching (RapidFuzz) against competitor titles, your other books and comparison titles, citation structure (undefined or unused footnotes, `[SOURCE NEEDED]` markers, author-year citations without references, unusable links; links are never opened), quotation checks (long or unattributed quotes), a trademark screen (built-in list plus your own watch list), a character and franchise screen, competitor author names, and an optional meaning check with a local Ollama embedding model. |
+| Findings | Each finding is stored with its severity (LOW, MEDIUM, HIGH, SERIOUS), confidence, location and source evidence (matched excerpt, scores, compared title). A missing input makes a check NOT_EVALUABLE, never PASS. The summary always says it is a risk screen, not legal clearance. |
+| Serious findings | SERIOUS findings (for example a long passage shared with a text you only hold as a short excerpt, a title almost identical to a competitor's, a trademark in the title, another's character in a story) block publishing approval until you change the text and review the new version, or dismiss the finding with a written reason. Dismissals are audited and the database refuses a dismissal without a note. |
+| Comparison library | Add text you may keep (your own writing, public domain, licensed text, short excerpts) by pasting or uploading `.txt`/`.md`, with the reason you may keep it. Competitor interiors and reviews are never collected. |
+| Quality Control | `quality/checks.py`: 28 checks in three groups, each PASS / WARNING / FAIL / NOT_EVALUABLE. **Content**: grammar (rule-based), spelling (offline US English dictionary plus your own word list), readability (Flesch, grade level against the age range), chapter completeness, repetition, accuracy (always your job, confirmed in your review), unsupported claims and statistics, citation integrity, audience suitability, consistency across chapters. **Formatting**: page size, margins, gutter, bleed, pagination, fonts, images, missing pages, cover, EPUB (all NOT_EVALUABLE until Phase 5 builds the files). **Compliance**: rights, AI-content disclosure (checked against which tools wrote the text), title and subtitle rules, listing metadata and description (Phase 6), a KDP content policy screen, trademark and copyright risk from the Originality Guard, target audience. |
+| Rights and AI declaration | Your own statement of rights and AI use for text, images and translation. Declarations are append-only (a database trigger refuses changes); the newest applies. If this app's records show AI-written chapter text, declaring "no AI" fails. |
+| Owner review | Both reports need your sign-off. The quality sign-off requires a confirmation that you checked facts, citations and the listed items, and is refused while the report is out of date (newer originality report, a dismissed finding or a new declaration since). |
+| Approval gate | `services/quality.readiness`: the newest version must be approved, both reports current and reviewed, no open serious finding and no blocking check. The project moves between CONTENT_COMPLETE, QUALITY_REVIEW, QUALITY_FAILED and READY_FOR_APPROVAL. Because formatting and listing checks stay NOT_EVALUABLE until Phases 5 and 6, **no book can be READY_FOR_APPROVAL yet**; that is deliberate. |
+| Reports | The Quality Control page downloads the combined report as Markdown or JSON (PDF with Phase 5). |
+
+### Using the checks
+
+1. Approve a manuscript version in the Manuscript Editor.
+2. Originality Guard: add comparison texts if you have any, then press
+   "Run originality review". Read each finding; dismiss only with a real reason,
+   or change the text and save a new version. Mark the report reviewed.
+3. Quality Control: save the rights and AI declaration, press "Run quality
+   checks", work through the warnings, then confirm your review.
 
 ### CSV columns
 
@@ -141,6 +167,13 @@ kdp_autopilot/
   services/book_factory.py   Projects and the generation workflow
   services/manuscripts.py    Revisions, versions, approval, Markdown export
   services/ai_settings.py    Saved Ollama options
+  quality/text.py            Text helpers: words, sentences, shingles, syllables
+  quality/reference_lists.py Built-in trademark, character and adult-theme lists
+  quality/originality.py     Originality Guard checks and findings
+  quality/checks.py          Content, formatting and compliance checks
+  services/originality.py    Comparison library, watch list, reviews, dismissals
+  services/quality.py        Declarations, quality reports, review, approval gate, export
+  ui/quality_pages.py        Originality Guard, Quality Control
 tests/                       pytest suite
 .streamlit/config.toml       Local-only server settings
 ```
@@ -215,13 +248,15 @@ transaction, after the file is backed up to `data/backups/`. To add a
 migration, append a `Migration` to `MIGRATIONS` in `kdp_autopilot/db/migrations.py`
 with explicit DDL, and add a test that upgrades from the previous version.
 
-Current schema version: **3**. Version 2 adds ASIN, Best Sellers Rank, page
+Current schema version: **4**. Version 2 adds ASIN, Best Sellers Rank, page
 count and publication date to `competitors` (unique ASIN per niche) and the
 `competitor_snapshots`, `niche_evidence` and `opportunity_scores` tables.
 Version 3 links `projects` to the opportunity score they started from and adds
 `generation_requests`, `book_ideas`, `manuscripts`, `chapters`,
 `chapter_revisions` and `manuscript_versions`, with triggers that keep
-revisions and approved versions unchanged. Older databases upgrade
+revisions and approved versions unchanged. Version 4 adds
+`comparison_documents`, `originality_reports`, `originality_findings`,
+`compliance_declarations` (append-only trigger) and `quality_reports`. Older databases upgrade
 automatically on first start, after a backup.
 
 ## Safety rules built in from the start
@@ -235,16 +270,19 @@ automatically on first start, after a backup.
 - Database, logs, `.env` and secrets are excluded from Git.
 - Server binds to `localhost` by default.
 - A crashing or missing check reports FAIL or NOT_EVALUABLE, never PASS.
+- Originality results never claim legal clearance; serious findings block approval until resolved, and human review is required.
 
 ## Test results
 
 `python -m pytest` on Python 3.13, Streamlit 1.68, SQLAlchemy 2.1, Pydantic 2.14,
-pandas 3.0: **277 passed**. The 189 tests from Phases 1-2 still pass, plus 88
-for Phase 3: providers and cost guard (Ollama is mocked, no server needed),
-answer parsing and checks, the full manual workflow from concept to approved
-version, revision and version immutability, a v2 to v3 upgrade, and headless
-UI tests of the Book Factory and Manuscript Editor. The app was also started
-with `streamlit run` and its health endpoint answered `ok`.
+pandas 3.0, RapidFuzz 3.14, scikit-learn 1.10, pyspellchecker 0.9: **321 passed**.
+The 277 tests from Phases 1-3 still pass, plus 44 for Phase 4: every originality
+check (including severity by rights basis and an injected embedding model), every
+quality check group, the services end to end (serious finding blocks, dismissal
+with note, append-only declarations, stale reports, the approval gate, a gate
+that passes once later-phase checks exist), the Ollama embedding call (mocked),
+a v3 to v4 upgrade, and headless UI tests of both new pages. The app was also
+started with `streamlit run` and its health endpoint answered `ok`.
 
 ## Known limitations
 
@@ -252,7 +290,13 @@ with `streamlit run` and its health endpoint answered `ok`.
 - Settings are read-only in the UI; change them through environment variables.
 - Assets, metadata, approvals, publications, sales and expenses are added by the phases that use them, through the upgrade process.
 - Ollama was tested only against a simulated server, not a real one. Answer quality depends on the model you run.
-- Book Factory checks are basic safeguards, not an originality, plagiarism, fact or legal review. Similarity, consistency, fact-check and editorial checks arrive in Phase 4, which is also where a manuscript must pass quality control.
+- Originality checks only compare against what the app holds: your comparison library, your other books and recorded competitor titles. They cannot search the web or other published books, so a clean result is not proof of originality and never legal clearance.
+- The trademark and character lists are short and not complete; add your own terms to the watch list.
+- Grammar checks are rule-based (repeated words, a/an, spacing, sentence case, long sentences), not a full grammar review. Spelling uses a US English dictionary; names and capitalised words are skipped.
+- Facts are never verified automatically and links are never opened; accuracy is confirmed by you in the review.
+- Formatting checks are NOT_EVALUABLE until Phase 5 produces the files; description and listing checks until Phase 6. So no book can reach READY_FOR_APPROVAL yet.
+- A change to the comparison library or watch list does not mark old originality reports out of date; run the review again after changing them.
+- The embedding check was tested only with a simulated Ollama server.
 - Approving a manuscript version locks its content only. Publication approval tied to the exact files, cover, metadata and quality report, with owner login, arrives in Phase 6.
 - Manuscript export is Markdown only; DOCX, PDF and EPUB arrive in Phase 5.
 - Chapters are generated one at a time on request; there is no batch "write the whole book" run.
@@ -264,10 +308,10 @@ with `streamlit run` and its health endpoint answered `ok`.
 - Research reports are Markdown, CSV and JSON. PDF export arrives with the document tooling in Phase 5.
 - No restore command yet (backups are plain SQLite files; restore by copying one back while the app is stopped). Backup and restore tooling is Phase 8.
 - Streamlit's responsive layout was checked through headless tests, not on a physical iPhone.
-- Later-phase libraries (plotly, Pillow, python-docx, ReportLab, EbookLib, RapidFuzz, scikit-learn) are not installed yet, by design.
+- Later-phase libraries (plotly, Pillow, python-docx, ReportLab, EbookLib) are not installed yet, by design.
 
 ## Next phase
 
-**Phase 4: Originality and quality** waits for the owner's go-ahead. It adds
-the similarity, consistency, fact and editorial checks to the manuscripts the
-Book Factory produces.
+**Phase 5: Production Studio** waits for the owner's go-ahead. It builds the DOCX,
+print PDF, EPUB, cover and Markdown files, which is what lets the formatting
+checks run.

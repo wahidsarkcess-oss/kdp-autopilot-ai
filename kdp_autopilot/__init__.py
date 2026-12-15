@@ -7,8 +7,11 @@ opportunity scoring and research reports.
 Phase 3 (AI book factory): AI provider layer with cost control, manual
 Claude workflow, optional local Ollama, concept, title, reader, outline,
 brief and chapter generation, manuscript revisions and versions.
+Phase 4 (originality and quality): Originality Guard (similarity, phrase,
+title, citation, quotation, trademark and character checks), Quality Control
+(content, formatting and compliance checks), owner review and the approval gate.
 """
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 APP_NAME = "KDP AUTOPILOT AI"
-CURRENT_PHASE = 3
+CURRENT_PHASE = 4

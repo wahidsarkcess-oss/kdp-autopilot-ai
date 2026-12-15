@@ -39,7 +39,7 @@ FACTORY_NOTE = (
 )
 ORIGINALITY_NOTE = (
     "Answers are checked for competitor titles, competitor author names, style imitation, placeholders and "
-    "AI remarks before they are used. This is not a full originality review; that arrives in Phase 4."
+    "AI remarks before they are used. The full originality and quality review runs on saved versions in the Originality Guard and Quality Control."
 )
 STATUS_TEXT = {
     GenerationStatus.AWAITING_RESPONSE: ":blue-badge[WAITING FOR ANSWER]",
