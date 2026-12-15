@@ -130,7 +130,7 @@ def test_quality_control_declaration_run_and_review(env):
     assert any("marked as reviewed" in s.value for s in at.success)
     with session_scope(env.session_factory) as s:
         assert s.query(QualityReport).one().reviewed_at is not None
-    assert len(at.get("download_button")) == 2
+    assert len(at.get("download_button")) == 3  # Markdown, JSON and (Phase 5) PDF
     assert any("QUALITY_REVIEW" in m.value for m in at.markdown)
 
 

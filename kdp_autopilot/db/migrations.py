@@ -125,6 +125,22 @@ def _phase4_originality_quality(connection: Connection) -> None:
         model.__table__.create(connection)
 
 
+def _phase5_production_studio(connection: Connection) -> None:
+    # Order matters: builds reference cover designs, which reference assets.
+    for model in (models.Asset, models.CoverDesign, models.ProductionBuild, models.ProductionBuildAsset):
+        model.__table__.create(connection)
+    columns = {c["name"] for c in inspect(connection).get_columns("quality_reports")}
+    if "production_build_id" not in columns:  # a v4 table made by the Phase 4 code
+        connection.exec_driver_sql(
+            "ALTER TABLE quality_reports ADD COLUMN production_build_id INTEGER "
+            "CONSTRAINT fk_quality_reports_production_build_id_production_builds "
+            "REFERENCES production_builds (id) ON DELETE RESTRICT"
+        )
+        connection.exec_driver_sql(
+            "CREATE INDEX ix_quality_reports_production_build_id ON quality_reports (production_build_id)"
+        )
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(1, "Phase 1 baseline: settings, audit, AI usage, niches, research, competitors, projects", _baseline),
     Migration(
@@ -144,6 +160,12 @@ MIGRATIONS: tuple[Migration, ...] = (
         "Phase 4 originality and quality: comparison library, originality reports and findings, "
         "compliance declarations, quality reports",
         _phase4_originality_quality,
+    ),
+    Migration(
+        5,
+        "Phase 5 production studio: stored files (assets), cover designs, production builds and their files, "
+        "quality report link to the build checked",
+        _phase5_production_studio,
     ),
 )
 LATEST_VERSION = MIGRATIONS[-1].version

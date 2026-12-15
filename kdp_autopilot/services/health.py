@@ -18,7 +18,8 @@ from kdp_autopilot.config import Settings
 from kdp_autopilot.db.migrations import LATEST_VERSION, current_version
 from kdp_autopilot.domain.enums import CheckStatus
 
-REQUIRED_PACKAGES = ("streamlit", "sqlalchemy", "pydantic", "rapidfuzz", "sklearn", "spellchecker")
+REQUIRED_PACKAGES = ("streamlit", "sqlalchemy", "pydantic", "rapidfuzz", "sklearn", "spellchecker", "PIL", "docx",
+                     "reportlab", "ebooklib", "pypdf")
 MIN_PYTHON = (3, 11)
 
 _SEVERITY = {

@@ -1,10 +1,11 @@
 """Quality Control service: compliance declarations, quality reports, owner review and the approval gate.
 
 Every check returns PASS, WARNING, FAIL or NOT_EVALUABLE, and no missing check
-ever counts as a pass. Checks that need a later phase (print formatting in
-Phase 5, the book description and listing metadata in Phase 6) stay
-NOT_EVALUABLE and block approval, so no book can reach READY_FOR_APPROVAL
-until those phases exist. That is deliberate.
+ever counts as a pass. Formatting checks come from the newest Phase 5
+production build of the version (its files are re-checked for changes first);
+with no build they stay NOT_EVALUABLE. Checks that need Phase 6 (the book
+description and listing metadata) stay NOT_EVALUABLE and block approval, so no
+book can reach READY_FOR_APPROVAL until that phase exists. That is deliberate.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -42,6 +44,7 @@ from kdp_autopilot.quality.checks import (
 )
 from kdp_autopilot.services import manuscripts as ms
 from kdp_autopilot.services import originality as og
+from kdp_autopilot.services import production as prod
 from kdp_autopilot.services.audit import record_audit
 
 OWNER = "owner"
@@ -130,8 +133,8 @@ def originality_summary(report: OriginalityReport | None) -> OriginalitySummary 
                               reviewed=report.reviewed_at is not None)
 
 
-def build_input(session: Session, version: ManuscriptVersion) -> tuple[QualityInput, OriginalityReport | None,
-                                                                         ComplianceDeclaration | None]:
+def build_input(session: Session, version: ManuscriptVersion, files_root: Path | None = None
+                ) -> tuple[QualityInput, OriginalityReport | None, ComplianceDeclaration | None]:
     manuscript = version.manuscript
     project = manuscript.project
     chapters, missing, info = og.version_texts(session, version)
@@ -142,6 +145,7 @@ def build_input(session: Session, version: ManuscriptVersion) -> tuple[QualityIn
                                                             decl_row.ai_images, decl_row.ai_translation)
     orig = og.latest_report(session, version.id)
     competitors = list(session.scalars(select(Competitor)))
+    formatting = prod.formatting_for_version(session, version, files_root)
     data = QualityInput(
         title=version.title, subtitle=version.subtitle, book_type=project.book_type, chapters=chapters,
         toc_titles=toc, missing_chapters=missing,
@@ -151,13 +155,17 @@ def build_input(session: Session, version: ManuscriptVersion) -> tuple[QualityIn
         originality=originality_summary(orig), competitor_titles=[c.title for c in competitors],
         competitor_authors=[c.author for c in competitors if c.author],
         spelling_allowlist=frozenset(load_spelling_allowlist(session)),
+        formatting=formatting.checks,
     )
     return data, orig, decl_row
 
 
-def run_review(session: Session, version_id: int, *, actor: str = OWNER) -> QualityReport:
+def run_review(session: Session, version_id: int, *, actor: str = OWNER,
+               files_root: Path | None = None) -> QualityReport:
+    """Run every check. ``files_root`` is the data folder, needed to re-check the production files."""
     version = og.get_version(session, version_id)
-    data, orig, declaration = build_input(session, version)
+    data, orig, declaration = build_input(session, version, files_root)
+    build = prod.latest_build(session, version.id)
     result = run_quality(data)
     report = QualityReport(
         project_id=version.manuscript.project_id, manuscript_version_id=version.id,
@@ -167,12 +175,14 @@ def run_review(session: Session, version_id: int, *, actor: str = OWNER) -> Qual
         formatting_status=result.category_status(QualityCategory.FORMATTING),
         compliance_status=result.category_status(QualityCategory.COMPLIANCE),
         checks_json=json.dumps([c.to_dict() for c in result.checks]),
+        production_build_id=build.id if build else None,
     )
     session.add(report)
     session.flush()
     record_audit(session, "quality_review_run", actor=actor, entity_type="manuscript_version",
                  entity_id=str(version.id), details={"report": report.id, "status": result.overall_status.value,
-                                                     "blockers": len(result.blockers)})
+                                                     "blockers": len(result.blockers),
+                                                     "production_build": report.production_build_id})
     refresh_project_status(session, version.manuscript.project)
     return report
 
@@ -222,6 +232,9 @@ def stale_reasons(session: Session, report: QualityReport) -> list[str]:
     declaration = latest_declaration(session, report.project_id)
     if (declaration.id if declaration else None) != report.declaration_id:
         reasons.append("The rights and AI declaration changed after this report.")
+    build = prod.latest_build(session, report.manuscript_version_id)
+    if (build.id if build else None) != report.production_build_id:
+        reasons.append("A newer production build exists.")
     return reasons
 
 
@@ -367,6 +380,7 @@ def report_bundle(session: Session, version_id: int) -> dict:
             "content": quality.content_status.value, "formatting": quality.formatting_status.value,
             "compliance": quality.compliance_status.value, "created_at": when(quality.created_at),
             "reviewed_at": when(quality.reviewed_at), "review_note": quality.review_note,
+            "production_build_id": quality.production_build_id,
             "stale": stale_reasons(session, quality), "checks": report_checks(quality)},
         "ready_for_approval": gate.ready if gate.version and gate.version.id == version.id else False,
         "open_reasons": gate.reasons if gate.version and gate.version.id == version.id else

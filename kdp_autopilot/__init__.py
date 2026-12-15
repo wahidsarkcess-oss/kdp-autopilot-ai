@@ -10,8 +10,12 @@ brief and chapter generation, manuscript revisions and versions.
 Phase 4 (originality and quality): Originality Guard (similarity, phrase,
 title, citation, quotation, trademark and character checks), Quality Control
 (content, formatting and compliance checks), owner review and the approval gate.
+Phase 5 (production studio): configurable KDP spec profile, DOCX, print-ready
+interior PDF, Kindle EPUB, front cover PNG, Kindle cover JPG, paperback
+full-cover PDF, research and QC report PDFs, and formatting validation of the
+generated files.
 """
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 APP_NAME = "KDP AUTOPILOT AI"
-CURRENT_PHASE = 4
+CURRENT_PHASE = 5

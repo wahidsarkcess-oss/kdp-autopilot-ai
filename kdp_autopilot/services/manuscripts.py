@@ -240,7 +240,7 @@ def version_chapters(session: Session, version: ManuscriptVersion) -> list[tuple
 
 
 def assemble_markdown(session: Session, version_id: int) -> str:
-    """The full manuscript of one version as Markdown (DOCX, PDF and EPUB are Phase 5)."""
+    """The full manuscript of one version as Markdown (Cover Studio makes the DOCX, PDF and EPUB files)."""
     version = session.get(ManuscriptVersion, version_id)
     if version is None:
         raise ManuscriptError(f"Version {version_id} does not exist")

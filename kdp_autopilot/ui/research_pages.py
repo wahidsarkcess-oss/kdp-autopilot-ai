@@ -22,6 +22,7 @@ from kdp_autopilot.domain.enums import (
 )
 from kdp_autopilot.files import UploadError
 from kdp_autopilot.research.csv_import import COLUMN_ALIASES, CsvImportError, parse_competitor_csv
+from kdp_autopilot.production.report_pdf import render_report_pdf
 from kdp_autopilot.research.reports import (
     render_competitors_csv,
     render_json,
@@ -537,7 +538,7 @@ def render_research_library(ctx: AppContext) -> None:
             data = opportunities.build_report_data(session, target)
         markdown = render_markdown(data)
         st.markdown("Download the research report for this niche. It uses the latest saved score.")
-        c1, c2, c3 = st.columns(3)
+        c1, c2, c3, c4 = st.columns(4)
         c1.download_button("Report (Markdown)", markdown, file_name=report_filename(data.niche_name, "md", data.generated_at),
                            mime="text/markdown", icon=":material/description:")
         c2.download_button("Competitors (CSV)", render_competitors_csv(data.competitors),
@@ -546,5 +547,8 @@ def render_research_library(ctx: AppContext) -> None:
         c3.download_button("Full data (JSON)", render_json(data),
                            file_name=report_filename(data.niche_name, "json", data.generated_at),
                            mime="application/json", icon=":material/data_object:")
+        c4.download_button("Report (PDF)", render_report_pdf(markdown, title=f"Research report: {data.niche_name}"),
+                           file_name=report_filename(data.niche_name, "pdf", data.generated_at),
+                           mime="application/pdf", icon=":material/picture_as_pdf:")
         with st.expander("Preview the report"):
             st.markdown(markdown)

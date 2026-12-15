@@ -13,7 +13,11 @@ manuscript versions; projects link to the opportunity score they started from.
 Phase 4 (schema v4): comparison library, originality reports and findings,
 quality reports and the owner's rights / AI-use declarations.
 
-The remaining tables named in the spec (assets, metadata, approvals, publications, sales, expenses) are added in the
+Phase 5 (schema v5): stored files (assets, content-addressed with SHA-256),
+cover design versions, production builds and the files each build wrote;
+quality reports record the production build whose files they checked.
+
+The remaining tables named in the spec (metadata, approvals, publications, sales, expenses) are added in the
 phase that uses them, through the schema-upgrade process in
 ``kdp_autopilot.db.migrations``.
 
@@ -49,6 +53,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from kdp_autopilot.db.base import Base, TimestampMixin, new_uuid, utcnow
 from kdp_autopilot.domain.enums import (
     AIDisclosure,
+    AssetKind,
     BookFormat,
     BookType,
     CheckStatus,
@@ -60,6 +65,7 @@ from kdp_autopilot.domain.enums import (
     GenerationStage,
     GenerationStatus,
     OriginalityCheck,
+    PaperType,
     PublicationStatus,
     Recommendation,
     RevisionSource,
@@ -601,6 +607,10 @@ class QualityReport(Base):
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     reviewed_by: Mapped[str | None] = mapped_column(String(100))
     review_note: Mapped[str | None] = mapped_column(Text)
+    # Phase 5: the production build whose files the formatting checks read (NULL = no build yet).
+    production_build_id: Mapped[int | None] = mapped_column(
+        ForeignKey("production_builds.id", ondelete="RESTRICT"), index=True
+    )
 
     manuscript_version: Mapped[ManuscriptVersion] = relationship()
     originality_report: Mapped[OriginalityReport | None] = relationship()
@@ -623,9 +633,125 @@ class ComplianceDeclaration(Base):
     declared_by: Mapped[str] = mapped_column(String(100), nullable=False)
 
 
+class Asset(Base):
+    """A stored file. Files live under the data folder, named by their SHA-256 hash. Append-only."""
+
+    __tablename__ = "assets"
+    __table_args__ = (
+        CheckConstraint("size_bytes > 0", name="size_positive"),
+        CheckConstraint("length(sha256) = 64", name="sha256_length"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="RESTRICT"), nullable=False, index=True)
+    kind: Mapped[AssetKind] = mapped_column(_enum(AssetKind, "asset_kind"), nullable=False)
+    filename: Mapped[str] = mapped_column(String(200), nullable=False)  # sanitised download name
+    rel_path: Mapped[str] = mapped_column(String(400), nullable=False)  # relative to the data folder
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    media_type: Mapped[str] = mapped_column(String(100), nullable=False)
+    width_px: Mapped[int | None] = mapped_column(Integer)
+    height_px: Mapped[int | None] = mapped_column(Integer)
+    details_json: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    created_by: Mapped[str] = mapped_column(String(100), nullable=False)
+
+
+class CoverDesign(Base):
+    """One saved version of a project's cover design (text, template, colours, optional picture). Append-only."""
+
+    __tablename__ = "cover_designs"
+    __table_args__ = (UniqueConstraint("project_id", "design_no"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="RESTRICT"), nullable=False, index=True)
+    design_no: Mapped[int] = mapped_column(Integer, nullable=False)
+    design_json: Mapped[str] = mapped_column(Text, nullable=False)
+    background_asset_id: Mapped[int | None] = mapped_column(ForeignKey("assets.id", ondelete="RESTRICT"), index=True)
+    image_rights_confirmed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    created_by: Mapped[str] = mapped_column(String(100), nullable=False)
+
+    background_asset: Mapped[Asset | None] = relationship()
+
+
+class ProductionBuild(Base):
+    """One run of the Production Studio: the files made from one manuscript version and cover design. Append-only."""
+
+    __tablename__ = "production_builds"
+    __table_args__ = (CheckConstraint("page_count > 0", name="page_count_positive"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="RESTRICT"), nullable=False, index=True)
+    manuscript_version_id: Mapped[int] = mapped_column(
+        ForeignKey("manuscript_versions.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    cover_design_id: Mapped[int] = mapped_column(ForeignKey("cover_designs.id", ondelete="RESTRICT"), nullable=False,
+                                                 index=True)
+    version_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    settings_json: Mapped[str] = mapped_column(Text, nullable=False)  # print options chosen by the owner
+    spec_json: Mapped[str] = mapped_column(Text, nullable=False)  # copy of the KDP spec profile used
+    trim_key: Mapped[str] = mapped_column(String(20), nullable=False)
+    paper: Mapped[PaperType] = mapped_column(_enum(PaperType, "paper_type"), nullable=False)
+    bleed: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    page_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    spine_width_in: Mapped[float] = mapped_column(Float, nullable=False)
+    layout_json: Mapped[str] = mapped_column(Text, nullable=False)  # margins, numbered pages, chapter pages
+    formatting_status: Mapped[CheckStatus] = mapped_column(_enum(CheckStatus, "build_formatting_status"),
+                                                           nullable=False)
+    formatting_json: Mapped[str] = mapped_column(Text, nullable=False)
+    notes_json: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    created_by: Mapped[str] = mapped_column(String(100), nullable=False)
+
+    manuscript_version: Mapped[ManuscriptVersion] = relationship()
+    cover_design: Mapped[CoverDesign] = relationship()
+    files: Mapped[list["ProductionBuildAsset"]] = relationship(back_populates="build", order_by="ProductionBuildAsset.id")
+
+
+class ProductionBuildAsset(Base):
+    """Which stored file a build wrote for each role. Append-only."""
+
+    __tablename__ = "production_build_assets"
+    __table_args__ = (UniqueConstraint("build_id", "role"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    build_id: Mapped[int] = mapped_column(ForeignKey("production_builds.id", ondelete="RESTRICT"), nullable=False,
+                                          index=True)
+    asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id", ondelete="RESTRICT"), nullable=False, index=True)
+    role: Mapped[AssetKind] = mapped_column(_enum(AssetKind, "build_asset_role"), nullable=False)
+
+    build: Mapped[ProductionBuild] = relationship(back_populates="files")
+    asset: Mapped[Asset] = relationship()
+
+
 # Immutability triggers. Attached to the tables so they are created both for a
 # fresh database (create_all) and by the v3 migration (Table.create).
 IMMUTABILITY_TRIGGERS: dict[str, tuple[str, ...]] = {
+    "assets": (
+        "CREATE TRIGGER trg_assets_no_update BEFORE UPDATE ON assets "
+        "BEGIN SELECT RAISE(ABORT, 'stored files are append-only'); END",
+        "CREATE TRIGGER trg_assets_no_delete BEFORE DELETE ON assets "
+        "BEGIN SELECT RAISE(ABORT, 'stored files are append-only'); END",
+    ),
+    "cover_designs": (
+        "CREATE TRIGGER trg_cover_designs_no_update BEFORE UPDATE ON cover_designs "
+        "BEGIN SELECT RAISE(ABORT, 'cover designs are append-only'); END",
+        "CREATE TRIGGER trg_cover_designs_no_delete BEFORE DELETE ON cover_designs "
+        "BEGIN SELECT RAISE(ABORT, 'cover designs are append-only'); END",
+    ),
+    "production_builds": (
+        "CREATE TRIGGER trg_production_builds_no_update BEFORE UPDATE ON production_builds "
+        "BEGIN SELECT RAISE(ABORT, 'production builds are append-only'); END",
+        "CREATE TRIGGER trg_production_builds_no_delete BEFORE DELETE ON production_builds "
+        "BEGIN SELECT RAISE(ABORT, 'production builds are append-only'); END",
+    ),
+    "production_build_assets": (
+        "CREATE TRIGGER trg_production_build_assets_no_update BEFORE UPDATE ON production_build_assets "
+        "BEGIN SELECT RAISE(ABORT, 'production build files are append-only'); END",
+        "CREATE TRIGGER trg_production_build_assets_no_delete BEFORE DELETE ON production_build_assets "
+        "BEGIN SELECT RAISE(ABORT, 'production build files are append-only'); END",
+    ),
     "chapter_revisions": (
         "CREATE TRIGGER trg_chapter_revisions_no_update BEFORE UPDATE ON chapter_revisions "
         "BEGIN SELECT RAISE(ABORT, 'chapter revisions are immutable'); END",

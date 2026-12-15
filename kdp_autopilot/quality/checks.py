@@ -4,8 +4,10 @@ Every check returns PASS, WARNING, FAIL or NOT_EVALUABLE. A check that cannot
 run is NOT_EVALUABLE, never PASS. ``owner_confirmable`` marks the few
 NOT_EVALUABLE results that the owner's signed review can cover (for example
 fact checking, which no offline tool can do). Every other NOT_EVALUABLE result
-blocks publishing approval until the data it needs exists (formatting needs the
-Phase 5 production files; the book description needs the Phase 6 listing).
+blocks publishing approval until the data it needs exists (formatting needs a
+Phase 5 production build of this version; the book description needs the
+Phase 6 listing). The formatting results themselves are worked out by
+``kdp_autopilot.production.validate`` from the files a build wrote.
 
 These are rule-based screens. They do not replace an editor or KDP's own review.
 """
@@ -40,14 +42,15 @@ from kdp_autopilot.quality.text import (
     words,
 )
 
-ENGINE_VERSION = "4.0"
+ENGINE_VERSION = "5.0"
 AI_SOURCES = {RevisionSource.MANUAL_CLAUDE, RevisionSource.OLLAMA}
 # KDP limits change; these are configurable starting values. Check KDP's current guidance.
 TITLE_SUBTITLE_MAX_CHARS = 200
 LONG_SENTENCE_WORDS = 45
 MIN_WORDS_BY_TYPE = {BookType.NONFICTION_GUIDE: 2500, BookType.EDUCATIONAL: 2500, BookType.WORKBOOK: 1000,
                      BookType.CHILDRENS_STORY: 100, BookType.ACTIVITY_BOOK: 0, BookType.JOURNAL_PLANNER: 0}
-PHASE5 = "Needs the production files (interior PDF, EPUB and cover) that Phase 5, the Production Studio, creates."
+PHASE5 = ("No production files yet: build the interior PDF, EPUB and covers for this manuscript version in "
+          "Cover Studio (Phase 5).")
 PHASE6 = "Needs the KDP listing (description, keywords, categories) that Phase 6, the KDP Listing Builder, creates."
 
 
@@ -109,6 +112,8 @@ class QualityInput:
     competitor_titles: Sequence[str] = ()
     competitor_authors: Sequence[str] = ()
     spelling_allowlist: frozenset[str] = frozenset()
+    # Phase 5: formatting results from the newest production build of this version (None = no build).
+    formatting: Sequence[QualityCheck] | None = None
 
 
 def _c(key: str, name: str, status: CheckStatus, detail: str, evidence=(), *, confirmable=False):
@@ -414,7 +419,7 @@ def content_checks(data: QualityInput) -> list[QualityCheck]:
             check_citation_integrity(data), check_audience(data), check_consistency(data)]
 
 
-# --- formatting (Phase 5 supplies the files) ---------------------------------------------
+# --- formatting (worked out from the Phase 5 production files) -----------------------------
 
 FORMATTING_CHECKS: tuple[tuple[str, str], ...] = (
     ("page_dimensions", "Page dimensions"), ("margins", "Margins"), ("gutter", "Gutter"), ("bleed", "Bleed"),
@@ -425,8 +430,16 @@ FORMATTING_CHECKS: tuple[tuple[str, str], ...] = (
 
 
 def formatting_checks(data: QualityInput) -> list[QualityCheck]:
-    return [QualityCheck(QualityCategory.FORMATTING, key, name, CheckStatus.NOT_EVALUABLE, PHASE5)
-            for key, name in FORMATTING_CHECKS]
+    """The ten formatting checks. Any check the build did not supply stays NOT_EVALUABLE (never PASS)."""
+    supplied = {c.key: c for c in (data.formatting or ()) if c.category == QualityCategory.FORMATTING}
+    out = []
+    for key, name in FORMATTING_CHECKS:
+        check = supplied.get(key)
+        if check is None:
+            detail = PHASE5 if data.formatting is None else "The production build did not report this check."
+            check = QualityCheck(QualityCategory.FORMATTING, key, name, CheckStatus.NOT_EVALUABLE, detail)
+        out.append(check)
+    return out
 
 
 # --- compliance ----------------------------------------------------------------------------

@@ -5,9 +5,39 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Primary marketplace: Amazon.com. Zero recurring API cost by
 default.
 
-> **Status: Phase 4 (originality and quality) complete.** Phases 1-4 are built.
+> **Status: Phase 5 (production studio) complete.** Phases 1-5 are built.
 > Every later section in the app says plainly which phase delivers it and has
-> no controls until then. Phase 5 starts only on the owner's go-ahead.
+> no controls until then. Phase 6 starts only on the owner's go-ahead.
+
+## What Phase 5 delivers
+
+Cover Studio turns a **saved manuscript version** and a **cover design** into
+the files KDP asks for, then checks those files. Nothing is uploaded anywhere.
+
+| Area | What is real and tested |
+| --- | --- |
+| KDP spec profile | `production/kdp_specs.py`: trim sizes, bleed, minimum outside margins, gutter steps by page count, page limits and paper thickness per paper type, spine text minimum, cover safe zone, barcode area, minimum image resolution and Kindle cover sizes. The starting values come from KDP's published guidance as known when this was written; every number can be edited in Cover Studio (saved as JSON, validated, audited), and each build stores the profile it used. Calculations: interior page size, gutter, margins, bleed, spine width, full-cover size, pixels needed. |
+| Print interior PDF | `production/pdf_interior.py` (ReportLab): title page, copyright page, contents with page numbers, one chapter per page start, mirrored inside and outside margins, page numbers in the footer, headings, lists, quotes, tables, footnotes. Fonts are embedded (Bitstream Vera, or Liberation where installed). The gutter widens by itself when the page count needs it, and short books can be padded to KDP's minimum page count. |
+| Editable DOCX | `production/docx_writer.py` (python-docx): same trim size and mirrored margins, page-number footer, Heading 1 per chapter so Word's navigation and contents work. |
+| Kindle EPUB | `production/epub_writer.py` (EbookLib): EPUB 3 with title, author, language and a unique identifier, cover image, navigation document and NCX, one XHTML file per chapter, no scripts or remote resources. |
+| Covers | `production/cover.py` (Pillow): three layouts, colours, font, optional uploaded picture (you confirm you have the rights). Writes a front cover PNG at trim size and 300 dpi, a 1600 x 2560 Kindle JPG, and a one-page paperback full-cover PDF (back, spine, front, bleed) sized from the interior's real page count, with back text kept clear of the barcode area and spine text only when the book is thick enough. A contrast warning appears for hard-to-read colours. |
+| Cover picture uploads | `production/images.py`: only real PNG or JPEG files (decoded, not just named so), 25 MB and 80 million pixel limits ("decompression bomb" files refused), at least 200 px a side. Each picture is re-encoded as a clean PNG, which drops camera data and anything hidden after the image; the original bytes are never stored. |
+| Formatting checks | `production/validate.py` reads the files back and runs the ten checks from the spec: page dimensions, margins (text measured from the fonts' glyph widths and word spacing), gutter, bleed, pagination (page numbers read back from the footer), font embedding, image resolution, missing pages (chapter titles found on the pages the layout recorded), cover dimensions (recalculated from the interior's page count) and EPUB structure (mimetype, container, package metadata, manifest, spine, navigation, well-formed XHTML, no scripts, remote resources or XML entities). Each is PASS / WARNING / FAIL; a missing or unreadable file is FAIL, never PASS. |
+| Stored files | Every file is stored by its SHA-256 hash under `data/production/`, recorded in the `assets` table and linked to its build. Builds, files, cover designs and their links are append-only (database triggers). |
+| Quality Control link | The ten formatting checks in Quality Control now come from the newest build of the version. Before they are used, every file is re-hashed: a missing or changed file, or a build of different text, makes every formatting check FAIL. Without a build they stay NOT_EVALUABLE. A newer build marks the quality report out of date. |
+| Report PDFs | The Quality Control report and the research report can now be downloaded as PDF as well (fonts embedded). |
+
+### Using Cover Studio
+
+1. Save (and ideally approve) a manuscript version.
+2. Cover Studio, **Cover design**: enter the author name, pick a layout,
+   colours and font, optionally upload a picture and confirm your rights to it,
+   and save. The preview shows the front cover.
+3. **Print settings and build**: pick trim size, paper, bleed, font size,
+   spacing and margins, then press "Build production files". The cover
+   calculator shows spine width and cover size for any page count.
+4. **Files and checks**: download the files and read each formatting check.
+5. Run Quality Control again so it uses the new build.
 
 ## What Phase 1 delivers
 
@@ -80,11 +110,11 @@ exact, unchangeable text (its content hash is stored with the report).
 | Findings | Each finding is stored with its severity (LOW, MEDIUM, HIGH, SERIOUS), confidence, location and source evidence (matched excerpt, scores, compared title). A missing input makes a check NOT_EVALUABLE, never PASS. The summary always says it is a risk screen, not legal clearance. |
 | Serious findings | SERIOUS findings (for example a long passage shared with a text you only hold as a short excerpt, a title almost identical to a competitor's, a trademark in the title, another's character in a story) block publishing approval until you change the text and review the new version, or dismiss the finding with a written reason. Dismissals are audited and the database refuses a dismissal without a note. |
 | Comparison library | Add text you may keep (your own writing, public domain, licensed text, short excerpts) by pasting or uploading `.txt`/`.md`, with the reason you may keep it. Competitor interiors and reviews are never collected. |
-| Quality Control | `quality/checks.py`: 28 checks in three groups, each PASS / WARNING / FAIL / NOT_EVALUABLE. **Content**: grammar (rule-based), spelling (offline US English dictionary plus your own word list), readability (Flesch, grade level against the age range), chapter completeness, repetition, accuracy (always your job, confirmed in your review), unsupported claims and statistics, citation integrity, audience suitability, consistency across chapters. **Formatting**: page size, margins, gutter, bleed, pagination, fonts, images, missing pages, cover, EPUB (all NOT_EVALUABLE until Phase 5 builds the files). **Compliance**: rights, AI-content disclosure (checked against which tools wrote the text), title and subtitle rules, listing metadata and description (Phase 6), a KDP content policy screen, trademark and copyright risk from the Originality Guard, target audience. |
+| Quality Control | `quality/checks.py`: 28 checks in three groups, each PASS / WARNING / FAIL / NOT_EVALUABLE. **Content**: grammar (rule-based), spelling (offline US English dictionary plus your own word list), readability (Flesch, grade level against the age range), chapter completeness, repetition, accuracy (always your job, confirmed in your review), unsupported claims and statistics, citation integrity, audience suitability, consistency across chapters. **Formatting**: page size, margins, gutter, bleed, pagination, fonts, images, missing pages, cover, EPUB (from the newest Cover Studio build since Phase 5; NOT_EVALUABLE without one). **Compliance**: rights, AI-content disclosure (checked against which tools wrote the text), title and subtitle rules, listing metadata and description (Phase 6), a KDP content policy screen, trademark and copyright risk from the Originality Guard, target audience. |
 | Rights and AI declaration | Your own statement of rights and AI use for text, images and translation. Declarations are append-only (a database trigger refuses changes); the newest applies. If this app's records show AI-written chapter text, declaring "no AI" fails. |
 | Owner review | Both reports need your sign-off. The quality sign-off requires a confirmation that you checked facts, citations and the listed items, and is refused while the report is out of date (newer originality report, a dismissed finding or a new declaration since). |
-| Approval gate | `services/quality.readiness`: the newest version must be approved, both reports current and reviewed, no open serious finding and no blocking check. The project moves between CONTENT_COMPLETE, QUALITY_REVIEW, QUALITY_FAILED and READY_FOR_APPROVAL. Because formatting and listing checks stay NOT_EVALUABLE until Phases 5 and 6, **no book can be READY_FOR_APPROVAL yet**; that is deliberate. |
-| Reports | The Quality Control page downloads the combined report as Markdown or JSON (PDF with Phase 5). |
+| Approval gate | `services/quality.readiness`: the newest version must be approved, both reports current and reviewed, no open serious finding and no blocking check. The project moves between CONTENT_COMPLETE, QUALITY_REVIEW, QUALITY_FAILED and READY_FOR_APPROVAL. Because the listing and description checks stay NOT_EVALUABLE until Phase 6, **no book can be READY_FOR_APPROVAL yet**; that is deliberate. |
+| Reports | The Quality Control page downloads the combined report as Markdown, JSON or PDF. |
 
 ### Using the checks
 
@@ -174,12 +204,26 @@ kdp_autopilot/
   services/originality.py    Comparison library, watch list, reviews, dismissals
   services/quality.py        Declarations, quality reports, review, approval gate, export
   ui/quality_pages.py        Originality Guard, Quality Control
+  production/kdp_specs.py    Editable KDP spec profile and print calculations
+  production/fonts.py        Free fonts found on this computer (embedded in PDFs)
+  production/markdown.py     Small Markdown parser shared by all writers
+  production/book.py         Book content passed to the writers
+  production/pdf_flow.py     PDF styles and Markdown-to-PDF blocks
+  production/pdf_interior.py Print interior PDF
+  production/docx_writer.py  Editable DOCX
+  production/epub_writer.py  Kindle EPUB 3
+  production/images.py       Cover picture upload checks
+  production/cover.py        Front, Kindle and paperback full covers
+  production/validate.py     Ten formatting checks on the files
+  production/report_pdf.py   PDF versions of the reports
+  services/production.py     Spec profile, stored files, cover designs, builds
+  ui/production_pages.py     Cover Studio
 tests/                       pytest suite
 .streamlit/config.toml       Local-only server settings
 ```
 
-UI, database, services and domain vocabulary are separate packages. Later
-phases add `production/` and `analytics/` packages beside them.
+UI, database, services and domain vocabulary are separate packages. A later
+phase adds an `analytics/` package beside them.
 
 ## Install
 
@@ -248,7 +292,7 @@ transaction, after the file is backed up to `data/backups/`. To add a
 migration, append a `Migration` to `MIGRATIONS` in `kdp_autopilot/db/migrations.py`
 with explicit DDL, and add a test that upgrades from the previous version.
 
-Current schema version: **4**. Version 2 adds ASIN, Best Sellers Rank, page
+Current schema version: **5**. Version 2 adds ASIN, Best Sellers Rank, page
 count and publication date to `competitors` (unique ASIN per niche) and the
 `competitor_snapshots`, `niche_evidence` and `opportunity_scores` tables.
 Version 3 links `projects` to the opportunity score they started from and adds
@@ -256,8 +300,11 @@ Version 3 links `projects` to the opportunity score they started from and adds
 `chapter_revisions` and `manuscript_versions`, with triggers that keep
 revisions and approved versions unchanged. Version 4 adds
 `comparison_documents`, `originality_reports`, `originality_findings`,
-`compliance_declarations` (append-only trigger) and `quality_reports`. Older databases upgrade
-automatically on first start, after a backup.
+`compliance_declarations` (append-only trigger) and `quality_reports`. Version 5
+adds `assets`, `cover_designs`, `production_builds` and
+`production_build_assets` (all append-only) and links each quality report to
+the production build it used. Older databases upgrade automatically on first
+start, after a backup.
 
 ## Safety rules built in from the start
 
@@ -271,12 +318,28 @@ automatically on first start, after a backup.
 - Server binds to `localhost` by default.
 - A crashing or missing check reports FAIL or NOT_EVALUABLE, never PASS.
 - Originality results never claim legal clearance; serious findings block approval until resolved, and human review is required.
+- Uploaded pictures are decoded and re-encoded before storage; stored files are checked against their SHA-256 hash before they are offered for download or used by Quality Control.
 
 ## Test results
 
 `python -m pytest` on Python 3.13, Streamlit 1.68, SQLAlchemy 2.1, Pydantic 2.14,
-pandas 3.0, RapidFuzz 3.14, scikit-learn 1.10, pyspellchecker 0.9: **321 passed**.
-The 277 tests from Phases 1-3 still pass, plus 44 for Phase 4: every originality
+pandas 3.0, RapidFuzz 3.14, scikit-learn 1.10, pyspellchecker 0.9, Pillow 13.0,
+python-docx 1.2, ReportLab 5.1, EbookLib 0.21, pypdf 7.4: **364 passed**.
+
+The 321 tests from Phases 1-4 still pass (six were updated for the new PDF
+download buttons, the Cover Studio page and the v5 schema), plus 43 for Phase 5: the KDP calculations
+and spec validation, the Markdown parser, every writer (interior PDF, DOCX,
+EPUB, all cover layouts, report PDFs), the ten formatting checks on good files
+(with and without bleed, uneven margins) and on deliberately broken ones
+(unembedded font, wrong page size, text in the margin, cover that no longer
+matches the page count, low-resolution artwork, small Kindle cover, seven kinds
+of broken EPUB, missing and unreadable files), picture upload checks (renamed,
+damaged, cut-short, too small, too large, decompression bomb, metadata
+removed), the services end to end (stored hashes, append-only records, changed
+or missing files failing Quality Control, stale reports, refused requests), a
+Phase 4 to v5 upgrade, and headless UI tests of Cover Studio.
+
+Phase 4 had 44 new tests: every originality
 check (including severity by rights basis and an injected embedding model), every
 quality check group, the services end to end (serious finding blocks, dismissal
 with note, append-only declarations, stale reports, the approval gate, a gate
@@ -294,24 +357,33 @@ started with `streamlit run` and its health endpoint answered `ok`.
 - The trademark and character lists are short and not complete; add your own terms to the watch list.
 - Grammar checks are rule-based (repeated words, a/an, spacing, sentence case, long sentences), not a full grammar review. Spelling uses a US English dictionary; names and capitalised words are skipped.
 - Facts are never verified automatically and links are never opened; accuracy is confirmed by you in the review.
-- Formatting checks are NOT_EVALUABLE until Phase 5 produces the files; description and listing checks until Phase 6. So no book can reach READY_FOR_APPROVAL yet.
+- Description and listing checks stay NOT_EVALUABLE until Phase 6, so no book can reach READY_FOR_APPROVAL yet.
+- The KDP numbers in the spec profile are starting values from KDP's published guidance as known when this was written. They were not checked against KDP's live site; compare them with KDP's current help pages before publishing and edit the profile where they differ.
+- The EPUB check is the app's own structural check, not the official EPUBCheck tool (which needs Java). KDP's previewer may still find problems it does not.
+- The formatting checks cannot see the page the way a person does: they do not judge overlapping text, widows and orphans, or how a cover looks. Use KDP's previewer and look at the files yourself.
+- The paperback cover PDF is one 300 dpi picture, so its text is not selectable and the file is larger than a vector cover would be.
+- DOCX files do not embed fonts; they use the font name, and Word substitutes it if the font is not installed.
+- Images written in Markdown (`![...](...)`) are not embedded in the PDF, DOCX or EPUB; their description is shown instead, with a note on the build.
+- Only Latin-script text is tested; the bundled fonts may not cover other scripts.
+- Hardcover covers, colour interiors with pictures, and fixed-layout eBooks are not supported.
+- EbookLib is licensed AGPL-3.0. That is fine for running this app yourself; check the licence before distributing the app to others.
+- The listing description TXT and listing JSON files, owner login and publication approval are Phase 6.
 - A change to the comparison library or watch list does not mark old originality reports out of date; run the review again after changing them.
 - The embedding check was tested only with a simulated Ollama server.
 - Approving a manuscript version locks its content only. Publication approval tied to the exact files, cover, metadata and quality report, with owner login, arrives in Phase 6.
-- Manuscript export is Markdown only; DOCX, PDF and EPUB arrive in Phase 5.
 - Chapters are generated one at a time on request; there is no batch "write the whole book" run.
 - Answers longer than about 400,000 characters are refused; very long chapters should be split.
 - Market data comes only from what you enter or import. There is no automatic data provider; the adapter interface is ready for an authorized one.
 - A new observation replaces all of a book's latest market values, so a field left blank in it becomes unknown (the older value stays in history).
 - Duplicates are detected by ASIN only; books saved without an ASIN are not matched.
 - Rank bands mix formats and categories; treat scores as rough guidance.
-- Research reports are Markdown, CSV and JSON. PDF export arrives with the document tooling in Phase 5.
+- Research reports are Markdown, CSV, JSON and PDF.
 - No restore command yet (backups are plain SQLite files; restore by copying one back while the app is stopped). Backup and restore tooling is Phase 8.
 - Streamlit's responsive layout was checked through headless tests, not on a physical iPhone.
-- Later-phase libraries (plotly, Pillow, python-docx, ReportLab, EbookLib) are not installed yet, by design.
+- Plotly (analytics) is not installed yet, by design.
 
 ## Next phase
 
-**Phase 5: Production Studio** waits for the owner's go-ahead. It builds the DOCX,
-print PDF, EPUB, cover and Markdown files, which is what lets the formatting
-checks run.
+**Phase 6** waits for the owner's go-ahead. It adds the
+listing description and metadata, owner login, and the publication approval
+tied to the exact files, cover, metadata and quality report.

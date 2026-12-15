@@ -193,7 +193,7 @@ def test_research_library_lists_sources_and_offers_reports(env):
     assert not at.exception, at.exception
     assert len(at.dataframe) == 1  # sources table
     downloads = at.get("download_button")
-    assert len(downloads) == 3
+    assert len(downloads) == 4  # Markdown, JSON, CSV and (Phase 5) PDF
     assert any(m.value.startswith("# Research report: Synthetic niche") for m in at.markdown)
 
 

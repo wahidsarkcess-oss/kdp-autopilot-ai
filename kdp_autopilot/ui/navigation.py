@@ -33,7 +33,7 @@ SECTIONS: tuple[Section, ...] = (
     Section("manuscript-editor", "Manuscript Editor", ":material/edit_note:", 3,
             "Edit chapters with full version history.", built=True),
     Section("cover-studio", "Cover Studio", ":material/palette:", 5,
-            "Front cover and full paperback cover with calculated spine and bleed."),
+            "Production files: interior PDF, DOCX, Kindle EPUB, front and paperback covers, with formatting checks.", built=True),
     Section("originality-guard", "Originality Guard", ":material/policy:", 4,
             "Similarity, repetition, title, trademark and copyright-risk checks.", built=True),
     Section("quality-control", "Quality Control", ":material/fact_check:", 4,

@@ -25,6 +25,7 @@ from kdp_autopilot.domain.enums import (
     QualityCategory,
     RightsBasis,
 )
+from kdp_autopilot.production.report_pdf import render_report_pdf
 from kdp_autopilot.services import book_factory as bf
 from kdp_autopilot.services import originality as og
 from kdp_autopilot.services import quality as qc
@@ -282,7 +283,7 @@ def _quality_report(ctx: AppContext, version_id: int) -> None:
     if st.button("Run quality checks", type="primary", key="qc_run"):
         with st.spinner("Checking…"):
             with session_scope(ctx.session_factory) as session:
-                report = qc.run_review(session, version_id)
+                report = qc.run_review(session, version_id, files_root=ctx.settings.resolved_data_dir)
                 status, count = report.overall_status, len(qc.blockers(report))
         _flash(f"Quality checks finished: {status.value}, {count} item(s) block approval.")
     with session_scope(ctx.session_factory) as session:
@@ -336,11 +337,15 @@ def _quality_report(ctx: AppContext, version_id: int) -> None:
                     st.error(str(exc))
                 else:
                     _flash("Quality report marked as reviewed.")
-    cols = st.columns(2)
-    cols[0].download_button("Download report (Markdown)", qc.bundle_markdown(bundle),
+    markdown = qc.bundle_markdown(bundle)
+    cols = st.columns(3)
+    cols[0].download_button("Download report (Markdown)", markdown,
                             file_name=f"quality-report-v{version_no}.md", mime="text/markdown", key="qc_dl_md")
     cols[1].download_button("Download report (JSON)", json.dumps(bundle, indent=2),
                             file_name=f"quality-report-v{version_no}.json", mime="application/json", key="qc_dl_json")
+    cols[2].download_button("Download report (PDF)",
+                            render_report_pdf(markdown, title=f"Quality report, manuscript version {version_no}"),
+                            file_name=f"quality-report-v{version_no}.pdf", mime="application/pdf", key="qc_dl_pdf")
 
 
 def _declaration(ctx: AppContext, project_id: str) -> None:

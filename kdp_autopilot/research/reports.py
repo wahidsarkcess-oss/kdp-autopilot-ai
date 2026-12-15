@@ -1,8 +1,7 @@
 """Research reports for one niche: Markdown, CSV and JSON.
 
-The PDF research report listed in the spec belongs to the Phase 5 production
-engine (ReportLab); Phase 2 produces the same content as Markdown, CSV and
-JSON downloads.
+The PDF version of the same report is made from this Markdown by
+``kdp_autopilot.production.report_pdf`` (Phase 5).
 """
 
 from __future__ import annotations

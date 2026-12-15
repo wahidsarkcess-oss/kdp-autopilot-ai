@@ -572,4 +572,4 @@ def _versions(ctx: AppContext, manuscript_id: int) -> None:
                     else:
                         _flash(f"Version {no} approved. It can no longer change.")
     st.caption("Approving content here is not publication approval. Approval tied to the exact cover, metadata "
-               "and quality report, with owner login, arrives in Phase 6. DOCX, PDF and EPUB arrive in Phase 5.")
+               "and quality report, with owner login, arrives in Phase 6. Make the DOCX, PDF and EPUB files in Cover Studio.")

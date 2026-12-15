@@ -139,8 +139,8 @@ def test_upgrade_v1_to_v2_keeps_data_and_backs_up(tmp_path):
     _make_v1_database(db)
     engine = create_db_engine(db)
     result = upgrade_database(engine, db, tmp_path / "backups")
-    # Phases 3 and 4 added v3 and v4, so a v1 database now gets every upgrade after one backup.
-    assert result.from_version == 1 and result.applied == (2, 3, 4) and result.to_version == LATEST_VERSION == 4
+    # Phases 3, 4 and 5 added v3 to v5, so a v1 database now gets every upgrade after one backup.
+    assert result.from_version == 1 and result.applied == (2, 3, 4, 5) and result.to_version == LATEST_VERSION == 5
     assert result.backup_path is not None and "pre-v2" in result.backup_path.name
     with engine.connect() as conn:
         row = conn.execute(text("SELECT title, rating, asin, best_sellers_rank FROM competitors")).one()
@@ -215,7 +215,7 @@ def test_upgrade_v2_to_v3_keeps_projects_and_adds_book_factory(tmp_path):
     _make_v2_database(db, tmp_path)
     engine = create_db_engine(db)
     result = upgrade_database(engine, db, tmp_path / "backups")
-    assert result.from_version == 2 and result.applied == (3, 4)
+    assert result.from_version == 2 and result.applied == (3, 4, 5)
     assert result.backup_path is not None and "pre-v3" in result.backup_path.name
     with engine.connect() as conn:
         row = conn.execute(text("SELECT working_title, status, niche_id, opportunity_score_id FROM projects")).one()
@@ -243,7 +243,7 @@ def test_upgrade_v3_to_v4_adds_quality_tables_and_keeps_data(tmp_path):
         conn.execute(text("INSERT INTO manuscripts (project_id, title, created_at, updated_at) VALUES "
                           "('11111111-1111-1111-1111-111111111111', 'Kept title', '2026-12-14', '2026-12-14')"))
     assert current_version(engine) == 3
-    result = upgrade_database(engine, db, tmp_path / "backups")
+    result = upgrade_database(engine, db, tmp_path / "backups", migrations=MIGRATIONS[:4])
     assert result.from_version == 3 and result.applied == (4,)
     assert result.backup_path is not None and "pre-v4" in result.backup_path.name
     for table in ("comparison_documents", "originality_reports", "originality_findings", "compliance_declarations",

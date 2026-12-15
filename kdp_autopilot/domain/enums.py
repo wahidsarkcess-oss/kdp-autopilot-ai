@@ -251,3 +251,60 @@ AI_DISCLOSURE_LABELS: dict[AIDisclosure, str] = {
     AIDisclosure.AI_ASSISTED: "AI-assisted (I created it; AI only helped edit, brainstorm or check)",
     AIDisclosure.AI_GENERATED: "AI-generated (an AI tool created the content, even if I edited it afterwards)",
 }
+
+
+# --- Phase 5: production studio -------------------------------------------------------
+
+class PaperType(str, Enum):
+    """Ink and paper for a paperback. Each has its own page thickness (spine width) in the KDP spec profile."""
+
+    BW_WHITE = "BW_WHITE"
+    BW_CREAM = "BW_CREAM"
+    STANDARD_COLOR_WHITE = "STANDARD_COLOR_WHITE"
+    PREMIUM_COLOR_WHITE = "PREMIUM_COLOR_WHITE"
+
+
+PAPER_TYPE_LABELS: dict[PaperType, str] = {
+    PaperType.BW_WHITE: "Black ink, white paper",
+    PaperType.BW_CREAM: "Black ink, cream paper",
+    PaperType.STANDARD_COLOR_WHITE: "Standard colour ink, white paper",
+    PaperType.PREMIUM_COLOR_WHITE: "Premium colour ink, white paper",
+}
+
+
+class CoverTemplate(str, Enum):
+    CENTERED = "CENTERED"
+    TOP_BAND = "TOP_BAND"
+    BOTTOM_BAND = "BOTTOM_BAND"
+
+
+COVER_TEMPLATE_LABELS: dict[CoverTemplate, str] = {
+    CoverTemplate.CENTERED: "Title in the middle",
+    CoverTemplate.TOP_BAND: "Title on a band at the top",
+    CoverTemplate.BOTTOM_BAND: "Title on a band at the bottom",
+}
+
+
+class AssetKind(str, Enum):
+    """Files the app stores. Every stored file has a SHA-256 hash; asset rows are append-only."""
+
+    COVER_IMAGE_UPLOAD = "COVER_IMAGE_UPLOAD"  # owner-supplied background picture for the front cover
+    MANUSCRIPT_DOCX = "MANUSCRIPT_DOCX"
+    INTERIOR_PDF = "INTERIOR_PDF"
+    EPUB = "EPUB"
+    FRONT_COVER_PNG = "FRONT_COVER_PNG"
+    KINDLE_COVER_JPG = "KINDLE_COVER_JPG"
+    COVER_PDF = "COVER_PDF"
+    MANUSCRIPT_MARKDOWN = "MANUSCRIPT_MARKDOWN"
+
+
+ASSET_KIND_LABELS: dict[AssetKind, str] = {
+    AssetKind.COVER_IMAGE_UPLOAD: "Cover picture (uploaded)",
+    AssetKind.MANUSCRIPT_DOCX: "Editable manuscript (DOCX)",
+    AssetKind.INTERIOR_PDF: "Print-ready interior (PDF)",
+    AssetKind.EPUB: "Kindle eBook (EPUB)",
+    AssetKind.FRONT_COVER_PNG: "Front cover (PNG)",
+    AssetKind.KINDLE_COVER_JPG: "Kindle cover for KDP upload (JPG)",
+    AssetKind.COVER_PDF: "Paperback full cover (PDF)",
+    AssetKind.MANUSCRIPT_MARKDOWN: "Source manuscript (Markdown)",
+}

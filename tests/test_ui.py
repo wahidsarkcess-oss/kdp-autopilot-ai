@@ -26,7 +26,7 @@ def test_navigation_keys_unique_and_phases_valid():
     # Exactly the sections of the phases built so far are marked as built
     assert {s.key for s in all_sections() if s.built} == {
         "dashboard", "settings", HEALTH_SECTION.key, "market-scanner", "opportunities", "research-library",
-        "book-factory", "manuscript-editor", "originality-guard", "quality-control",
+        "book-factory", "manuscript-editor", "cover-studio", "originality-guard", "quality-control",
     }
     assert all(s.built == (s.phase <= CURRENT_PHASE) for s in all_sections())
 
