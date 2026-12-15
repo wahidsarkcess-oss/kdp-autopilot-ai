@@ -3,9 +3,9 @@
 Every check returns PASS, WARNING, FAIL or NOT_EVALUABLE, and no missing check
 ever counts as a pass. Formatting checks come from the newest Phase 5
 production build of the version (its files are re-checked for changes first);
-with no build they stay NOT_EVALUABLE. Checks that need Phase 6 (the book
-description and listing metadata) stay NOT_EVALUABLE and block approval, so no
-book can reach READY_FOR_APPROVAL until that phase exists. That is deliberate.
+with no build they stay NOT_EVALUABLE. The listing metadata and book
+description checks come from the newest KDP listing saved for the version
+(Phase 6); with no current listing they stay NOT_EVALUABLE and block approval.
 """
 
 from __future__ import annotations
@@ -35,13 +35,16 @@ from kdp_autopilot.domain.enums import (
     QualityCategory,
     RightsBasis,
 )
+from kdp_autopilot.domain.enums import ListingCheckGroup
 from kdp_autopilot.quality.checks import (
     ENGINE_VERSION,
     Declaration,
+    ListingResults,
     OriginalitySummary,
     QualityInput,
     run_quality,
 )
+from kdp_autopilot.services import listing as lst
 from kdp_autopilot.services import manuscripts as ms
 from kdp_autopilot.services import originality as og
 from kdp_autopilot.services import production as prod
@@ -146,6 +149,12 @@ def build_input(session: Session, version: ManuscriptVersion, files_root: Path |
     orig = og.latest_report(session, version.id)
     competitors = list(session.scalars(select(Competitor)))
     formatting = prod.formatting_for_version(session, version, files_root)
+    summary = lst.summary_for_version(session, version, files_root)
+    listing = None if summary is None else ListingResults(
+        listing_no=summary.listing_no,
+        metadata=[(c.name, c.status, c.detail) for c in summary.group(ListingCheckGroup.METADATA)],
+        description=[(c.name, c.status, c.detail) for c in summary.group(ListingCheckGroup.DESCRIPTION)],
+        stale=summary.stale)
     data = QualityInput(
         title=version.title, subtitle=version.subtitle, book_type=project.book_type, chapters=chapters,
         toc_titles=toc, missing_chapters=missing,
@@ -155,7 +164,7 @@ def build_input(session: Session, version: ManuscriptVersion, files_root: Path |
         originality=originality_summary(orig), competitor_titles=[c.title for c in competitors],
         competitor_authors=[c.author for c in competitors if c.author],
         spelling_allowlist=frozenset(load_spelling_allowlist(session)),
-        formatting=formatting.checks,
+        formatting=formatting.checks, listing=listing,
     )
     return data, orig, decl_row
 
@@ -166,6 +175,7 @@ def run_review(session: Session, version_id: int, *, actor: str = OWNER,
     version = og.get_version(session, version_id)
     data, orig, declaration = build_input(session, version, files_root)
     build = prod.latest_build(session, version.id)
+    listing = lst.listing_for_version(session, version.id)
     result = run_quality(data)
     report = QualityReport(
         project_id=version.manuscript.project_id, manuscript_version_id=version.id,
@@ -176,13 +186,15 @@ def run_review(session: Session, version_id: int, *, actor: str = OWNER,
         compliance_status=result.category_status(QualityCategory.COMPLIANCE),
         checks_json=json.dumps([c.to_dict() for c in result.checks]),
         production_build_id=build.id if build else None,
+        listing_version_id=listing.id if listing else None,
     )
     session.add(report)
     session.flush()
     record_audit(session, "quality_review_run", actor=actor, entity_type="manuscript_version",
                  entity_id=str(version.id), details={"report": report.id, "status": result.overall_status.value,
                                                      "blockers": len(result.blockers),
-                                                     "production_build": report.production_build_id})
+                                                     "production_build": report.production_build_id,
+                                                     "listing": report.listing_version_id})
     refresh_project_status(session, version.manuscript.project)
     return report
 
@@ -235,6 +247,9 @@ def stale_reasons(session: Session, report: QualityReport) -> list[str]:
     build = prod.latest_build(session, report.manuscript_version_id)
     if (build.id if build else None) != report.production_build_id:
         reasons.append("A newer production build exists.")
+    listing = lst.listing_for_version(session, report.manuscript_version_id)
+    if (listing.id if listing else None) != report.listing_version_id:
+        reasons.append("A newer KDP listing was saved after this report.")
     return reasons
 
 
@@ -283,7 +298,7 @@ class Readiness:
 
 
 def readiness(session: Session, project_id: str) -> Readiness:
-    """Whether the project's approved manuscript may go forward to publishing approval (Phase 6)."""
+    """Whether the project's approved manuscript may go forward to publishing approval."""
     project = _project(session, project_id)
     manuscript = project.manuscript
     if manuscript is None:
@@ -380,7 +395,7 @@ def report_bundle(session: Session, version_id: int) -> dict:
             "content": quality.content_status.value, "formatting": quality.formatting_status.value,
             "compliance": quality.compliance_status.value, "created_at": when(quality.created_at),
             "reviewed_at": when(quality.reviewed_at), "review_note": quality.review_note,
-            "production_build_id": quality.production_build_id,
+            "production_build_id": quality.production_build_id, "listing_version_id": quality.listing_version_id,
             "stale": stale_reasons(session, quality), "checks": report_checks(quality)},
         "ready_for_approval": gate.ready if gate.version and gate.version.id == version.id else False,
         "open_reasons": gate.reasons if gate.version and gate.version.id == version.id else

@@ -103,6 +103,8 @@ def render_settings(ctx: AppContext) -> None:
     st.markdown(
         "- External (paid) AI providers are **off** and the spend cap is **$0** unless you change both on purpose.\n"
         "- This app never asks for or stores Amazon or KDP passwords.\n"
+        "- The owner password (for approving publication) is set, used and changed on the Publishing Manager "
+        "page. It is stored only as a salted hash.\n"
         "- Optional API keys, when later phases need them, are read only from environment variables."
     )
 

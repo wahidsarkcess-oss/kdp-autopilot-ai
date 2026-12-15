@@ -16,6 +16,6 @@ full-cover PDF, research and QC report PDFs, and formatting validation of the
 generated files.
 """
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 APP_NAME = "KDP AUTOPILOT AI"
-CURRENT_PHASE = 5
+CURRENT_PHASE = 6

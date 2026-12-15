@@ -17,7 +17,12 @@ Phase 5 (schema v5): stored files (assets, content-addressed with SHA-256),
 cover design versions, production builds and the files each build wrote;
 quality reports record the production build whose files they checked.
 
-The remaining tables named in the spec (metadata, approvals, publications, sales, expenses) are added in the
+Phase 6 (schema v6): owner account and sessions, KDP listing versions (with
+their description TXT and metadata JSON files), publication approvals tied to
+exact versions and file hashes, publication status events and publications
+(ASIN per format); quality reports record the listing version they checked.
+
+The remaining tables named in the spec (sales, expenses) are added in the
 phase that uses them, through the schema-upgrade process in
 ``kdp_autopilot.db.migrations``.
 
@@ -54,6 +59,7 @@ from kdp_autopilot.db.base import Base, TimestampMixin, new_uuid, utcnow
 from kdp_autopilot.domain.enums import (
     AIDisclosure,
     AssetKind,
+    PublicationFormat,
     BookFormat,
     BookType,
     CheckStatus,
@@ -612,6 +618,11 @@ class QualityReport(Base):
         ForeignKey("production_builds.id", ondelete="RESTRICT"), index=True
     )
 
+    # Phase 6: the KDP listing version whose metadata and description were checked (NULL = none yet).
+    listing_version_id: Mapped[int | None] = mapped_column(
+        ForeignKey("listing_versions.id", ondelete="RESTRICT"), index=True
+    )
+
     manuscript_version: Mapped[ManuscriptVersion] = relationship()
     originality_report: Mapped[OriginalityReport | None] = relationship()
 
@@ -725,9 +736,194 @@ class ProductionBuildAsset(Base):
     asset: Mapped[Asset] = relationship()
 
 
+# --- Phase 6: KDP management ------------------------------------------------------------
+
+class OwnerAccount(Base):
+    """The single owner login. Only a salted scrypt hash of the password is stored."""
+
+    __tablename__ = "owner_accounts"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="single_owner"),
+        CheckConstraint("failed_attempts >= 0", name="failed_attempts_non_negative"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    password_hash: Mapped[str] = mapped_column(String(300), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    password_changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    failed_attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class OwnerSession(Base):
+    """A signed-in browser session. Only the SHA-256 of the session token is stored."""
+
+    __tablename__ = "owner_sessions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    token_sha256: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    reauth_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # last password re-entry
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ListingVersion(Base):
+    """One saved KDP listing (metadata, description, checklists) and its two files. Append-only.
+
+    The description TXT and listing metadata JSON are written to the data
+    folder and recorded here with their SHA-256 hashes.
+    """
+
+    __tablename__ = "listing_versions"
+    __table_args__ = (UniqueConstraint("project_id", "listing_no"),
+                      CheckConstraint("length(content_hash) = 64", name="content_hash_length"))
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="RESTRICT"), nullable=False, index=True)
+    listing_no: Mapped[int] = mapped_column(Integer, nullable=False)
+    manuscript_version_id: Mapped[int] = mapped_column(
+        ForeignKey("manuscript_versions.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    production_build_id: Mapped[int | None] = mapped_column(
+        ForeignKey("production_builds.id", ondelete="RESTRICT"), index=True
+    )
+    cover_design_id: Mapped[int | None] = mapped_column(ForeignKey("cover_designs.id", ondelete="RESTRICT"),
+                                                        index=True)
+    declaration_id: Mapped[int | None] = mapped_column(
+        ForeignKey("compliance_declarations.id", ondelete="RESTRICT"), index=True
+    )
+    data_json: Mapped[str] = mapped_column(Text, nullable=False)  # what the owner entered
+    snapshot_json: Mapped[str] = mapped_column(Text, nullable=False)  # specs, prices and declaration copied in
+    rules_json: Mapped[str] = mapped_column(Text, nullable=False)  # listing rules profile used
+    checks_json: Mapped[str] = mapped_column(Text, nullable=False)
+    overall_status: Mapped[str] = mapped_column(String(20), nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    description_rel_path: Mapped[str] = mapped_column(String(400), nullable=False)
+    description_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    metadata_rel_path: Mapped[str] = mapped_column(String(400), nullable=False)
+    metadata_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    created_by: Mapped[str] = mapped_column(String(100), nullable=False)
+
+    manuscript_version: Mapped[ManuscriptVersion] = relationship()
+    production_build: Mapped[ProductionBuild | None] = relationship()
+
+
+class PublicationApproval(Base):
+    """The owner's publication approval, tied to exact versions and file hashes.
+
+    A trigger refuses DELETE and any UPDATE except the one that records the
+    invalidation, so what was approved can never be rewritten.
+    """
+
+    __tablename__ = "publication_approvals"
+    __table_args__ = (
+        CheckConstraint("length(fingerprint) = 64", name="fingerprint_length"),
+        CheckConstraint("invalidated_at IS NULL OR invalidation_reason IS NOT NULL", name="invalidation_has_reason"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="RESTRICT"), nullable=False, index=True)
+    manuscript_version_id: Mapped[int] = mapped_column(
+        ForeignKey("manuscript_versions.id", ondelete="RESTRICT"), nullable=False
+    )
+    manuscript_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    cover_design_id: Mapped[int] = mapped_column(ForeignKey("cover_designs.id", ondelete="RESTRICT"), nullable=False)
+    production_build_id: Mapped[int] = mapped_column(ForeignKey("production_builds.id", ondelete="RESTRICT"),
+                                                     nullable=False)
+    listing_version_id: Mapped[int] = mapped_column(ForeignKey("listing_versions.id", ondelete="RESTRICT"),
+                                                    nullable=False)
+    declaration_id: Mapped[int] = mapped_column(ForeignKey("compliance_declarations.id", ondelete="RESTRICT"),
+                                                nullable=False)
+    quality_report_id: Mapped[int] = mapped_column(ForeignKey("quality_reports.id", ondelete="RESTRICT"),
+                                                   nullable=False)
+    originality_report_id: Mapped[int] = mapped_column(ForeignKey("originality_reports.id", ondelete="RESTRICT"),
+                                                       nullable=False)
+    approved_items_json: Mapped[str] = mapped_column(Text, nullable=False)  # every id and file hash approved
+    fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    approved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    approved_by: Mapped[str] = mapped_column(String(100), nullable=False)
+    owner_session_id: Mapped[int] = mapped_column(ForeignKey("owner_sessions.id", ondelete="RESTRICT"),
+                                                  nullable=False)
+    note: Mapped[str | None] = mapped_column(Text)
+    invalidated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    invalidation_reason: Mapped[str | None] = mapped_column(Text)
+
+
+class PublicationEvent(Base):
+    """One publication status change (who, when, why). Append-only: the status history."""
+
+    __tablename__ = "publication_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="RESTRICT"), nullable=False, index=True)
+    from_status: Mapped[PublicationStatus] = mapped_column(_enum(PublicationStatus, "event_from_status"),
+                                                           nullable=False)
+    to_status: Mapped[PublicationStatus] = mapped_column(_enum(PublicationStatus, "event_to_status"), nullable=False)
+    approval_id: Mapped[int | None] = mapped_column(ForeignKey("publication_approvals.id", ondelete="RESTRICT"))
+    actor: Mapped[str] = mapped_column(String(100), nullable=False)
+    note: Mapped[str | None] = mapped_column(Text)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class Publication(TimestampMixin, Base):
+    """One format of a book on KDP as the owner reports it: ASIN, dates and notes. Nothing is fetched."""
+
+    __tablename__ = "publications"
+    __table_args__ = (
+        UniqueConstraint("project_id", "book_format", name="uq_publications_project_format"),
+        CheckConstraint("asin IS NULL OR length(asin) = 10", name="asin_length"),
+        Index("uq_publications_asin", "asin", unique=True),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="RESTRICT"), nullable=False, index=True)
+    book_format: Mapped[PublicationFormat] = mapped_column(_enum(PublicationFormat, "publication_format"),
+                                                           nullable=False)
+    marketplace: Mapped[str] = mapped_column(String(50), default="amazon.com", nullable=False)
+    asin: Mapped[str | None] = mapped_column(String(10))
+    approval_id: Mapped[int | None] = mapped_column(ForeignKey("publication_approvals.id", ondelete="RESTRICT"))
+    submitted_on: Mapped[date | None] = mapped_column(Date)
+    published_on: Mapped[date | None] = mapped_column(Date)
+    notes: Mapped[str | None] = mapped_column(Text)
+
+
 # Immutability triggers. Attached to the tables so they are created both for a
 # fresh database (create_all) and by the v3 migration (Table.create).
 IMMUTABILITY_TRIGGERS: dict[str, tuple[str, ...]] = {
+    "listing_versions": (
+        "CREATE TRIGGER trg_listing_versions_no_update BEFORE UPDATE ON listing_versions "
+        "BEGIN SELECT RAISE(ABORT, 'listing versions are append-only'); END",
+        "CREATE TRIGGER trg_listing_versions_no_delete BEFORE DELETE ON listing_versions "
+        "BEGIN SELECT RAISE(ABORT, 'listing versions are append-only'); END",
+    ),
+    "publication_events": (
+        "CREATE TRIGGER trg_publication_events_no_update BEFORE UPDATE ON publication_events "
+        "BEGIN SELECT RAISE(ABORT, 'publication events are append-only'); END",
+        "CREATE TRIGGER trg_publication_events_no_delete BEFORE DELETE ON publication_events "
+        "BEGIN SELECT RAISE(ABORT, 'publication events are append-only'); END",
+    ),
+    "publication_approvals": (
+        "CREATE TRIGGER trg_publication_approvals_no_delete BEFORE DELETE ON publication_approvals "
+        "BEGIN SELECT RAISE(ABORT, 'publication approvals cannot be deleted'); END",
+        "CREATE TRIGGER trg_publication_approvals_invalidated BEFORE UPDATE ON publication_approvals "
+        "WHEN OLD.invalidated_at IS NOT NULL "
+        "BEGIN SELECT RAISE(ABORT, 'an invalidated approval cannot be changed'); END",
+        "CREATE TRIGGER trg_publication_approvals_frozen BEFORE UPDATE ON publication_approvals "
+        "WHEN NEW.project_id IS NOT OLD.project_id OR NEW.manuscript_version_id IS NOT OLD.manuscript_version_id "
+        "OR NEW.manuscript_hash IS NOT OLD.manuscript_hash OR NEW.cover_design_id IS NOT OLD.cover_design_id "
+        "OR NEW.production_build_id IS NOT OLD.production_build_id "
+        "OR NEW.listing_version_id IS NOT OLD.listing_version_id OR NEW.declaration_id IS NOT OLD.declaration_id "
+        "OR NEW.quality_report_id IS NOT OLD.quality_report_id "
+        "OR NEW.originality_report_id IS NOT OLD.originality_report_id "
+        "OR NEW.approved_items_json IS NOT OLD.approved_items_json OR NEW.fingerprint IS NOT OLD.fingerprint "
+        "OR NEW.approved_at IS NOT OLD.approved_at OR NEW.approved_by IS NOT OLD.approved_by "
+        "OR NEW.owner_session_id IS NOT OLD.owner_session_id OR NEW.note IS NOT OLD.note "
+        "BEGIN SELECT RAISE(ABORT, 'what was approved cannot be changed'); END",
+    ),
     "assets": (
         "CREATE TRIGGER trg_assets_no_update BEFORE UPDATE ON assets "
         "BEGIN SELECT RAISE(ABORT, 'stored files are append-only'); END",

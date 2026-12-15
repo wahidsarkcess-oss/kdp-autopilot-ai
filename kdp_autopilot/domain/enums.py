@@ -308,3 +308,58 @@ ASSET_KIND_LABELS: dict[AssetKind, str] = {
     AssetKind.COVER_PDF: "Paperback full cover (PDF)",
     AssetKind.MANUSCRIPT_MARKDOWN: "Source manuscript (Markdown)",
 }
+
+
+# --- Phase 6: KDP management -------------------------------------------------------
+
+#: Statuses before the owner starts submitting. Content edits and the quality gate may move a
+#: project between these; once submission starts, only the Publishing Manager changes the status.
+PRE_SUBMISSION_STATUSES = frozenset({
+    PublicationStatus.DRAFT, PublicationStatus.RESEARCH_APPROVED, PublicationStatus.CONTENT_IN_PROGRESS,
+    PublicationStatus.CONTENT_COMPLETE, PublicationStatus.QUALITY_REVIEW, PublicationStatus.QUALITY_FAILED,
+    PublicationStatus.READY_FOR_APPROVAL, PublicationStatus.OWNER_APPROVED,
+})
+
+# Statuses that editing or approving the manuscript may change. A book on hold, submitted or published keeps
+# its status when the text changes (the publishing approval is invalidated instead).
+CONTENT_EDIT_STATUSES = PRE_SUBMISSION_STATUSES | frozenset({PublicationStatus.SUBMISSION_IN_PROGRESS,
+                                                             PublicationStatus.REJECTED})
+
+PUBLICATION_STATUS_LABELS: dict[PublicationStatus, str] = {
+    PublicationStatus.DRAFT: "Draft",
+    PublicationStatus.RESEARCH_APPROVED: "Research approved",
+    PublicationStatus.CONTENT_IN_PROGRESS: "Content in progress",
+    PublicationStatus.CONTENT_COMPLETE: "Content complete",
+    PublicationStatus.QUALITY_REVIEW: "Quality review",
+    PublicationStatus.QUALITY_FAILED: "Quality failed",
+    PublicationStatus.READY_FOR_APPROVAL: "Ready for your approval",
+    PublicationStatus.OWNER_APPROVED: "Approved by you",
+    PublicationStatus.SUBMISSION_IN_PROGRESS: "You are submitting on KDP",
+    PublicationStatus.SUBMITTED: "Submitted on KDP",
+    PublicationStatus.PUBLISHED: "Published",
+    PublicationStatus.REJECTED: "Rejected by KDP",
+    PublicationStatus.ON_HOLD: "On hold",
+}
+
+
+class ListingCheckGroup(str, Enum):
+    """Which Quality Control check a listing check feeds."""
+
+    METADATA = "METADATA"  # description, keywords, categories and the rest of the listing
+    DESCRIPTION = "DESCRIPTION"  # accurate book description
+
+
+class KindleRoyaltyPlan(str, Enum):
+    SEVENTY = "70"
+    THIRTY_FIVE = "35"
+
+
+class PublicationFormat(str, Enum):
+    KINDLE = "KINDLE"
+    PAPERBACK = "PAPERBACK"
+
+
+PUBLICATION_FORMAT_LABELS: dict[PublicationFormat, str] = {
+    PublicationFormat.KINDLE: "Kindle eBook",
+    PublicationFormat.PAPERBACK: "Paperback",
+}

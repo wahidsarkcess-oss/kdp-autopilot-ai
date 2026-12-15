@@ -39,9 +39,11 @@ SECTIONS: tuple[Section, ...] = (
     Section("quality-control", "Quality Control", ":material/fact_check:", 4,
             "Content, formatting and compliance checks (PASS / WARNING / FAIL / NOT_EVALUABLE).", built=True),
     Section("kdp-listing-builder", "KDP Listing Builder", ":material/sell:", 6,
-            "Title, description, keywords, categories and disclosure checklists."),
+            "Description, keywords, categories, prices, specifications and the rights and AI checklists, "
+            "checked and saved as versions.", built=True),
     Section("publishing-manager", "Publishing Manager", ":material/publish:", 6,
-            "Owner approval tied to exact file versions, checklist and guided KDP submission."),
+            "Owner sign-in, approval tied to exact file versions, publishing checklist, guided KDP steps, "
+            "status tracking and ASINs.", built=True),
     Section("sales-analytics", "Sales Analytics", ":material/monitoring:", 7,
             "Import KDP reports, royalties, expenses and profit dashboards."),
     Section("settings", "Settings", ":material/settings:", 1,

@@ -29,6 +29,7 @@ from kdp_autopilot.services import manuscripts as ms
 from kdp_autopilot.services import production as prod
 from kdp_autopilot.services import quality as qc
 from tests.book_data import seed_scored_niche
+from tests.phase_db import make_like_phase5
 from tests.test_book_factory import build_to_briefs, chapter_ids, chapter_text, manual_step, write_all
 
 DESIGN = CoverDesign(title="Synthetic Pond Guide", author="Test Author", back_text="Synthetic back cover text.")
@@ -269,6 +270,7 @@ def test_no_build_means_formatting_not_evaluable(session_factory, files_root, pr
 def _make_like_phase4(con: sqlite3.Connection) -> None:
     """A new database is built from today's models, so it already has the Phase 5 tables and column.
     Remove them to get the database the Phase 4 release made."""
+    make_like_phase5(con)
     sql = con.execute("SELECT sql FROM sqlite_master WHERE name = 'quality_reports'").fetchone()[0]
     sql = sql.replace("\tproduction_build_id INTEGER, \n", "")
     sql = sql.replace(", \n\tCONSTRAINT fk_quality_reports_production_build_id_production_builds FOREIGN KEY"
@@ -303,7 +305,7 @@ def test_phase4_database_upgrades_to_v5_and_keeps_reports(tmp_path):
     engine = create_db_engine(db)
     result = upgrade_database(engine, db, tmp_path / "backups")
     engine.dispose()
-    assert LATEST_VERSION == 5 and result.from_version == 4 and result.applied == (5,)
+    assert LATEST_VERSION == 6 and result.from_version == 4 and result.applied == (5, 6)
     assert result.backup_path is not None and "pre-v5" in result.backup_path.name
     con = sqlite3.connect(db)
     assert con.execute("SELECT value FROM user_settings WHERE key='kept.setting'").fetchone() == ("kept",)

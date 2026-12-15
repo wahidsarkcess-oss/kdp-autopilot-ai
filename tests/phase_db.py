@@ -1,0 +1,35 @@
+"""Helpers that turn a database built from today's models into one an older release made."""
+
+from __future__ import annotations
+
+import sqlite3
+
+PHASE6_TABLES = ("publications", "publication_events", "publication_approvals", "listing_versions",
+                 "owner_sessions", "owner_accounts")
+
+
+def make_like_phase5(con: sqlite3.Connection) -> None:
+    """Remove the Phase 6 tables, triggers and quality report column, keeping every quality report."""
+    sql = con.execute("SELECT sql FROM sqlite_master WHERE name = 'quality_reports'").fetchone()[0]
+    sql = sql.replace("\tlisting_version_id INTEGER, \n", "")
+    sql = sql.replace(", \n\tCONSTRAINT fk_quality_reports_listing_version_id_listing_versions FOREIGN KEY"
+                      "(listing_version_id) REFERENCES listing_versions (id) ON DELETE RESTRICT", "")
+    assert "listing_version" not in sql
+    indexes = [r[0] for r in con.execute("SELECT sql FROM sqlite_master WHERE type = 'index' AND "
+                                         "tbl_name = 'quality_reports' AND sql IS NOT NULL")
+               if "listing_version" not in r[0]]
+    columns = [r[1] for r in con.execute("PRAGMA table_info(quality_reports)") if r[1] != "listing_version_id"]
+    con.execute("ALTER TABLE quality_reports RENAME TO quality_reports_old")
+    con.execute(sql)
+    con.execute(f"INSERT INTO quality_reports ({', '.join(columns)}) SELECT {', '.join(columns)} "
+                "FROM quality_reports_old")
+    con.execute("DROP TABLE quality_reports_old")
+    for index in indexes:
+        con.execute(index)
+    marks = ", ".join("?" for _ in PHASE6_TABLES)
+    for (trigger,) in con.execute(f"SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name IN ({marks})",
+                                  PHASE6_TABLES).fetchall():
+        con.execute(f"DROP TRIGGER {trigger}")
+    for table in PHASE6_TABLES:
+        con.execute(f"DROP TABLE {table}")
+    con.commit()

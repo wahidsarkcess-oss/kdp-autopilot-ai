@@ -21,7 +21,8 @@ def test_bootstrap_creates_database_and_audits_once(settings):
     ctx2 = bootstrap(settings)  # restart: no new schema event
     with session_scope(ctx2.session_factory) as s:
         actions = [e.action for e in s.scalars(select(AuditLog))]
-    assert actions == ["database_created"]
+    # The schema event is recorded once; a setup code is issued at each start while no owner exists.
+    assert actions == ["database_created", "owner_setup_code_issued", "owner_setup_code_issued"]
     ctx.engine.dispose(); ctx2.engine.dispose()
 
 

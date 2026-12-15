@@ -272,7 +272,7 @@ def _readiness(ctx: AppContext, project_id: str) -> None:
         reasons = list(gate.reasons)
     st.markdown(f"**Project status:** `{status.value}`")
     if gate.ready:
-        st.success("Ready for publishing approval. Approval itself arrives in Phase 6.")
+        st.success("Ready for publishing approval. Approve it on the Publishing Manager page.")
     else:
         with st.expander(f"Not ready for publishing approval ({len(reasons)} open item(s))", expanded=False):
             for reason in reasons:

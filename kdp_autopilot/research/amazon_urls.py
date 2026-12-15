@@ -20,6 +20,8 @@ _PATH_PATTERNS = (
     re.compile(r"/exec/obidos/asin/([A-Za-z0-9]{10})(?:[/?]|$)"),
 )
 MAX_URL_LENGTH = 2000
+# The official KDP website, shown to the owner as text to open themselves. The app never requests it.
+KDP_URL = "https://kdp.amazon.com/"
 
 
 class AmazonUrlError(ValueError):

@@ -140,7 +140,7 @@ def test_upgrade_v1_to_v2_keeps_data_and_backs_up(tmp_path):
     engine = create_db_engine(db)
     result = upgrade_database(engine, db, tmp_path / "backups")
     # Phases 3, 4 and 5 added v3 to v5, so a v1 database now gets every upgrade after one backup.
-    assert result.from_version == 1 and result.applied == (2, 3, 4, 5) and result.to_version == LATEST_VERSION == 5
+    assert result.from_version == 1 and result.applied == (2, 3, 4, 5, 6) and result.to_version == LATEST_VERSION == 6
     assert result.backup_path is not None and "pre-v2" in result.backup_path.name
     with engine.connect() as conn:
         row = conn.execute(text("SELECT title, rating, asin, best_sellers_rank FROM competitors")).one()
@@ -215,7 +215,7 @@ def test_upgrade_v2_to_v3_keeps_projects_and_adds_book_factory(tmp_path):
     _make_v2_database(db, tmp_path)
     engine = create_db_engine(db)
     result = upgrade_database(engine, db, tmp_path / "backups")
-    assert result.from_version == 2 and result.applied == (3, 4, 5)
+    assert result.from_version == 2 and result.applied == (3, 4, 5, 6)
     assert result.backup_path is not None and "pre-v3" in result.backup_path.name
     with engine.connect() as conn:
         row = conn.execute(text("SELECT working_title, status, niche_id, opportunity_score_id FROM projects")).one()

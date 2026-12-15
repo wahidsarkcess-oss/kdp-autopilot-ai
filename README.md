@@ -5,9 +5,46 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Primary marketplace: Amazon.com. Zero recurring API cost by
 default.
 
-> **Status: Phase 5 (production studio) complete.** Phases 1-5 are built.
+> **Status: Phase 6 (KDP management) complete.** Phases 1-6 are built.
 > Every later section in the app says plainly which phase delivers it and has
-> no controls until then. Phase 6 starts only on the owner's go-ahead.
+> no controls until then. Phase 7 starts only on the owner's go-ahead.
+
+## What Phase 6 delivers
+
+The KDP Listing Builder and the Publishing Manager. **This app still never
+submits, uploads or publishes anything, and never connects to Amazon or KDP.**
+It prepares what you enter on KDP yourself and records what you say happened
+there.
+
+| Area | What is real and tested |
+| --- | --- |
+| Listing rules | `listing/rules.py`: an editable profile of KDP's listing limits as known when this was written (title and subtitle length, description 4,000 characters, 7 keywords of 50 characters, 3 categories, reading age 0-18, allowed description HTML tags, Kindle price range and the 70% price band, delivery cost per MB, paperback royalty rates and printing cost per page for each paper type). Saved as JSON, validated and audited; each listing stores the rules it was checked with. Royalty and printing-cost figures are estimates; KDP shows the real ones. |
+| Listing draft | `listing/draft.py`: a first draft built only from your approved manuscript and your research: title and subtitle from the version, author from the cover, a description from your premise, reader and chapter titles, keywords only from phrases that appear in your book, categories you recorded for competitors, and median competitor prices when at least 3 are known (otherwise left empty, never invented). The rights and AI checklists and the description confirmation are always left for you to tick. |
+| Listing checks | `listing/validate.py`, 12 checks: title matches the approved version, author matches the cover and is not a competitor author, keywords (count, length, no competitor titles or authors, no trademarks, no promotional or ranking claims, no store terms), categories, reading age, marketplace and language, formats (needs a production build whose files are unchanged), prices (KDP price ranges, 70% band, paperback price above printing cost, ISBN-13 check digit), rights declaration checklist, AI disclosure checklist (from your Quality Control declaration), description rules (length, allowed HTML only, no promotional claims, guarantees, review requests, links, contact details, competitor names or store terms), and description accuracy (chapter and page counts claimed must match the book, wording must come from the book, and you must confirm it). |
+| Listing files | Each save is a new, append-only listing version with its **description TXT** and **listing metadata JSON** written once under `data/listing/` and recorded by SHA-256. A listing goes out of date when the version, build, cover, declaration or rules change, or a file is changed on disk. |
+| Quality Control link | The "Metadata" and "Accurate book description" checks now come from the newest listing for the version. Without one, or with an out-of-date one, they stay NOT_EVALUABLE. A good book can now reach **READY_FOR_APPROVAL**. |
+| Owner sign-in | `services/owner_auth.py`: one owner password, stored only as a salted scrypt hash. Set it up with the one-time code the app prints in the terminal and log at start (or with `python -m kdp_autopilot.owner_cli`). 12 characters minimum; 5 wrong answers lock it for 5 minutes; sessions end after 30 idle minutes or 8 hours; sign-in tokens are stored only as hashes; changing the password ends every session. This is never your Amazon password. |
+| Approval | Only the signed-in owner can approve, and only after re-entering the password (one confirmation, one approval). The approval records the exact manuscript version and its hash, the production build and each file's hash, the cover design, the listing version and its two files, the rights and AI declaration, the quality and originality reports, and the time, with a fingerprint over all of it. Approval records cannot be changed or deleted (database triggers). |
+| Invalidation | Every time the Publishing Manager loads, and before any status change or export, the approved items are compared with the book as it is now and every file is re-hashed. Any difference (new manuscript version or edited chapter, new build, changed file on disk, new cover design, new listing, new declaration, new report) cancels the approval with the reason, and the book goes back to quality review. After you have submitted on KDP, a change only warns you. |
+| Status tracking | The owner moves the book through: approved, uploading on KDP, submitted, published, rejected (with a note), on hold (with a note), and reopen. "I submitted it" needs every publishing-checklist item ticked; "Published" needs an ASIN. Every change is an append-only event with time, actor and note. |
+| Checklist and guidance | A publishing checklist for the formats you sell (ticks belong to one approval), step-by-step KDP instructions, and the official KDP website address shown as a link you open yourself. |
+| ASIN entry | Record the ASIN KDP gives each format: format-checked, unique across your books, refused when it is a competitor's ASIN from your research. The Amazon product address is shown as text and never opened. |
+| File export | A zip of exactly what was approved (print interior PDF, cover PDF, EPUB, Kindle cover, description TXT, metadata JSON, quality report, KDP steps) with a manifest of SHA-256 hashes. Only available while the approval is valid. |
+
+### Using the KDP pages
+
+1. In Quality Control, record the rights and AI declaration. In Cover Studio,
+   build the production files.
+2. **KDP Listing Builder**: start from the draft, add keywords and categories,
+   set prices, tick the rights and AI checklists yourself, read the
+   description and confirm it, then "Check and save listing". Download the
+   description TXT and metadata JSON if you want them.
+3. Run the originality and quality reviews again and mark them reviewed. The
+   book becomes "Ready for your approval".
+4. **Publishing Manager**: set up the owner password (first time only), sign
+   in, re-enter the password and approve.
+5. Download the approved package, open KDP yourself and follow the steps, tick
+   the checklist, and record each status change and ASIN here.
 
 ## What Phase 5 delivers
 
@@ -113,7 +150,7 @@ exact, unchangeable text (its content hash is stored with the report).
 | Quality Control | `quality/checks.py`: 28 checks in three groups, each PASS / WARNING / FAIL / NOT_EVALUABLE. **Content**: grammar (rule-based), spelling (offline US English dictionary plus your own word list), readability (Flesch, grade level against the age range), chapter completeness, repetition, accuracy (always your job, confirmed in your review), unsupported claims and statistics, citation integrity, audience suitability, consistency across chapters. **Formatting**: page size, margins, gutter, bleed, pagination, fonts, images, missing pages, cover, EPUB (from the newest Cover Studio build since Phase 5; NOT_EVALUABLE without one). **Compliance**: rights, AI-content disclosure (checked against which tools wrote the text), title and subtitle rules, listing metadata and description (Phase 6), a KDP content policy screen, trademark and copyright risk from the Originality Guard, target audience. |
 | Rights and AI declaration | Your own statement of rights and AI use for text, images and translation. Declarations are append-only (a database trigger refuses changes); the newest applies. If this app's records show AI-written chapter text, declaring "no AI" fails. |
 | Owner review | Both reports need your sign-off. The quality sign-off requires a confirmation that you checked facts, citations and the listed items, and is refused while the report is out of date (newer originality report, a dismissed finding or a new declaration since). |
-| Approval gate | `services/quality.readiness`: the newest version must be approved, both reports current and reviewed, no open serious finding and no blocking check. The project moves between CONTENT_COMPLETE, QUALITY_REVIEW, QUALITY_FAILED and READY_FOR_APPROVAL. Because the listing and description checks stay NOT_EVALUABLE until Phase 6, **no book can be READY_FOR_APPROVAL yet**; that is deliberate. |
+| Approval gate | `services/quality.readiness`: the newest version must be approved, both reports current and reviewed, no open serious finding and no blocking check. The project moves between CONTENT_COMPLETE, QUALITY_REVIEW, QUALITY_FAILED and READY_FOR_APPROVAL. Until Phase 6 the listing and description checks stayed NOT_EVALUABLE, so no book could reach READY_FOR_APPROVAL; since Phase 6 they come from the saved KDP listing. |
 | Reports | The Quality Control page downloads the combined report as Markdown, JSON or PDF. |
 
 ### Using the checks
@@ -218,6 +255,15 @@ kdp_autopilot/
   production/report_pdf.py   PDF versions of the reports
   services/production.py     Spec profile, stored files, cover designs, builds
   ui/production_pages.py     Cover Studio
+  listing/rules.py           Editable KDP listing limits, royalty and printing-cost estimates
+  listing/model.py           Listing fields, rights and AI checklists
+  listing/validate.py        The 12 listing checks
+  listing/draft.py           First draft from the approved book and your research
+  services/listing.py        Listing rules, versions, files and staleness
+  services/owner_auth.py     Owner password, sessions, lockout, re-entry
+  services/publishing.py     Approval, invalidation, statuses, checklist, ASINs, export
+  owner_cli.py               Set or reset the owner password from the terminal
+  ui/kdp_pages.py            KDP Listing Builder, Publishing Manager
 tests/                       pytest suite
 .streamlit/config.toml       Local-only server settings
 ```
@@ -258,8 +304,20 @@ Open http://localhost:8501. The database, logs and backups are created in
 
 To use it from an iPhone on the same Wi-Fi, run
 `streamlit run app.py --server.address 0.0.0.0` and open
-`http://<your-computer-ip>:8501`. Only do this on a trusted network: owner
-login does not exist until Phase 6.
+`http://<your-computer-ip>:8501`. Only do this on a trusted network: the
+owner password protects approval and publishing actions only; every other
+page is open to anyone who can reach the address until Phase 8.
+
+### Owner password
+
+On the first start the terminal (and `data/logs/`) shows a one-time owner
+setup code. Enter it on the Publishing Manager page with a new password. A new
+code is made at each start until the owner is set up. To set or reset the
+password from the computer that runs the app:
+
+```bash
+python -m kdp_autopilot.owner_cli
+```
 
 ## Test
 
@@ -292,7 +350,7 @@ transaction, after the file is backed up to `data/backups/`. To add a
 migration, append a `Migration` to `MIGRATIONS` in `kdp_autopilot/db/migrations.py`
 with explicit DDL, and add a test that upgrades from the previous version.
 
-Current schema version: **5**. Version 2 adds ASIN, Best Sellers Rank, page
+Current schema version: **6**. Version 2 adds ASIN, Best Sellers Rank, page
 count and publication date to `competitors` (unique ASIN per niche) and the
 `competitor_snapshots`, `niche_evidence` and `opportunity_scores` tables.
 Version 3 links `projects` to the opportunity score they started from and adds
@@ -303,8 +361,11 @@ revisions and approved versions unchanged. Version 4 adds
 `compliance_declarations` (append-only trigger) and `quality_reports`. Version 5
 adds `assets`, `cover_designs`, `production_builds` and
 `production_build_assets` (all append-only) and links each quality report to
-the production build it used. Older databases upgrade automatically on first
-start, after a backup.
+the production build it used. Version 6 adds `owner_accounts` (one row),
+`owner_sessions`, `listing_versions` and `publication_events` (append-only),
+`publication_approvals` (no deletes; approved fields can never change) and
+`publications` (unique ASIN), and links each quality report to the listing it
+used. Older databases upgrade automatically on first start, after a backup.
 
 ## Safety rules built in from the start
 
@@ -319,14 +380,31 @@ start, after a backup.
 - A crashing or missing check reports FAIL or NOT_EVALUABLE, never PASS.
 - Originality results never claim legal clearance; serious findings block approval until resolved, and human review is required.
 - Uploaded pictures are decoded and re-encoded before storage; stored files are checked against their SHA-256 hash before they are offered for download or used by Quality Control.
+- Only the signed-in owner, after re-entering the password, can approve publication. The approval is tied to exact versions and file hashes and is cancelled by any change. Nothing is submitted automatically; the KDP website is only shown as a link.
 
 ## Test results
 
 `python -m pytest` on Python 3.13, Streamlit 1.68, SQLAlchemy 2.1, Pydantic 2.14,
 pandas 3.0, RapidFuzz 3.14, scikit-learn 1.10, pyspellchecker 0.9, Pillow 13.0,
-python-docx 1.2, ReportLab 5.1, EbookLib 0.21, pypdf 7.4: **364 passed**.
+python-docx 1.2, ReportLab 5.1, EbookLib 0.21, pypdf 7.4: **445 passed**.
 
-The 321 tests from Phases 1-4 still pass (six were updated for the new PDF
+The 364 tests from Phases 1-5 still pass (seven were updated for the v6
+schema, the owner setup code at start, the two new pages and the KDP address
+now kept in the Amazon link module), plus 81 for Phase 6: listing rules,
+royalty and printing-cost estimates, ISBN check digits, every listing check
+on good and bad input (competitor names, promotional claims, guarantees,
+review requests, links, scripts, wrong counts, unticked checklists), the
+draft, owner sign-in (setup code, hashing, lockout, idle and absolute expiry,
+password re-entry, password change and local reset, the command line), the
+listing service (files, append-only records, out-of-date listings, edited
+files), Quality Control using the listing, approval (owner and fresh password
+required, exact items linked, records that cannot be changed), invalidation by
+each kind of change including files edited on disk, every status change, the
+checklist, ASIN rules, the export package and its hashes, a v5 to v6 upgrade
+that keeps quality reports, and headless UI tests of both pages, including a
+full approve-to-published run.
+
+Phase 5 had 43 new tests; the 321 tests from Phases 1-4 still pass (six were updated for the new PDF
 download buttons, the Cover Studio page and the v5 schema), plus 43 for Phase 5: the KDP calculations
 and spec validation, the Markdown parser, every writer (interior PDF, DOCX,
 EPUB, all cover layouts, report PDFs), the ten formatting checks on good files
@@ -349,15 +427,20 @@ started with `streamlit run` and its health endpoint answered `ok`.
 
 ## Known limitations
 
-- No owner authentication yet. Run locally only. Login and approval security arrive in Phase 6, hardening in Phase 8.
+- The owner password protects approval, status changes, the checklist, ASIN entry and the export only. The other pages have no login; run locally or on a trusted network. App-wide login and hardening are Phase 8.
+- One owner only. There is no password recovery by email: reset it with `python -m kdp_autopilot.owner_cli` on the computer running the app.
+- This app never submits, uploads or publishes, and cannot see KDP. Statuses, dates and ASINs are only what you record; it cannot tell whether KDP really published or rejected a book.
+- The listing limits, royalty rates and printing costs are starting values from KDP's published guidance as known when this was written, not checked against KDP's live site. Colour printing costs are the least certain. Check them on KDP and edit the rules where they differ; royalties shown are estimates and nothing predicts sales or ranking.
+- Categories are free text: the app cannot see KDP's category list, so check each one exists in KDP's picker. Only Amazon.com and English are supported.
+- Listing checks are rule-based (word lists, patterns and comparisons with your book and research). They cannot judge whether a description is fair or appealing; you confirm that yourself.
+- The draft description is plain and built from your own premise and chapter titles; expect to rewrite it.
 - Settings are read-only in the UI; change them through environment variables.
-- Assets, metadata, approvals, publications, sales and expenses are added by the phases that use them, through the upgrade process.
+- Sales and expenses are added by Phase 7, through the upgrade process.
 - Ollama was tested only against a simulated server, not a real one. Answer quality depends on the model you run.
 - Originality checks only compare against what the app holds: your comparison library, your other books and recorded competitor titles. They cannot search the web or other published books, so a clean result is not proof of originality and never legal clearance.
 - The trademark and character lists are short and not complete; add your own terms to the watch list.
 - Grammar checks are rule-based (repeated words, a/an, spacing, sentence case, long sentences), not a full grammar review. Spelling uses a US English dictionary; names and capitalised words are skipped.
 - Facts are never verified automatically and links are never opened; accuracy is confirmed by you in the review.
-- Description and listing checks stay NOT_EVALUABLE until Phase 6, so no book can reach READY_FOR_APPROVAL yet.
 - The KDP numbers in the spec profile are starting values from KDP's published guidance as known when this was written. They were not checked against KDP's live site; compare them with KDP's current help pages before publishing and edit the profile where they differ.
 - The EPUB check is the app's own structural check, not the official EPUBCheck tool (which needs Java). KDP's previewer may still find problems it does not.
 - The formatting checks cannot see the page the way a person does: they do not judge overlapping text, widows and orphans, or how a cover looks. Use KDP's previewer and look at the files yourself.
@@ -367,10 +450,8 @@ started with `streamlit run` and its health endpoint answered `ok`.
 - Only Latin-script text is tested; the bundled fonts may not cover other scripts.
 - Hardcover covers, colour interiors with pictures, and fixed-layout eBooks are not supported.
 - EbookLib is licensed AGPL-3.0. That is fine for running this app yourself; check the licence before distributing the app to others.
-- The listing description TXT and listing JSON files, owner login and publication approval are Phase 6.
 - A change to the comparison library or watch list does not mark old originality reports out of date; run the review again after changing them.
 - The embedding check was tested only with a simulated Ollama server.
-- Approving a manuscript version locks its content only. Publication approval tied to the exact files, cover, metadata and quality report, with owner login, arrives in Phase 6.
 - Chapters are generated one at a time on request; there is no batch "write the whole book" run.
 - Answers longer than about 400,000 characters are refused; very long chapters should be split.
 - Market data comes only from what you enter or import. There is no automatic data provider; the adapter interface is ready for an authorized one.
@@ -384,6 +465,4 @@ started with `streamlit run` and its health endpoint answered `ok`.
 
 ## Next phase
 
-**Phase 6** waits for the owner's go-ahead. It adds the
-listing description and metadata, owner login, and the publication approval
-tied to the exact files, cover, metadata and quality report.
+**Phase 7** (sales analytics) waits for the owner's go-ahead.

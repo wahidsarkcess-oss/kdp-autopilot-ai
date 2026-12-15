@@ -5,8 +5,8 @@ run is NOT_EVALUABLE, never PASS. ``owner_confirmable`` marks the few
 NOT_EVALUABLE results that the owner's signed review can cover (for example
 fact checking, which no offline tool can do). Every other NOT_EVALUABLE result
 blocks publishing approval until the data it needs exists (formatting needs a
-Phase 5 production build of this version; the book description needs the
-Phase 6 listing). The formatting results themselves are worked out by
+Phase 5 production build of this version; the listing metadata and book
+description need a current Phase 6 listing saved in the KDP Listing Builder). The formatting results themselves are worked out by
 ``kdp_autopilot.production.validate`` from the files a build wrote.
 
 These are rule-based screens. They do not replace an editor or KDP's own review.
@@ -42,7 +42,7 @@ from kdp_autopilot.quality.text import (
     words,
 )
 
-ENGINE_VERSION = "5.0"
+ENGINE_VERSION = "6.0"
 AI_SOURCES = {RevisionSource.MANUAL_CLAUDE, RevisionSource.OLLAMA}
 # KDP limits change; these are configurable starting values. Check KDP's current guidance.
 TITLE_SUBTITLE_MAX_CHARS = 200
@@ -51,7 +51,8 @@ MIN_WORDS_BY_TYPE = {BookType.NONFICTION_GUIDE: 2500, BookType.EDUCATIONAL: 2500
                      BookType.CHILDRENS_STORY: 100, BookType.ACTIVITY_BOOK: 0, BookType.JOURNAL_PLANNER: 0}
 PHASE5 = ("No production files yet: build the interior PDF, EPUB and covers for this manuscript version in "
           "Cover Studio (Phase 5).")
-PHASE6 = "Needs the KDP listing (description, keywords, categories) that Phase 6, the KDP Listing Builder, creates."
+PHASE6 = ("No KDP listing for this manuscript version yet: save one in the KDP Listing Builder (description, "
+          "keywords, categories, prices and checklists).")
 
 
 @dataclass(frozen=True)
@@ -114,6 +115,18 @@ class QualityInput:
     spelling_allowlist: frozenset[str] = frozenset()
     # Phase 5: formatting results from the newest production build of this version (None = no build).
     formatting: Sequence[QualityCheck] | None = None
+    # Phase 6: the newest KDP listing saved for this version (None = no listing).
+    listing: ListingResults | None = None
+
+
+@dataclass(frozen=True)
+class ListingResults:
+    """The checks a saved listing passed or failed, for the metadata and description checks."""
+
+    listing_no: int
+    metadata: Sequence[tuple[str, CheckStatus, str]]  # (name, status, detail) for each metadata check
+    description: Sequence[tuple[str, CheckStatus, str]]
+    stale: Sequence[str] = ()
 
 
 def _c(key: str, name: str, status: CheckStatus, detail: str, evidence=(), *, confirmable=False):
@@ -517,8 +530,27 @@ def check_title_metadata(data: QualityInput) -> QualityCheck:
     return _p("metadata_title", name, CheckStatus.PASS, f"'{combined[:150]}' passes the title rules.")
 
 
+def _listing_check(key: str, name: str, data: QualityInput, part: str) -> QualityCheck:
+    listing = data.listing
+    if listing is None:
+        return _p(key, name, CheckStatus.NOT_EVALUABLE, PHASE6)
+    if listing.stale:
+        return _p(key, name, CheckStatus.NOT_EVALUABLE,
+                  f"Listing {listing.listing_no} is out of date. Save the listing again.", listing.stale)
+    results = getattr(listing, part)
+    if not results:
+        return _p(key, name, CheckStatus.NOT_EVALUABLE, f"Listing {listing.listing_no} has no {part} checks.")
+    status = worst(s for _, s, _ in results)
+    problems = [f"{n}: {s.value}. {d}" for n, s, d in results if s != CheckStatus.PASS]
+    detail = {CheckStatus.PASS: f"Listing {listing.listing_no} passes every {part} check.",
+              CheckStatus.WARNING: f"Listing {listing.listing_no} has {part} points to look at.",
+              CheckStatus.FAIL: f"Listing {listing.listing_no} breaks a {part} rule. Fix it in the KDP Listing Builder.",
+              CheckStatus.NOT_EVALUABLE: f"Listing {listing.listing_no} has {part} items still to complete."}[status]
+    return _p(key, name, status, detail, problems)
+
+
 def check_listing_metadata(data: QualityInput) -> QualityCheck:
-    return _p("metadata_listing", "Metadata: description, keywords and categories", CheckStatus.NOT_EVALUABLE, PHASE6)
+    return _listing_check("metadata_listing", "Metadata: description, keywords and categories", data, "metadata")
 
 
 _ADS = re.compile(r"\b(buy now|click here|order now|subscribe now|use (?:the )?code|coupon|"
@@ -593,7 +625,7 @@ def check_target_audience(data: QualityInput) -> QualityCheck:
 
 
 def check_description(data: QualityInput) -> QualityCheck:
-    return _p("description", "Accurate book description", CheckStatus.NOT_EVALUABLE, PHASE6)
+    return _listing_check("description", "Accurate book description", data, "description")
 
 
 def compliance_checks(data: QualityInput) -> list[QualityCheck]:

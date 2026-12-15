@@ -22,7 +22,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from kdp_autopilot.db.models import Chapter, ChapterRevision, Manuscript, ManuscriptVersion, Project
-from kdp_autopilot.domain.enums import CheckStatus, PublicationStatus, RevisionSource
+from kdp_autopilot.domain.enums import CONTENT_EDIT_STATUSES, CheckStatus, PublicationStatus, RevisionSource
 from kdp_autopilot.factory.chapter_checks import checks_to_dicts, overall_status, validate_chapter, word_count
 from kdp_autopilot.services.audit import record_audit
 
@@ -134,7 +134,8 @@ def add_revision(
     )
     session.add(revision)
     project = chapter.manuscript.project
-    if project.status in (PublicationStatus.DRAFT, PublicationStatus.RESEARCH_APPROVED) or locked:
+    if project.status in (PublicationStatus.DRAFT, PublicationStatus.RESEARCH_APPROVED) or (
+            locked and project.status in CONTENT_EDIT_STATUSES):
         project.status = PublicationStatus.CONTENT_IN_PROGRESS
     session.flush()
     record_audit(session, "chapter_revision_added", actor=actor, entity_type="chapter", entity_id=str(chapter_id),
@@ -224,7 +225,8 @@ def lock_version(session: Session, version_id: int, *, actor: str = OWNER) -> Ma
         raise ManuscriptError("These chapters fail their structure checks: " + ", ".join(state.failing_chapters))
     version.locked_at = _now()
     version.locked_by = actor
-    manuscript.project.status = PublicationStatus.CONTENT_COMPLETE
+    if manuscript.project.status in CONTENT_EDIT_STATUSES:
+        manuscript.project.status = PublicationStatus.CONTENT_COMPLETE
     session.flush()
     record_audit(session, "manuscript_content_approved", actor=actor, entity_type="manuscript",
                  entity_id=str(manuscript.id), details={"version": version.version_no, "hash": version.content_hash})

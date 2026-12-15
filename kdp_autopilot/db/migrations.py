@@ -141,6 +141,23 @@ def _phase5_production_studio(connection: Connection) -> None:
         )
 
 
+def _phase6_kdp_management(connection: Connection) -> None:
+    # Order matters: approvals reference sessions and listing versions; events and publications reference approvals.
+    for model in (models.OwnerAccount, models.OwnerSession, models.ListingVersion, models.PublicationApproval,
+                  models.PublicationEvent, models.Publication):
+        model.__table__.create(connection)
+    columns = {c["name"] for c in inspect(connection).get_columns("quality_reports")}
+    if "listing_version_id" not in columns:  # a v5 table made by the Phase 5 code
+        connection.exec_driver_sql(
+            "ALTER TABLE quality_reports ADD COLUMN listing_version_id INTEGER "
+            "CONSTRAINT fk_quality_reports_listing_version_id_listing_versions "
+            "REFERENCES listing_versions (id) ON DELETE RESTRICT"
+        )
+        connection.exec_driver_sql(
+            "CREATE INDEX ix_quality_reports_listing_version_id ON quality_reports (listing_version_id)"
+        )
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(1, "Phase 1 baseline: settings, audit, AI usage, niches, research, competitors, projects", _baseline),
     Migration(
@@ -166,6 +183,12 @@ MIGRATIONS: tuple[Migration, ...] = (
         "Phase 5 production studio: stored files (assets), cover designs, production builds and their files, "
         "quality report link to the build checked",
         _phase5_production_studio,
+    ),
+    Migration(
+        6,
+        "Phase 6 KDP management: owner login and sessions, listing versions, publication approvals, "
+        "publication status events, publications (ASINs), quality report link to the listing checked",
+        _phase6_kdp_management,
     ),
 )
 LATEST_VERSION = MIGRATIONS[-1].version

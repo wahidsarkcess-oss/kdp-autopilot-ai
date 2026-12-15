@@ -27,6 +27,7 @@ def test_navigation_keys_unique_and_phases_valid():
     assert {s.key for s in all_sections() if s.built} == {
         "dashboard", "settings", HEALTH_SECTION.key, "market-scanner", "opportunities", "research-library",
         "book-factory", "manuscript-editor", "cover-studio", "originality-guard", "quality-control",
+        "kdp-listing-builder", "publishing-manager",
     }
     assert all(s.built == (s.phase <= CURRENT_PHASE) for s in all_sections())
 
@@ -86,9 +87,9 @@ def test_health_page_renders_checks(tmp_path, monkeypatch):
 
 
 def test_planned_page_is_honest_and_has_no_controls(tmp_path, monkeypatch):
-    at = _page(tmp_path, monkeypatch, "publishing-manager").run()
+    at = _page(tmp_path, monkeypatch, "sales-analytics").run()
     assert not at.exception, at.exception
-    assert "Not built yet" in at.info[0].value and "Phase 6" in at.info[0].value
+    assert "Not built yet" in at.info[0].value and "Phase 7" in at.info[0].value
     assert len(at.button) == 0 and len(at.text_input) == 0
 
 
@@ -116,3 +117,19 @@ def test_bad_config_shows_error_instead_of_crashing(tmp_path, monkeypatch):
     monkeypatch.setenv("KDP_MAX_EXTERNAL_API_SPEND_USD", "10")
     at.run()
     assert at.error and "could not start" in at.error[0].value
+
+
+def test_phase6_pages_render_through_the_shell(tmp_path, monkeypatch):
+    script = """
+from kdp_autopilot.ui import shell
+from kdp_autopilot.ui.navigation import all_sections
+section = {{s.key: s for s in all_sections()}}["{key}"]
+import streamlit as st
+st.navigation([shell._page_for(section, shell._get_context())]).run()
+"""
+    for key, title in (("kdp-listing-builder", "KDP Listing Builder"), ("publishing-manager", "Publishing Manager")):
+        _app(tmp_path, monkeypatch)
+        at = AppTest.from_string(script.format(key=key), default_timeout=30).run()
+        assert not at.exception, (key, at.exception)
+        assert at.title[0].value == title
+        assert "never submits or publishes anything" in " ".join(c.value for c in at.caption)
