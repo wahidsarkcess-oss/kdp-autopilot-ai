@@ -1,9 +1,13 @@
-# KDP AUTOPILOT AI - runtime dependencies (Phases 1-2).
+# KDP AUTOPILOT AI - runtime dependencies (Phases 1-4).
 # Later phases add their own libraries (plotly, Pillow, python-docx, ReportLab,
-# EbookLib, RapidFuzz, scikit-learn) when the code that uses them lands.
+# EbookLib) when the code that uses them lands.
 # Every package here is free and open source. No paid API client is listed.
 streamlit>=1.46,<2
 SQLAlchemy>=2.0,<3
 pydantic>=2.6,<3
 # CSV research import (already installed with Streamlit; listed because Phase 2 uses it directly).
 pandas>=2.1,<4
+# Phase 4 originality and quality checks (all offline, no account, no API key).
+rapidfuzz>=3.6,<4          # fuzzy title matching (MIT)
+scikit-learn>=1.4,<2       # TF-IDF similarity (BSD-3-Clause)
+pyspellchecker>=0.8,<1     # offline US English spelling dictionary (MIT)
