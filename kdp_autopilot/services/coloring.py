@@ -1,4 +1,9 @@
-"""Coloring book maker: pattern coloring books drawn by the app itself.
+"""Book makers: pattern coloring books, puzzle books and journals or planners, all drawn by the app itself.
+
+The three kinds share one record (``ColoringBook``, its ``kind`` says which), these functions and the KDP
+steps after them. What differs per kind (page types, levels, sizes, words) is in ``kdp_autopilot.makers.kinds``.
+The notes below describe coloring books; puzzle books store (puzzle type, seed, word theme) per page and
+journals store the page type per page.
 
 The owner picks pattern styles, a detail level, how many designs, the trim size
 and the paper, and types the title and author. Each design page is stored as a
@@ -48,7 +53,13 @@ from kdp_autopilot.coloring.book import (
 )
 from kdp_autopilot.coloring.patterns import ENGINE_VERSION, LEVELS, STYLE_KEYS, STYLES, draw_design, new_seed
 from kdp_autopilot.coloring.scene import render_image
-from kdp_autopilot.db.models import ColoringBook
+from kdp_autopilot.db.models import ColoringBook, MakerIdentifier
+from kdp_autopilot.makers import journal_book as jb
+from kdp_autopilot.makers import puzzle_book as pb
+from kdp_autopilot.makers import wordlists
+from kdp_autopilot.makers.drawing import render_png
+from kdp_autopilot.makers.kinds import COLORING, JOURNAL, KINDS, PUZZLE, KindInfo, get_kind
+from kdp_autopilot.makers.layout import BookText, live_size
 from kdp_autopilot.domain.enums import CheckStatus, CoverTemplate, PaperType
 from kdp_autopilot.production.cover import CoverDesign, front_cover_files, preview_png, render_full_cover
 from kdp_autopilot.production.fonts import get_family
@@ -62,9 +73,10 @@ DEFAULT_DESIGNS = 30
 DEFAULT_LEVEL = "medium"
 FONT_KEY = "vera"
 # Trim sizes that suit coloring books, largest first. Only those in the KDP size data are offered.
-COLORING_TRIMS = ("8.5x11", "8x10", "8.5x8.5", "8.25x8.25", "6x9")
+COLORING_TRIMS = KINDS[COLORING].trims
 # Coloring books are black ink on white paper. Cream paper is offered too; color paper would only cost more.
-COLORING_PAPERS = (PaperType.BW_WHITE, PaperType.BW_CREAM)
+COLORING_PAPERS = KINDS[COLORING].papers
+MAX_CUSTOM_WORDS = 300
 FILE_KINDS = {
     "interior": ("interior.pdf", "application/pdf", "Print interior (PDF)"),
     "cover": ("cover.pdf", "application/pdf", "Full paperback cover (PDF)"),
@@ -84,24 +96,30 @@ def _now() -> datetime:
 
 # --------------------------------------------------------------------------------- choices
 
-def offered_trims(spec: KdpSpec) -> list[TrimSize]:
+def kind_of(book: ColoringBook) -> KindInfo:
+    return get_kind(getattr(book, "kind", None))
+
+
+def offered_trims(spec: KdpSpec, kind: str = COLORING) -> list[TrimSize]:
     keys = {t.key: t for t in spec.trim_sizes}
-    return [keys[k] for k in COLORING_TRIMS if k in keys]
+    return [keys[k] for k in get_kind(kind).trims if k in keys]
 
 
-def _check_choices(spec: KdpSpec, *, styles, level, trim_key, paper) -> tuple[str, ...]:
+def _check_choices(spec: KdpSpec, *, styles, level, trim_key, paper, kind: str = COLORING) -> tuple[str, ...]:
+    info = get_kind(kind)
+    what = {COLORING: "pattern style", PUZZLE: "puzzle type", JOURNAL: "page type"}[info.key]
     styles = tuple(dict.fromkeys(s for s in styles if s))
     if not styles:
-        raise ColoringError("Pick at least one pattern style.")
-    unknown = [s for s in styles if s not in STYLE_KEYS]
+        raise ColoringError(f"Pick at least one {what}.")
+    unknown = [s for s in styles if s not in info.style_labels]
     if unknown:
-        raise ColoringError("Unknown pattern style: " + ", ".join(unknown))
-    if level not in LEVEL_LABELS:
-        raise ColoringError(f"Unknown detail level '{level}'.")
-    if trim_key not in {t.key for t in offered_trims(spec)}:
-        raise ColoringError(f"Trim size '{trim_key}' is not offered for coloring books.")
-    if paper not in COLORING_PAPERS:
-        raise ColoringError("Coloring books use black-and-white paper (white or cream).")
+        raise ColoringError(f"Unknown {what}: " + ", ".join(unknown))
+    if level not in info.level_labels:
+        raise ColoringError(f"Unknown {info.level_word.lower()} '{level}'.")
+    if trim_key not in {t.key for t in offered_trims(spec, info.key)}:
+        raise ColoringError(f"Trim size '{trim_key}' is not offered for {info.plural.lower()}.")
+    if paper not in info.papers:
+        raise ColoringError(f"{info.plural} use black-and-white paper (white or cream).")
     return styles
 
 
@@ -114,14 +132,51 @@ def _clean(text: str | None, limit: int, what: str, required: bool) -> str | Non
     return value or None
 
 
-def _check_count(count: int) -> int:
+def _check_count(count: int, kind: str = COLORING) -> int:
+    info = get_kind(kind)
     try:
         count = int(count)
     except (TypeError, ValueError):
-        raise ColoringError("The number of designs must be a whole number.") from None
-    if not 1 <= count <= MAX_DESIGNS:
-        raise ColoringError(f"A book can have 1 to {MAX_DESIGNS} designs.")
+        raise ColoringError(f"The number of {info.items} must be a whole number.") from None
+    if not info.min_count <= count <= info.max_count:
+        raise ColoringError(f"A {info.label.lower()} can have {info.min_count} to {info.max_count} {info.items}.")
     return count
+
+
+def style_label(book: ColoringBook, style: str) -> str:
+    return kind_of(book).style_labels.get(style, style)
+
+
+def level_label(book: ColoringBook) -> str:
+    return kind_of(book).level_labels.get(book.level, book.level)
+
+
+# --------------------------------------------------------------------------------- word search options
+
+def options_of(book: ColoringBook) -> dict:
+    data = json.loads(book.options_json) if getattr(book, "options_json", None) else {}
+    return {"themes": list(data.get("themes") or [wordlists.THEME_KEYS[0]]),
+            "custom_words": list(data.get("custom_words") or [])}
+
+
+def _check_options(themes, custom_words) -> tuple[list[str], list[str]]:
+    themes = list(dict.fromkeys(t for t in (themes or []) if t))
+    words, dropped = wordlists.clean_words(custom_words or "")
+    if dropped:
+        raise ColoringError("These words can't go in a word search (use letters only, 3 to 14 letters): "
+                            + ", ".join(dropped[:10]))
+    if len(words) > MAX_CUSTOM_WORDS:
+        raise ColoringError(f"You can add up to {MAX_CUSTOM_WORDS} of your own words.")
+    if words and wordlists.CUSTOM not in themes:
+        themes.append(wordlists.CUSTOM)
+    if wordlists.CUSTOM in themes and len(words) < 6:
+        raise ColoringError("Add at least 6 of your own words, or untick 'Your own words'.")
+    unknown = [t for t in themes if t != wordlists.CUSTOM and t not in wordlists.THEMES]
+    if unknown:
+        raise ColoringError("Unknown word list: " + ", ".join(unknown))
+    if not themes:
+        raise ColoringError("Pick at least one word list for the word searches.")
+    return themes, words
 
 
 # --------------------------------------------------------------------------------- pages
@@ -131,11 +186,12 @@ def styles_of(book: ColoringBook) -> tuple[str, ...]:
 
 
 def pages_of(book: ColoringBook) -> list[PageDesign]:
-    return [PageDesign(p["style"], int(p["seed"])) for p in json.loads(book.pages_json)]
+    return [PageDesign(p["style"], int(p["seed"]), p.get("theme")) for p in json.loads(book.pages_json)]
 
 
 def _set_pages(book: ColoringBook, pages: list[PageDesign]) -> None:
-    book.pages_json = json.dumps([{"style": p.style, "seed": p.seed} for p in pages])
+    book.pages_json = json.dumps([{"style": p.style, "seed": p.seed, **({"theme": p.theme} if p.theme else {})}
+                                  for p in pages])
 
 
 def _style_cycle(styles: tuple[str, ...], count: int, rng: random.Random, start: int = 0) -> list[str]:
@@ -145,43 +201,81 @@ def _style_cycle(styles: tuple[str, ...], count: int, rng: random.Random, start:
     return [order[(start + i) % len(order)] for i in range(count)]
 
 
-def _fresh_pages(styles: tuple[str, ...], count: int, rng: random.Random, start: int = 0) -> list[PageDesign]:
-    return [PageDesign(style, new_seed(rng)) for style in _style_cycle(styles, count, rng, start)]
+def _fresh_pages(styles: tuple[str, ...], count: int, rng: random.Random, start: int = 0, *,
+                 kind: str = COLORING, themes: list[str] | None = None) -> list[PageDesign]:
+    if kind == JOURNAL:
+        # Journals come in sections (all the lined pages, then all the planner pages...), in the order chosen.
+        return [PageDesign(style, 0) for style in jb.section_pages(styles, count)]
+    pages = []
+    theme_order = list(themes or [wordlists.THEME_KEYS[0]])
+    rng.shuffle(theme_order)
+    searches = 0
+    for style in _style_cycle(styles, count, rng, start):
+        theme = None
+        if kind == PUZZLE and style == "word_search":
+            theme = theme_order[(start + searches) % len(theme_order)]
+            searches += 1
+        pages.append(PageDesign(style, new_seed(rng), theme))
+    return pages
+
+
+def _act(book: ColoringBook, what: str) -> str:
+    """Audit action name: "coloring.files_made", "puzzle.files_made", "journal.files_made"."""
+    return f"{kind_of(book).key}.{what}"
 
 
 # --------------------------------------------------------------------------------- books
 
 def create_book(session: Session, *, title: str, author: str, subtitle: str | None = None,
-                styles=("mandala",), level: str = DEFAULT_LEVEL, designs: int = DEFAULT_DESIGNS,
-                trim_key: str = "8.5x11", paper: PaperType = PaperType.BW_WHITE, actor: str = OWNER,
-                rng: random.Random | None = None) -> ColoringBook:
+                styles=None, level: str | None = None, designs: int | None = None,
+                trim_key: str | None = None, paper: PaperType = PaperType.BW_WHITE, actor: str = OWNER,
+                rng: random.Random | None = None, kind: str = COLORING, themes=None,
+                custom_words=None) -> ColoringBook:
+    info = get_kind(kind)
+    styles = info.default_styles if styles is None else styles
+    level = level or info.default_level
+    trim_key = trim_key or info.trims[0]
     spec = load_spec(session)
-    styles = _check_choices(spec, styles=styles, level=level, trim_key=trim_key, paper=paper)
-    count = _check_count(designs)
+    styles = _check_choices(spec, styles=styles, level=level, trim_key=trim_key, paper=paper, kind=info.key)
+    count = _check_count(info.default_count if designs is None else designs, info.key)
+    options = None
+    picked_themes = None
+    if info.key == PUZZLE:
+        picked_themes, words = _check_options(themes or [wordlists.THEME_KEYS[0]], custom_words)
+        options = json.dumps({"themes": picked_themes, "custom_words": words})
     rng = rng or random.SystemRandom()
+    cover_style = info.default_cover_style
+    if info.key == COLORING:
+        cover_style = styles[0] if styles[0] != "quilt" else "mandala"
     book = ColoringBook(
         title=_clean(title, 200, "title", True), subtitle=_clean(subtitle, 250, "subtitle", False),
         author=_clean(author, 120, "author name", True), level=level, trim_key=trim_key, paper=paper,
         styles_json=json.dumps(list(styles)), pages_json="[]", engine_version=ENGINE_VERSION,
-        cover_style=styles[0] if styles[0] != "quilt" else "mandala", cover_seed=new_seed(rng),
-        cover_palette="bright",
+        cover_style=cover_style, cover_seed=new_seed(rng), cover_palette="bright", kind=info.key,
+        options_json=options,
     )
-    _set_pages(book, _fresh_pages(styles, count, rng))
+    _set_pages(book, _fresh_pages(styles, count, rng, kind=info.key, themes=picked_themes))
     session.add(book)
     session.flush()
-    record_audit(session, "coloring.book_created", actor=actor, entity_type="coloring_book", entity_id=book.id,
-                 details={"designs": count, "styles": list(styles), "level": level, "trim": trim_key})
+    details = {"designs": count, "styles": list(styles), "level": level, "trim": trim_key}
+    if info.key != COLORING:
+        details = {info.items: count, "types": list(styles), "level": level, "trim": trim_key}
+    record_audit(session, _act(book, "book_created"), actor=actor, entity_type="coloring_book",
+                 entity_id=book.id, details=details)
     return book
 
 
-def list_books(session: Session) -> list[ColoringBook]:
-    return list(session.scalars(select(ColoringBook).order_by(ColoringBook.updated_at.desc())))
+def list_books(session: Session, kind: str | None = None) -> list[ColoringBook]:
+    query = select(ColoringBook).order_by(ColoringBook.updated_at.desc())
+    if kind is not None:
+        query = query.where(ColoringBook.kind == get_kind(kind).key)
+    return list(session.scalars(query))
 
 
-def get_book(session: Session, book_id: str) -> ColoringBook:
+def get_book(session: Session, book_id: str, kind: str | None = None) -> ColoringBook:
     book = session.get(ColoringBook, book_id)
-    if book is None:
-        raise ColoringError("That coloring book was not found.")
+    if book is None or (kind is not None and book.kind != kind):
+        raise ColoringError(f"That {get_kind(kind).label.lower() if kind else 'book'} was not found.")
     return book
 
 
@@ -194,7 +288,7 @@ def update_details(session: Session, book: ColoringBook, *, title: str, author: 
                    level: str, trim_key: str, paper: PaperType, back_text: str | None = None,
                    actor: str = OWNER) -> ColoringBook:
     spec = load_spec(session)
-    _check_choices(spec, styles=styles_of(book), level=level, trim_key=trim_key, paper=paper)
+    _check_choices(spec, styles=styles_of(book), level=level, trim_key=trim_key, paper=paper, kind=book.kind)
     values = dict(title=_clean(title, 200, "title", True), subtitle=_clean(subtitle, 250, "subtitle", False),
                   author=_clean(author, 120, "author name", True), level=level, trim_key=trim_key, paper=paper,
                   back_text=_clean(back_text, 1500, "back cover text", False))
@@ -202,73 +296,115 @@ def update_details(session: Session, book: ColoringBook, *, title: str, author: 
         for key, value in values.items():
             setattr(book, key, value)
         _changed(book)
-        record_audit(session, "coloring.details_changed", actor=actor, entity_type="coloring_book",
+        record_audit(session, _act(book, "details_changed"), actor=actor, entity_type="coloring_book",
                      entity_id=book.id, details={"level": level, "trim": trim_key, "paper": paper.value})
     return book
 
 
 def set_styles(session: Session, book: ColoringBook, styles, *, actor: str = OWNER,
                rng: random.Random | None = None) -> ColoringBook:
-    """Change the pattern styles. Every page gets a new design in the new mix of styles."""
+    """Change the pattern styles (puzzle types, page types). Every page gets a new design in the new mix."""
     spec = load_spec(session)
-    styles = _check_choices(spec, styles=styles, level=book.level, trim_key=book.trim_key, paper=book.paper)
+    styles = _check_choices(spec, styles=styles, level=book.level, trim_key=book.trim_key, paper=book.paper,
+                            kind=book.kind)
     if styles == styles_of(book):
         return book
     rng = rng or random.SystemRandom()
     book.styles_json = json.dumps(list(styles))
-    _set_pages(book, _fresh_pages(styles, len(pages_of(book)), rng))
+    _set_pages(book, _fresh_pages(styles, len(pages_of(book)), rng, kind=book.kind,
+                                  themes=options_of(book)["themes"]))
     _changed(book)
-    record_audit(session, "coloring.styles_changed", actor=actor, entity_type="coloring_book", entity_id=book.id,
+    record_audit(session, _act(book, "styles_changed"), actor=actor, entity_type="coloring_book", entity_id=book.id,
                  details={"styles": list(styles)})
     return book
 
 
 def set_design_count(session: Session, book: ColoringBook, designs: int, *, actor: str = OWNER,
                      rng: random.Random | None = None) -> ColoringBook:
-    """Add new designs at the end, or drop designs from the end."""
-    count = _check_count(designs)
+    """Add new designs at the end, or drop designs from the end. Journals share the new count between their
+    sections again."""
+    count = _check_count(designs, book.kind)
     pages = pages_of(book)
     if count == len(pages):
         return book
     rng = rng or random.SystemRandom()
-    if count < len(pages):
+    if book.kind == JOURNAL:
+        pages = _fresh_pages(styles_of(book), count, rng, kind=JOURNAL)
+    elif count < len(pages):
         pages = pages[:count]
     else:
-        pages += _fresh_pages(styles_of(book), count - len(pages), rng, start=len(pages))
+        pages += _fresh_pages(styles_of(book), count - len(pages), rng, start=len(pages), kind=book.kind,
+                              themes=options_of(book)["themes"])
     _set_pages(book, pages)
     _changed(book)
-    record_audit(session, "coloring.design_count_changed", actor=actor, entity_type="coloring_book",
+    record_audit(session, _act(book, "design_count_changed"), actor=actor, entity_type="coloring_book",
                  entity_id=book.id, details={"designs": count})
     return book
 
 
 def redraw_page(session: Session, book: ColoringBook, index: int, *, style: str | None = None,
                 actor: str = OWNER, rng: random.Random | None = None) -> PageDesign:
-    """Give one page a new design (optionally in another style)."""
+    """Give one page a new design (optionally in another style). A puzzle page gets a new puzzle."""
+    info = kind_of(book)
+    if info.key == JOURNAL:
+        raise ColoringError("Journal pages are drawn the same way every time, so there is nothing to redraw.")
     pages = pages_of(book)
     if not 0 <= index < len(pages):
-        raise ColoringError("That design number does not exist.")
+        raise ColoringError(f"That {info.item} number does not exist.")
     style = style or pages[index].style
-    if style not in STYLE_KEYS:
-        raise ColoringError(f"Unknown pattern style '{style}'.")
+    if style not in info.style_labels:
+        raise ColoringError(f"Unknown {'pattern style' if info.key == COLORING else 'puzzle type'} '{style}'.")
     rng = rng or random.SystemRandom()
     seed = new_seed(rng)
     while seed == pages[index].seed:
         seed = new_seed(rng)
-    pages[index] = PageDesign(style, seed)
+    theme = pages[index].theme
+    if info.key == PUZZLE and style == "word_search" and not theme:
+        theme = rng.choice(options_of(book)["themes"])
+    if style != "word_search":
+        theme = None
+    pages[index] = PageDesign(style, seed, theme)
     _set_pages(book, pages)
     _changed(book)
-    record_audit(session, "coloring.design_redrawn", actor=actor, entity_type="coloring_book", entity_id=book.id,
+    record_audit(session, _act(book, "design_redrawn"), actor=actor, entity_type="coloring_book", entity_id=book.id,
                  details={"design": index + 1, "style": style})
     return pages[index]
 
 
 def redraw_all(session: Session, book: ColoringBook, *, actor: str = OWNER,
                rng: random.Random | None = None) -> ColoringBook:
+    if book.kind == JOURNAL:
+        raise ColoringError("Journal pages are drawn the same way every time, so there is nothing to redraw.")
     rng = rng or random.SystemRandom()
-    _set_pages(book, _fresh_pages(styles_of(book), len(pages_of(book)), rng))
+    _set_pages(book, _fresh_pages(styles_of(book), len(pages_of(book)), rng, kind=book.kind,
+                                  themes=options_of(book)["themes"]))
     _changed(book)
-    record_audit(session, "coloring.all_redrawn", actor=actor, entity_type="coloring_book", entity_id=book.id)
+    record_audit(session, _act(book, "all_redrawn"), actor=actor, entity_type="coloring_book", entity_id=book.id)
+    return book
+
+
+def set_word_lists(session: Session, book: ColoringBook, themes, custom_words, *, actor: str = OWNER,
+                   rng: random.Random | None = None) -> ColoringBook:
+    """Puzzle books: change the word lists. Every word search page gets a new puzzle from the new lists."""
+    if book.kind != PUZZLE:
+        raise ColoringError("Only puzzle books have word lists.")
+    themes, words = _check_options(themes, custom_words)
+    if {"themes": themes, "custom_words": words} == options_of(book):
+        return book
+    book.options_json = json.dumps({"themes": themes, "custom_words": words})
+    rng = rng or random.SystemRandom()
+    order = list(themes)
+    rng.shuffle(order)
+    pages, k = [], 0
+    for page in pages_of(book):
+        if page.style == "word_search":
+            page = PageDesign(page.style, new_seed(rng), order[k % len(order)])
+            k += 1
+        pages.append(page)
+    _set_pages(book, pages)
+    _changed(book)
+    record_audit(session, _act(book, "word_lists_changed"), actor=actor, entity_type="coloring_book",
+                 entity_id=book.id, details={"themes": themes, "own_words": len(words)})
     return book
 
 
@@ -287,7 +423,7 @@ def set_cover(session: Session, book: ColoringBook, *, style: str | None = None,
     if (style, palette, seed) != (book.cover_style, book.cover_palette, book.cover_seed):
         book.cover_style, book.cover_palette, book.cover_seed = style, palette, seed
         _changed(book)
-        record_audit(session, "coloring.cover_changed", actor=actor, entity_type="coloring_book",
+        record_audit(session, _act(book, "cover_changed"), actor=actor, entity_type="coloring_book",
                      entity_id=book.id, details={"style": style, "palette": palette})
     return book
 
@@ -301,7 +437,8 @@ def delete_book(session: Session, book: ColoringBook, files_root: Path, *, actor
         raise ColoringError(problem)
     cp.delete_records(session, book.id, files_root)
     folder = _book_dir(files_root, book.id)
-    record_audit(session, "coloring.book_deleted", actor=actor, entity_type="coloring_book", entity_id=book.id,
+    session.query(MakerIdentifier).filter(MakerIdentifier.book_id == book.id).delete()
+    record_audit(session, _act(book, "book_deleted"), actor=actor, entity_type="coloring_book", entity_id=book.id,
                  details={"title": book.title})
     session.delete(book)
     session.flush()
@@ -326,11 +463,69 @@ def design_preview_png(style: str, seed: int, level: str, width_pt: float, heigh
 
 
 def page_size_pt(spec: KdpSpec, book: ColoringBook) -> tuple[float, float]:
-    return design_size(spec, spec.trim(book.trim_key))
+    if book.kind == COLORING:
+        return design_size(spec, spec.trim(book.trim_key))
+    return live_size(spec, spec.trim(book.trim_key), page_count_preview_for(spec, book)[0])
+
+
+def _book_text(book: ColoringBook) -> BookText:
+    return BookText(title=book.title, subtitle=book.subtitle, author=book.author, copyright_holder=book.author,
+                    year=_now().year)
+
+
+def puzzle_content(book: ColoringBook) -> pb.PuzzleContent:
+    pages = tuple(pb.PuzzlePage(p.style, p.seed, p.theme) for p in pages_of(book))
+    return pb.PuzzleContent(_book_text(book), book.level, pages, tuple(options_of(book)["custom_words"]))
+
+
+def journal_content(book: ColoringBook) -> jb.JournalContent:
+    return jb.JournalContent(_book_text(book), book.level, tuple(p.style for p in pages_of(book)))
+
+
+def page_preview_png(spec: KdpSpec, book: ColoringBook, index: int, *, solved: bool = False,
+                     width_px: int = 300) -> bytes:
+    """A small picture of one page of the book (a design, a puzzle or its answer, a journal page)."""
+    pages = pages_of(book)
+    if not 0 <= index < len(pages):
+        raise ColoringError(f"That {kind_of(book).item} number does not exist.")
+    page = pages[index]
+    w, h = page_size_pt(spec, book)
+    if book.kind == COLORING:
+        return design_preview_png(page.style, page.seed, book.level, w, h, width_px)
+    family = get_family(FONT_KEY)
+    if book.kind == PUZZLE:
+        content = puzzle_content(book)
+        if solved:
+            items = pb.draw_puzzle(content.pages[index], book.level, w, h, family, solved=True,
+                                   custom=content.custom_words, compact=True)
+        else:
+            items = pb.puzzle_page(index + 1, content.pages[index], book.level, family, content.custom_words)(w, h)
+    else:
+        items = jb.draw_page(page.style, book.level, w, h)
+    image = render_png(items, w, h, family, width_px)
+    out = io.BytesIO()
+    image.save(out, format="PNG", optimize=True)
+    return out.getvalue()
+
+
+def _join(words: list[str]) -> str:
+    return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
 
 
 def default_back_text(book: ColoringBook) -> str:
     count = len(pages_of(book))
+    if book.kind == PUZZLE:
+        kinds = _join([{"word_search": "word searches", "sudoku": "sudoku puzzles", "maze": "mazes"}[s]
+                       for s in styles_of(book)])
+        level = {"easy": "Easy puzzles, good for beginners and children.",
+                 "medium": "Medium puzzles that give a good challenge.",
+                 "hard": "Hard puzzles for real puzzle fans."}[book.level]
+        return (f"{count} puzzles to solve: {kinds}. One puzzle on every page, in large clear print, with all the "
+                f"answers at the back of the book. {level}")
+    if book.kind == JOURNAL:
+        kinds = _join([style_label(book, s).lower() for s in styles_of(book)])
+        return (f"{count} pages to fill: {kinds}. A simple, uncluttered layout with room to write, plan and "
+                f"reflect every day. Makes a thoughtful gift.")
     styles = [STYLE_LABELS[s].split(" - ")[0].lower() for s in styles_of(book)]
     kinds = styles[0] if len(styles) == 1 else ", ".join(styles[:-1]) + " and " + styles[-1]
     level = {"easy": "Big shapes and bold lines make it a good first coloring book.",
@@ -347,9 +542,14 @@ def cover_design(book: ColoringBook) -> CoverDesign:
                        background_color=band, text_color="#ffffff", accent_color=band, font_key=FONT_KEY)
 
 
+def cover_level(book: ColoringBook) -> str:
+    """Detail of the colored pattern on the cover (puzzle books and journals use the medium coloring level)."""
+    return book.level if book.kind == COLORING else "medium"
+
+
 def cover_preview_png(spec: KdpSpec, book: ColoringBook, width_px: int = 360) -> bytes:
     trim = spec.trim(book.trim_key)
-    art = colored_art(book.cover_style, book.cover_seed, book.level, trim.width_in, trim.height_in,
+    art = colored_art(book.cover_style, book.cover_seed, cover_level(book), trim.width_in, trim.height_in,
                       150, book.cover_palette, max_pixels=width_px * 2)
     return preview_png(cover_design(book), get_family(FONT_KEY), spec, trim.width_in, trim.height_in,
                        background=art, width_px=width_px)
@@ -376,9 +576,9 @@ def _book_dir(files_root: Path, book_id: str) -> Path:
     return Path(files_root) / FILES_DIR / book_id
 
 
-def file_slug(title: str) -> str:
+def file_slug(title: str, fallback: str = "coloring-book") -> str:
     slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:50].strip("-")
-    return slug or "coloring-book"
+    return slug or fallback
 
 
 def _sha256(path: Path) -> str:
@@ -392,29 +592,42 @@ def _sha256(path: Path) -> str:
 def build_files(session: Session, book: ColoringBook, files_root: Path, *, actor: str = OWNER) -> BuildSummary:
     """Write the interior PDF, full cover PDF and front cover PNG, check them and record them."""
     spec = load_spec(session)
-    _check_choices(spec, styles=styles_of(book), level=book.level, trim_key=book.trim_key, paper=book.paper)
+    _check_choices(spec, styles=styles_of(book), level=book.level, trim_key=book.trim_key, paper=book.paper,
+                   kind=book.kind)
     trim = spec.trim(book.trim_key)
     family = get_family(FONT_KEY)
     pages = pages_of(book)
-    content = ColoringContent(title=book.title, subtitle=book.subtitle, author=book.author, level=book.level,
-                              pages=tuple(pages), copyright_holder=book.author, year=_now().year)
     folder = _book_dir(files_root, book.id)
     folder.parent.mkdir(parents=True, exist_ok=True)
-    slug = file_slug(book.title)
+    slug = file_slug(book.title, kind_of(book).label.lower().replace(" ", "-"))
     names = {kind: f"{slug}-{suffix}" for kind, (suffix, _, _) in FILE_KINDS.items()}
 
     work = Path(tempfile.mkdtemp(dir=folder.parent, prefix=".build-"))
     try:
-        interior = render_interior(work / names["interior"], content, spec, trim=trim, paper=book.paper,
-                                   family=family)
+        if book.kind == PUZZLE:
+            try:
+                interior = pb.render_interior(work / names["interior"], puzzle_content(book), spec, trim=trim,
+                                              paper=book.paper, family=family)
+            except ValueError as exc:
+                raise ColoringError(str(exc)) from None
+        elif book.kind == JOURNAL:
+            interior = jb.render_interior(work / names["interior"], journal_content(book), spec, trim=trim,
+                                          paper=book.paper, family=family)
+        else:
+            content = ColoringContent(title=book.title, subtitle=book.subtitle, author=book.author,
+                                      level=book.level, pages=tuple(pages), copyright_holder=book.author,
+                                      year=_now().year)
+            interior = render_interior(work / names["interior"], content, spec, trim=trim, paper=book.paper,
+                                       family=family)
         geometry = cover_geometry(spec, trim, interior.page_count, book.paper)
-        art = colored_art(book.cover_style, book.cover_seed, book.level, trim.width_in + spec.bleed_in,
+        art = colored_art(book.cover_style, book.cover_seed, cover_level(book), trim.width_in + spec.bleed_in,
                           trim.height_in + 2 * spec.bleed_in, spec.min_image_dpi, book.cover_palette)
         design = cover_design(book)
         cover = render_full_cover(work / names["cover"], design, family, spec, geometry, art)
         front = front_cover_files(design, family, spec, trim.width_in, trim.height_in, art)
         (work / names["front"]).write_bytes(front.png)
-        checks = check_files(spec, trim, book.paper, interior, work / names["cover"], work / names["front"])
+        checks = check_files(spec, trim, book.paper, interior, work / names["cover"], work / names["front"],
+                             layout="designs" if book.kind == COLORING else "pages")
 
         # Swap the new files in only once they are all written.
         old = folder.with_name(f".old-{book.id}")
@@ -435,7 +648,7 @@ def build_files(session: Session, book: ColoringBook, files_root: Path, *, actor
         files[kind] = {"name": name, "rel_path": f"{FILES_DIR}/{book.id}/{name}", "sha256": _sha256(path),
                        "size": path.stat().st_size}
     notes = list(interior.notes) + list(cover.notes)
-    if interior.padded_pages:
+    if interior.padded_pages and book.kind == COLORING:
         notes.append(f"{interior.padded_pages} blank page(s) were added at the end to reach the paper's minimum "
                      f"of {spec.paper[book.paper].min_pages} pages.")
     summary = BuildSummary(page_count=interior.page_count, padded_pages=interior.padded_pages, checks=checks,
@@ -448,8 +661,8 @@ def build_files(session: Session, book: ColoringBook, files_root: Path, *, actor
     })
     book.engine_version = ENGINE_VERSION
     book.built_at = _now()
-    record_audit(session, "coloring.files_made", actor=actor, entity_type="coloring_book", entity_id=book.id,
-                 details={"pages": summary.page_count, "designs": len(pages), "passed": summary.passed,
+    record_audit(session, _act(book, "files_made"), actor=actor, entity_type="coloring_book", entity_id=book.id,
+                 details={"pages": summary.page_count, kind_of(book).items: len(pages), "passed": summary.passed,
                           "files": {k: v["sha256"] for k, v in files.items()}})
     return summary
 
@@ -476,6 +689,16 @@ def read_file(files_root: Path, book: ColoringBook, kind: str) -> tuple[str, byt
     return entry["name"], data, FILE_KINDS[kind][1]
 
 
+def page_count_preview_for(spec: KdpSpec, book: ColoringBook) -> tuple[int, int]:
+    count = len(pages_of(book))
+    if book.kind == PUZZLE:
+        total, _, padding = pb.layout_counts(spec, spec.trim(book.trim_key), count, book.paper)
+        return total, padding
+    if book.kind == JOURNAL:
+        return jb.page_count_for(count)
+    return page_count_for(spec, count, book.paper)
+
+
 def page_count_preview(session: Session, book: ColoringBook) -> tuple[int, int]:
-    """(total pages, blank pages added) the interior will have."""
-    return page_count_for(load_spec(session), len(pages_of(book)), book.paper)
+    """(total pages, pages added at the end) the interior will have."""
+    return page_count_preview_for(load_spec(session), book)

@@ -62,6 +62,7 @@ MAX_DESIGNS = 100
 class PageDesign:
     style: str
     seed: int
+    theme: str | None = None  # puzzle books: the word list of a word search page
 
 
 @dataclass(frozen=True)
@@ -354,7 +355,9 @@ def _page_draws(page, reader: PdfReader) -> bool:
 
 
 def check_files(spec: KdpSpec, trim: TrimSize, paper: PaperType, interior: InteriorResult, cover_pdf: Path,
-                front_png: Path) -> list[FileCheck]:
+                front_png: Path, *, layout: str = "designs") -> list[FileCheck]:
+    """Check the written files. ``layout`` is "designs" for coloring books (one design per right-hand page with
+    a blank back) or "pages" for puzzle books and journals (something printed on every page)."""
     checks: list[FileCheck] = []
     tol = spec.dimension_tolerance_in
     try:
@@ -375,15 +378,25 @@ def check_files(spec: KdpSpec, trim: TrimSize, paper: PaperType, interior: Inter
     checks.append(FileCheck("Page count", CheckStatus.PASS if ok else CheckStatus.FAIL,
                             f"{pages} pages; this paper takes {limits.min_pages} to {limits.max_pages}."))
 
+    things = "Design(s)" if layout == "designs" else "Page(s)"
+    margin_check = "Designs inside the margins" if layout == "designs" else "Everything inside the margins"
     if interior.out_of_bounds:
-        checks.append(FileCheck("Designs inside the margins", CheckStatus.FAIL,
-                                "Design(s) " + ", ".join(map(str, interior.out_of_bounds)) + " reach past the margins."))
+        checks.append(FileCheck(margin_check, CheckStatus.FAIL,
+                                f"{things} " + ", ".join(map(str, interior.out_of_bounds)) + " reach past the margins."))
     else:
         m = interior.margins
-        checks.append(FileCheck("Designs inside the margins", CheckStatus.PASS,
-                                f"Every design stays inside the margins (inside {m.inside:.3f} in, the gutter KDP "
+        what = "Every design stays" if layout == "designs" else "Everything printed stays"
+        checks.append(FileCheck(margin_check, CheckStatus.PASS,
+                                f"{what} inside the margins (inside {m.inside:.3f} in, the gutter KDP "
                                 f"needs for {pages} pages is {required_gutter(spec, pages):.3f} in; outside, top "
                                 f"and bottom {m.outside:.3f} in)."))
+
+    if layout == "pages":
+        empty = [p for p in range(1, len(reader.pages) + 1) if not _page_draws(reader.pages[p - 1], reader)]
+        checks.append(FileCheck("Every page printed", CheckStatus.FAIL if empty else CheckStatus.PASS,
+                                f"Page(s) {', '.join(map(str, empty[:10]))} have nothing printed." if empty else
+                                f"All {len(reader.pages)} pages have something printed (no blank pages)."))
+        return _cover_checks(checks, spec, trim, paper, facts, pages, cover_pdf, front_png)
 
     drawn = [p for p in interior.design_pages if p <= len(reader.pages) and _page_draws(reader.pages[p - 1], reader)]
     backs = [p + 1 for p in interior.design_pages
@@ -394,7 +407,12 @@ def check_files(spec: KdpSpec, trim: TrimSize, paper: PaperType, interior: Inter
               f"Problems: {len(interior.design_pages) - len(drawn)} empty design page(s), "
               f"{len(backs)} back page(s) with something printed, {len(on_left)} design(s) on left-hand pages.")
     checks.append(FileCheck("One design per page, blank backs", CheckStatus.PASS if ok else CheckStatus.FAIL, detail))
+    return _cover_checks(checks, spec, trim, paper, facts, pages, cover_pdf, front_png)
 
+
+def _cover_checks(checks: list[FileCheck], spec: KdpSpec, trim: TrimSize, paper: PaperType, facts, pages: int,
+                  cover_pdf: Path, front_png: Path) -> list[FileCheck]:
+    tol = spec.dimension_tolerance_in
     try:
         cover = analyse_pdf(cover_pdf)
     except Exception as exc:  # noqa: BLE001

@@ -32,6 +32,10 @@ from kdp_autopilot.analytics import values as v
 from kdp_autopilot.analytics.kdp_reports import ReportPreview, SalesLine
 from kdp_autopilot.analytics.ledger_csv import LedgerPreview, expense_fingerprint, payment_fingerprint
 from kdp_autopilot.db.models import (
+    ColoringBook,
+    ColoringListing,
+    ColoringPublication,
+    MakerIdentifier,
     Expense,
     KenpRate,
     ListingVersion,
@@ -240,9 +244,24 @@ def import_line_counts(session: Session, import_id: int) -> dict[str, int]:
 
 # --- linking report lines to book projects -----------------------------------------------------
 
+# Books made on the Coloring book, Puzzle book and Journal and planner pages are not book projects. In the
+# sales data they are named "maker:<book id>" where a project id would go, so their lines count for that book.
+MAKER_PREFIX = "maker:"
+MADE_NICHES = {"coloring": "Coloring books", "puzzle": "Puzzle books", "journal": "Journals and planners"}
+MADE_LABELS = {"coloring": "Coloring book", "puzzle": "Puzzle book", "journal": "Journal"}
+
+
+def maker_key(book_id: str) -> str:
+    return MAKER_PREFIX + book_id
+
+
+def is_maker_key(key: str | None) -> bool:
+    return bool(key) and key.startswith(MAKER_PREFIX)
+
+
 @dataclass(frozen=True)
 class BookLink:
-    project_id: str
+    project_id: str  # a book project id, or "maker:<id>" for a coloring book, puzzle book or journal
     how: str  # "your link", "ASIN recorded in Publishing Manager", "ISBN in the KDP listing"
 
 
@@ -260,10 +279,22 @@ def book_links(session: Session) -> dict[str, BookLink]:
             except ValueError:
                 continue
             links[key] = BookLink(listing.project_id, "ISBN in the KDP listing")
+    for made in session.scalars(select(ColoringListing).order_by(ColoringListing.id)):
+        try:
+            isbn = json.loads(made.data_json).get("paperback_isbn")
+            key = v.normalize_identifier(isbn) if isbn else None
+        except (ValueError, AttributeError):
+            key = None
+        if key:
+            links[key] = BookLink(maker_key(made.book_id), "ISBN in the KDP listing")
     for pub in session.scalars(select(Publication).where(Publication.asin.is_not(None))):
         links[pub.asin.upper()] = BookLink(pub.project_id, "ASIN recorded in Publishing Manager")
+    for made_pub in session.scalars(select(ColoringPublication).where(ColoringPublication.asin.is_not(None))):
+        links[made_pub.asin.upper()] = BookLink(maker_key(made_pub.book_id), "ASIN recorded in Publishing Manager")
     for link in session.scalars(select(SalesIdentifier)):
         links[link.identifier] = BookLink(link.project_id, "your link")
+    for made_link in session.scalars(select(MakerIdentifier)):
+        links[made_link.identifier] = BookLink(maker_key(made_link.book_id), "your link")
     return links
 
 
@@ -274,11 +305,16 @@ def link_identifier(session: Session, identifier: str, project_id: str, *, actor
         raise SalesError(str(exc)) from None
     if key is None:
         raise SalesError("Enter an ASIN or ISBN")
+    pub = session.scalar(select(Publication).where(Publication.asin == key))
+    made_pub = session.scalar(select(ColoringPublication).where(ColoringPublication.asin == key))
+    if is_maker_key(project_id):
+        return _link_made_book(session, key, project_id[len(MAKER_PREFIX):], pub, made_pub, actor)
     if session.get(Project, project_id) is None:
         raise SalesError("This book project does not exist")
-    pub = session.scalar(select(Publication).where(Publication.asin == key))
-    if pub is not None and pub.project_id != project_id:
+    if (pub is not None and pub.project_id != project_id) or made_pub is not None:
         raise SalesError("This ASIN is recorded for another of your books in Publishing Manager")
+    for old in session.scalars(select(MakerIdentifier).where(MakerIdentifier.identifier == key)):
+        session.delete(old)  # one identifier has one book
     row = session.scalar(select(SalesIdentifier).where(SalesIdentifier.identifier == key))
     if row is None:
         row = SalesIdentifier(identifier=key, project_id=project_id, created_by=actor)
@@ -291,7 +327,34 @@ def link_identifier(session: Session, identifier: str, project_id: str, *, actor
     return row
 
 
+def _link_made_book(session: Session, key: str, book_id: str, pub, made_pub, actor: str) -> MakerIdentifier:
+    book = session.get(ColoringBook, book_id)
+    if book is None:
+        raise SalesError("This book does not exist")
+    if pub is not None or (made_pub is not None and made_pub.book_id != book_id):
+        raise SalesError("This ASIN is recorded for another of your books in Publishing Manager")
+    for old in session.scalars(select(SalesIdentifier).where(SalesIdentifier.identifier == key)):
+        session.delete(old)  # one identifier has one book
+    row = session.scalar(select(MakerIdentifier).where(MakerIdentifier.identifier == key))
+    if row is None:
+        row = MakerIdentifier(identifier=key, book_id=book_id, created_by=actor)
+        session.add(row)
+    else:
+        row.book_id = book_id
+    record_audit(session, "sales_identifier_linked", actor=actor, entity_type="coloring_book", entity_id=book_id,
+                 details={"identifier": key})
+    session.flush()
+    return row
+
+
 def unlink_identifier(session: Session, identifier: str, *, actor: str = OWNER) -> None:
+    made = session.scalar(select(MakerIdentifier).where(MakerIdentifier.identifier == identifier))
+    if made is not None:
+        record_audit(session, "sales_identifier_unlinked", actor=actor, entity_type="coloring_book",
+                     entity_id=made.book_id, details={"identifier": identifier})
+        session.delete(made)
+        session.flush()
+        return
     row = session.scalar(select(SalesIdentifier).where(SalesIdentifier.identifier == identifier))
     if row is None:
         raise SalesError("There is no link for this ASIN or ISBN")
@@ -302,7 +365,8 @@ def unlink_identifier(session: Session, identifier: str, *, actor: str = OWNER) 
 
 
 def own_links(session: Session) -> list[str]:
-    return list(session.scalars(select(SalesIdentifier.identifier).order_by(SalesIdentifier.identifier)))
+    return sorted(set(session.scalars(select(SalesIdentifier.identifier)))
+                  | set(session.scalars(select(MakerIdentifier.identifier))))
 
 
 def unlinked_identifiers(session: Session) -> list[dict]:
@@ -572,7 +636,10 @@ _INT_COLUMNS = ["units_sold", "units_refunded", "net_units", "units_ordered", "f
 def _projects(session: Session) -> dict[str, tuple[str, str | None]]:
     rows = session.execute(select(Project.id, Project.working_title, Niche.name)
                            .outerjoin(Niche, Project.niche_id == Niche.id)).all()
-    return {pid: (title, niche) for pid, title, niche in rows}
+    out = {pid: (title, niche) for pid, title, niche in rows}
+    for book_id, title, kind in session.execute(select(ColoringBook.id, ColoringBook.title, ColoringBook.kind)):
+        out[maker_key(book_id)] = (title, MADE_NICHES.get(kind or "coloring", "Coloring books"))
+    return out
 
 
 def sales_frame(session: Session) -> pd.DataFrame:
@@ -635,4 +702,12 @@ def rates_lookup(session: Session) -> dict[tuple[date, str], int]:
 
 
 def project_choices(session: Session) -> list[tuple[str, str]]:
+    """Written book projects (expenses are kept against these)."""
     return [(p.id, p.working_title) for p in session.scalars(select(Project).order_by(Project.working_title))]
+
+
+def link_choices(session: Session) -> list[tuple[str, str]]:
+    """Every book a report line can be matched to: written books, then coloring books, puzzle books and journals."""
+    made = [(maker_key(b.id), f"{b.title} ({MADE_LABELS.get(b.kind or 'coloring', 'Coloring book')})")
+            for b in session.scalars(select(ColoringBook).order_by(ColoringBook.title))]
+    return project_choices(session) + made

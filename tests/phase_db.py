@@ -22,8 +22,20 @@ def _drop_tables(con: sqlite3.Connection, tables: tuple[str, ...]) -> None:
 V9_TABLES = ("coloring_events", "coloring_publications", "coloring_approvals", "coloring_listings")
 
 
+def make_like_v9(con: sqlite3.Connection) -> None:
+    """Remove the v10 puzzle book and journal additions (book kind, options, maker sales links)."""
+    _drop_tables(con, ("maker_identifiers",))
+    columns = {row[1] for row in con.execute("PRAGMA table_info(coloring_books)")}
+    for column in ("kind", "options_json"):
+        if column in columns:
+            con.execute(f"ALTER TABLE coloring_books DROP COLUMN {column}")
+    con.execute("DELETE FROM schema_version WHERE version = 10")
+    con.commit()
+
+
 def make_like_v8(con: sqlite3.Connection) -> None:
-    """Remove the coloring book listing, approval and publishing tables and the v9 version row."""
+    """Remove the coloring book listing, approval and publishing tables and the v9 and v10 version rows."""
+    make_like_v9(con)
     _drop_tables(con, V9_TABLES)
     con.execute("DELETE FROM schema_version WHERE version = 9")
     con.commit()

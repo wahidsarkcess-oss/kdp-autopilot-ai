@@ -5,11 +5,57 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Primary marketplace: Amazon.com. Zero recurring API cost by
 default.
 
-> **Status: v0.11.1, tested end to end.** All eight phases of the build
+> **Status: v0.12.0.** All eight phases of the build
 > specification are built. The app runs on your own computer; nothing is put
 > online. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) to install and use it
 > on Windows and an iPhone, and [SECURITY.md](SECURITY.md) for the security
 > audit.
+
+## Puzzle books, journals and planners (v0.12.0)
+
+Two new makers under *Start here*, built like the Coloring book page. Both are
+made by the app's own code on your computer: no AI, no account, no cost.
+
+* **Puzzle book.** Pick word searches, sudoku and mazes (one or more), the
+  difficulty (easy, medium or hard), how many puzzles (1 to 200), the book size
+  and paper. Word searches use the built-in word lists (18 themes such as
+  animals, fruit, ocean, space and sports) or your own words. Every puzzle is
+  checked as it is made: each hidden word appears exactly once, each sudoku has
+  exactly one solution, and each maze has one way through. The book has a title
+  page, a page with the copyright line and how to play, one numbered puzzle on
+  every page and all the answers at the back, 4 to a page. Notes pages are added
+  at the end when the book needs more pages for KDP's 24-page minimum or an even
+  page count. Look through the puzzles (with or without answers), make any one
+  again, then make the print PDF, the full cover PDF and a front cover picture.
+* **Journal and planner.** Pick page types (lined, dot grid, graph paper, daily
+  planner, weekly planner, gratitude journal) in the order you want the
+  sections, the line spacing (wide, college or narrow), how many pages (22 to
+  400), the size and the paper. The book starts with a title page and a "This
+  journal belongs to" page. Planner pages are undated, so they work in any year.
+* **KDP Listing Builder and Publishing Manager.** Both pages now offer
+  *Puzzle book* and *Journal or planner* under **Which book?**, with the same
+  draft, checks, owner approval with your password, approved package, KDP steps,
+  checklist and ASIN as coloring books. The draft description, keywords and
+  categories are made for each kind, and the "matches the book" check catches a
+  description that gets the puzzle or page counts wrong. Journals and planners
+  are low-content books on KDP: the listing, the KDP steps and the checklist
+  tell you to tick KDP's *Low-content book* box, and that KDP gives no free ISBN
+  to them. Puzzle books are generally not low-content, so that box stays
+  unticked.
+* **Sales Analytics.** Report lines now match coloring books, puzzle books and
+  journals too: by the ASIN you record in Publishing Manager, by the paperback
+  ISBN in their listing, or by your own link on the Books tab. They show under
+  their own kind (Coloring books, Puzzle books, Journals and planners) in the
+  niche tables.
+* **Home** has start cards for a puzzle book and a journal, and shows those
+  books with their stage and next step.
+
+KDP rules used (from KDP's own help pages on trim sizes, margins and
+low-content books): no bleed inside, outside margins of at least 0.25 in, the
+inside (gutter) margin grows with the page count, 24 pages at least, and
+journals, planners and notebooks count as low-content. KDP's page maximum for
+8.5 x 11 in books is lower than for smaller sizes (590 white, 550 cream); the
+makers stay far below it.
 
 ## Fixes from the full test run (v0.11.1)
 
@@ -44,7 +90,8 @@ downloads, nothing new to install.
   page. **Sales** shows your estimated royalties and units once a KDP report is
   imported, and **Recent activity** lists what you did last, in plain words.
   System status and AI spending are folded into one line at the bottom.
-* **The menu is grouped**: *Start here* (Home, Create a book, Coloring book),
+* **The menu is grouped**: *Start here* (Home, Create a book, Coloring book,
+  Puzzle book, Journal and planner),
   *Research*, *Write and design*, *Check*, *Publish and sell* and *System*.
   Most books only need the first group.
 * **Create a book** shows its six steps as numbered chips: done steps are
@@ -516,7 +563,15 @@ kdp_autopilot/
   listing/coloring.py        Coloring book listing: draft, checks for a paperback-only coloring book
   services/coloring_publishing.py  Coloring books on KDP: listings, owner approval, status, ASIN, package
   ui/coloring_page.py        Coloring book page
-  ui/coloring_kdp_pages.py   Coloring book sections of the Listing Builder and Publishing Manager
+  ui/coloring_kdp_pages.py   Coloring book, puzzle book and journal sections of the Listing Builder and Publishing Manager
+  makers/kinds.py            The three made-book kinds: their choices, sizes and limits
+  makers/puzzles.py          Word search, sudoku and maze makers, each checked as it is made
+  makers/wordlists.py        Built-in word lists for word searches
+  makers/puzzle_book.py      Puzzle book interior: puzzles, answers, notes pages
+  makers/journal_book.py     Journal and planner interior pages
+  makers/layout.py           Title, copyright and notes pages; margins; PDF writing
+  makers/drawing.py          Simple shapes drawn to PDF and to screen pictures
+  ui/maker_pages.py          Puzzle book and Journal and planner pages
   ui/login.py                Sign-in gate, first-time setup, sign-out
   backup.py                  Full backups, checks, restore with roll-back, heartbeat
   backup_cli.py              Backup command line (create, list, verify, restore)
@@ -644,6 +699,9 @@ design stored as a pattern style and seed, plus the last build and its file
 hashes). Version 9 adds `coloring_listings` (append-only), `coloring_approvals`
 (no deletes; approved fields can never change), `coloring_publications`
 (unique ASIN) and `coloring_events` (append-only) for coloring books on KDP.
+Version 10 adds a `kind` (coloring, puzzle or journal) and `options_json` (the
+word lists) to `coloring_books`, so puzzle books and journals use the same
+tables, and `maker_identifiers` for your own sales links to those books.
 Older databases upgrade automatically on first start, after a backup.
 
 ## Safety rules built in from the start
@@ -665,7 +723,7 @@ Older databases upgrade automatically on first start, after a backup.
 
 ## Test results
 
-Phase 8: `python -m pytest` on Python 3.13 with the same packages: **582 passed**. With the best-seller list paste: **613 passed**. With the Create a book page: **637 passed**. With the Coloring book maker: **696 passed** (59 new: the pattern engine, the print files and their checks, the service, a v7 to v8 upgrade and a headless test of the page). With coloring books in the KDP Listing Builder and Publishing Manager: **743 passed** (47 new: the coloring listing draft and checks, approval and its cancellation when anything changes, the KDP steps, checklist, ASIN and package, a v8 to v9 upgrade and headless tests of both pages). With the premium look and Home page (v0.11.0): **753 passed** (10 new: every book's stage and next step, the publishing status after approval, coloring book steps, recent activity in plain words, the sales summary, the grouped menu, escaping of book titles, and headless tests of the Home page and its Continue button; three updated because the Dashboard is now called Home). After the full test run (v0.11.1): **758 passed** (5 new: asking Claude again for short chapters, leaving out a chapter that was not asked for, the back-cover list, plain status words, and a headless test of the new step 4 box).
+Phase 8: `python -m pytest` on Python 3.13 with the same packages: **582 passed**. With the best-seller list paste: **613 passed**. With the Create a book page: **637 passed**. With the Coloring book maker: **696 passed** (59 new: the pattern engine, the print files and their checks, the service, a v7 to v8 upgrade and a headless test of the page). With coloring books in the KDP Listing Builder and Publishing Manager: **743 passed** (47 new: the coloring listing draft and checks, approval and its cancellation when anything changes, the KDP steps, checklist, ASIN and package, a v8 to v9 upgrade and headless tests of both pages). With the premium look and Home page (v0.11.0): **753 passed** (10 new: every book's stage and next step, the publishing status after approval, coloring book steps, recent activity in plain words, the sales summary, the grouped menu, escaping of book titles, and headless tests of the Home page and its Continue button; three updated because the Dashboard is now called Home). After the full test run (v0.11.1): **758 passed** (5 new: asking Claude again for short chapters, leaving out a chapter that was not asked for, the back-cover list, plain status words, and a headless test of the new step 4 box). With puzzle books, journals and made-book sales (v0.12.0): **779 passed** (21 new: word searches with every word exactly once, sudoku with one solution, mazes with one way through, the word lists, journal sections and pages inside the margins, both books to checked files, the listing drafts and checks for each kind, a journal through approval and its package, sales matched by ASIN and by your own link, Home cards, and headless tests of both new pages and of the KDP pages; older tests updated for the new menu entries and the v10 upgrade).
 
 The 525 tests from Phases 1-7 still pass (three were updated: the Dashboard
 test now signs in first, the Settings test expects the new backup button, and
@@ -748,7 +806,9 @@ started with `streamlit run` and its health endpoint answered `ok`.
 
 ## Known limitations
 
-- Coloring books: the patterns are geometric (mandalas, tiles, doodles, quilt blocks). The app cannot draw animals, people or scenes. A few designs have some very small shapes where lines meet; redraw a page if it looks too busy. Coloring books go through the KDP Listing Builder and Publishing Manager, but not the Originality Guard or Quality Control pages, which check text. A coloring book's ASIN is not linked to its sales in Sales Analytics yet. Coloring categories in the draft are suggestions; check them on KDP's own category picker.
+- Puzzle books and journals: puzzles are word searches, sudoku (9 x 9) and mazes (square grids); journals are the six page types listed above. Like coloring books, they skip the Originality Guard and Quality Control pages. Word search words are English. Categories in the draft are suggestions; check them on KDP's own category picker. Low-content rules can change: read KDP's help page before you publish a journal.
+
+- Coloring books: the patterns are geometric (mandalas, tiles, doodles, quilt blocks). The app cannot draw animals, people or scenes. A few designs have some very small shapes where lines meet; redraw a page if it looks too busy. Coloring books go through the KDP Listing Builder and Publishing Manager, but not the Originality Guard or Quality Control pages, which check text. Coloring categories in the draft are suggestions; check them on KDP's own category picker.
 
 - Use on the home network is plain HTTP: anyone else on the same Wi-Fi could read what is sent, including the password as you sign in. There is no HTTPS setup; use it only on your own trusted network. Use away from home is not set up (see docs/DEPLOYMENT.md for the options, which need your decision).
 - Refreshing the browser page signs you out, because the sign-in lives in the open page only.

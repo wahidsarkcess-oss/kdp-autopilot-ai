@@ -34,6 +34,12 @@ SECTIONS: tuple[Section, ...] = (
     Section("coloring-book", "Coloring book", ":material/brush:", 5,
             "The app draws mandala, geometric, doodle and quilt pages and makes the print PDF and cover.",
             built=True, group="Start here"),
+    Section("puzzle-book", "Puzzle book", ":material/extension:", 5,
+            "The app makes word search, sudoku and maze puzzles with answers at the back, plus the print PDF "
+            "and cover.", built=True, group="Start here"),
+    Section("journal-maker", "Journal and planner", ":material/menu_book:", 5,
+            "The app draws lined, dot grid and graph pages, daily and weekly planners and gratitude pages, plus "
+            "the print PDF and cover.", built=True, group="Start here"),
     Section("market-scanner", "Market Scanner", ":material/travel_explore:", 2,
             "Record Amazon.com competitor metadata from URLs you provide, manual entry or CSV import.", built=True,
             group="Research"),

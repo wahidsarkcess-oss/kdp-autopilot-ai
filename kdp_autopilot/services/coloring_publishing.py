@@ -56,6 +56,9 @@ from kdp_autopilot.domain.enums import (
 from kdp_autopilot.listing.coloring import (
     AI_NOTE,
     LOW_CONTENT_NOTE,
+    ai_note,
+    low_content_note,
+    maker_page,
     ColoringFacts,
     ColoringListingData,
     draft,
@@ -113,14 +116,33 @@ def _book(session: Session, book_id: str) -> ColoringBook:
     return book
 
 
+BOOK_KINDS = {"coloring": "coloring_book", "puzzle": "puzzle_book", "journal": "journal"}
+KIND_OF_BOOK_KIND = {v: k for k, v in BOOK_KINDS.items()}
+
+
+def kind_key(book: ColoringBook) -> str:
+    return cs.kind_of(book).key
+
+
+def book_kind_name(book: ColoringBook) -> str:
+    """The "book_kind" written in listing files and packages."""
+    return BOOK_KINDS[kind_key(book)]
+
+
+def _act(session: Session, book_id: str, what: str) -> str:
+    book = session.get(ColoringBook, book_id)
+    return cs._act(book, what) if book is not None else f"coloring.{what}"
+
+
 # --- the book as it is now ---------------------------------------------------------------------
 
 def made_file_problems(files_root: Path, book: ColoringBook) -> list[str]:
     """Why the made files cannot be trusted (missing, changed on disk, or not made for these designs)."""
     build = cs.last_build(book)
     if book.built_at is None or not build:
-        return ["The book files are not made for the current designs. Press 'Make the book files' on the "
-                "Coloring book page."]
+        what = "designs" if kind_key(book) == "coloring" else "pages"
+        return [f"The book files are not made for the current {what}. Press 'Make the book files' on the "
+                f"{maker_page(kind_key(book))} page."]
     problems = []
     for kind in cs.FILE_KINDS:
         try:
@@ -162,20 +184,26 @@ def facts_for(session: Session, book: ColoringBook, files_root: Path | None) -> 
     built = book.built_at is not None and bool(build)
     files_ok = built and files_root is not None and not made_file_problems(files_root, book)
     passed = built and all(c.get("status") != CheckStatus.FAIL.value for c in build.get("checks", []))
+    pages = cs.pages_of(book)
+    counts: dict[str, int] = {}
+    for p in pages:
+        counts[p.style] = counts.get(p.style, 0) + 1
     return ColoringFacts(
         title=book.title, subtitle=book.subtitle, author=book.author,
-        style_labels=tuple(cs.STYLE_LABELS[s] for s in cs.styles_of(book)), level=book.level,
-        level_label=cs.LEVEL_LABELS[book.level], designs=len(cs.pages_of(book)), trim_key=book.trim_key,
+        style_labels=tuple(cs.style_label(book, s) for s in cs.styles_of(book)), level=book.level,
+        level_label=cs.level_label(book), designs=len(pages), trim_key=book.trim_key,
         paper=book.paper, built=built, build_passed=passed, files_ok=files_ok,
         page_count=int(build["page_count"]) if built else 0,
         spine_width_in=float(build.get("spine_in", 0.0)) if built else 0.0,
         competitors=_competitors(session),
         trademarks=tuple(BUILTIN_TRADEMARKS) + tuple(og.load_watchlist(session)),
+        kind=kind_key(book), type_counts=tuple((s, counts.get(s, 0)) for s in cs.styles_of(book)),
     )
 
 
-def books(session: Session) -> list[ColoringBook]:
-    return cs.list_books(session)
+def books(session: Session, kind: str | None = None) -> list[ColoringBook]:
+    """The books made on the Coloring book, Puzzle book and Journal and planner pages (one kind, or all)."""
+    return cs.list_books(session, kind)
 
 
 # --- listing ---------------------------------------------------------------------------------
@@ -210,7 +238,7 @@ def _snapshot(book: ColoringBook, facts: ColoringFacts, data: ColoringListingDat
             pricing["paperback_royalty_estimate"] = paperback_royalty(rules, data.paperback_price, facts.paper,
                                                                       facts.page_count)
     return {
-        "book_kind": "coloring_book",
+        "book_kind": book_kind_name(book),
         "book": {"id": book.id, "designs": facts.designs, "styles": list(facts.style_labels),
                  "level": facts.level_label, "state_hash": book_state_hash(book)},
         "paperback": {"trim": facts.trim_key, "paper": facts.paper.value, "bleed": False,
@@ -227,8 +255,8 @@ def save_listing(session: Session, files_root: Path, book_id: str, data: Colorin
     """Check and save a new listing version for a coloring book, writing its description TXT and metadata JSON."""
     book = _book(session, book_id)
     if book.built_at is None or not cs.last_build(book):
-        raise ColoringKdpError("Make the book files on the Coloring book page first, so the listing uses the real "
-                               "page count and paperback size.")
+        raise ColoringKdpError(f"Make the book files on the {maker_page(kind_key(book))} page first, so the listing "
+                               "uses the real page count and paperback size.")
     # The title and subtitle always come from the book (they are printed on the cover and title page).
     data = data.model_copy(update={"title": book.title, "subtitle": book.subtitle})
     rules = lst.load_rules(session)
@@ -241,11 +269,11 @@ def save_listing(session: Session, files_root: Path, book_id: str, data: Colorin
                              .where(ColoringListing.book_id == book_id)) or 0) + 1
     description = (data.description + "\n").encode("utf-8")
     metadata = {
-        "format": "kdp-autopilot-listing-metadata", "format_version": 1, "book_kind": "coloring_book",
+        "format": "kdp-autopilot-listing-metadata", "format_version": 1, "book_kind": book_kind_name(book),
         "coloring_book_id": book_id, "listing_number": number, "content_hash": content_hash,
         "listing": listing_dict, "snapshot": snapshot, "description_plain_text": description_text(data.description),
         "checks": [c.to_dict() for c in checks], "rules": json.loads(rules.model_dump_json()),
-        "kdp_notes": {"low_content": LOW_CONTENT_NOTE, "ai_content": AI_NOTE},
+        "kdp_notes": {"low_content": low_content_note(kind_key(book)), "ai_content": ai_note(kind_key(book))},
         "notice": "Enter these details on KDP yourself. This file is not uploaded anywhere by this app.",
     }
     meta_bytes = (json.dumps(metadata, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
@@ -262,7 +290,7 @@ def save_listing(session: Session, files_root: Path, book_id: str, data: Colorin
         metadata_sha256=m_sha, created_by=actor)
     session.add(row)
     session.flush()
-    record_audit(session, "coloring.listing_saved", actor=actor, entity_type="coloring_book", entity_id=book_id,
+    record_audit(session, cs._act(book, "listing_saved"), actor=actor, entity_type="coloring_book", entity_id=book_id,
                  details={"listing": row.id, "number": number, "status": row.overall_status})
     refresh_status(session, book_id, files_root)
     return row
@@ -360,7 +388,7 @@ def current_items(session: Session, book_id: str, files_root: Path) -> Snapshot:
             out.problems.append("The file checks after making failed: " + ", ".join(failed) + ".")
     listing = latest_listing(session, book_id)
     if listing is None:
-        out.problems.append("Save the coloring book's listing in the KDP Listing Builder first.")
+        out.problems.append("Save the book's listing in the KDP Listing Builder first.")
         return out
     out.items["listing"] = {"id": listing.id, "number": listing.listing_no, "hash": listing.content_hash,
                             "description_sha256": listing.description_sha256,
@@ -387,7 +415,7 @@ def refresh_status(session: Session, book_id: str, files_root: Path) -> Publicat
 
 
 _ITEM_REASONS = {
-    "book": "The coloring book changed (its details, designs, cover or made files).",
+    "book": "The book changed (its details, pages, cover or made files).",
     "listing": "The KDP listing or its description or metadata file changed.",
 }
 
@@ -425,7 +453,8 @@ def _event(session: Session, book_id: str, to: PublicationStatus, *, actor: str,
     old = row.status
     row.status = to
     session.flush()
-    record_audit(session, "coloring.publication_status_changed", actor=actor, entity_type="coloring_book",
+    record_audit(session, _act(session, book_id, "publication_status_changed"), actor=actor,
+                 entity_type="coloring_book",
                  entity_id=book_id, details={"from": old.value, "to": to.value, "approval": approval_id})
     return event
 
@@ -434,8 +463,9 @@ def _invalidate(session: Session, approval: ColoringApproval, reason: str, *, ac
     approval.invalidated_at = _now()
     approval.invalidation_reason = reason[:2000]
     session.flush()
-    record_audit(session, "coloring.approval_invalidated", actor=actor, entity_type="coloring_book",
-                 entity_id=approval.book_id, details={"approval": approval.id, "reason": reason})
+    record_audit(session, _act(session, approval.book_id, "approval_invalidated"), actor=actor,
+                 entity_type="coloring_book", entity_id=approval.book_id,
+                 details={"approval": approval.id, "reason": reason})
 
 
 class SyncResult:
@@ -491,7 +521,8 @@ def approve(session: Session, book_id: str, token: str | None, files_root: Path,
     session.add(approval)
     owner_session.reauth_at = None  # one password confirmation, one approval
     session.flush()
-    record_audit(session, "coloring.approved", actor=OWNER, entity_type="coloring_book", entity_id=book_id,
+    record_audit(session, _act(session, book_id, "approved"), actor=OWNER,
+                 entity_type="coloring_book", entity_id=book_id,
                  details={"approval": approval.id, "fingerprint": approval.fingerprint,
                           "listing": approval.listing_id})
     _event(session, book_id, S.OWNER_APPROVED, actor=OWNER, approval_id=approval.id, note=note)
@@ -526,14 +557,23 @@ def _paper_label(paper: PaperType | str) -> str:
         "black & white interior on white paper"
 
 
-def checklist_items(listing: ColoringListingData | None = None) -> list[tuple[str, str]]:
+LOW_CONTENT_TICKS = {
+    "coloring": ("Paperback: I read KDP's low-content question and answered it myself (KDP's help says "
+                 "coloring books are generally not low-content)."),
+    "puzzle": ("Paperback: I read KDP's low-content question and answered it myself (KDP's help says puzzle "
+               "books are generally not low-content)."),
+    "journal": ("Paperback: I ticked KDP's 'Low-content book' box (KDP's help says journals and planners are "
+                "low-content), and chose my own ISBN or none, since KDP gives no free ISBN to low-content books."),
+}
+
+
+def checklist_items(listing: ColoringListingData | None = None, kind: str = "coloring") -> list[tuple[str, str]]:
     return [
         ("files", "I downloaded the approved package and checked every file opens."),
         ("account", f"I signed in to KDP myself at {KDP_URL} (this app never asks for that password)."),
         ("paper_details", "Paperback: I entered the title, subtitle, author, description, keywords, categories "
                           "and reading age exactly as in the package."),
-        ("low_content", "Paperback: I read KDP's low-content question and answered it myself (KDP's help says "
-                        "coloring books are generally not low-content)."),
+        ("low_content", LOW_CONTENT_TICKS[kind]),
         ("paper_content", "Paperback: I chose the trim size and paper from the package with no bleed, uploaded "
                           "paperback-interior.pdf and paperback-cover.pdf, and checked every page in KDP's "
                           "previewer."),
@@ -549,13 +589,17 @@ def guided_steps(listing: ColoringListingData | None, snapshot: dict | None = No
     paper = _paper_label(paperback.get("paper", PaperType.BW_WHITE.value))
     pages = paperback.get("pages")
     price = f"${listing.paperback_price:.2f}" if listing and listing.paperback_price else "your price"
+    kind = KIND_OF_BOOK_KIND.get((snapshot or {}).get("book_kind", "coloring_book"), "coloring")
+    a_book = {"coloring": "A coloring book", "puzzle": "A puzzle book", "journal": "A journal or planner"}[kind]
+    isbn = ("Low-content books get no free KDP ISBN: enter your own ISBN, or choose to publish without one if KDP "
+            "offers that." if kind == "journal" else "Use KDP's free ISBN or your own.")
     return [
         f"Open KDP in your browser yourself: {KDP_URL}. Sign in with your own Amazon account. This app never asks "
         "for, stores or uses that password, and never opens KDP for you.",
-        "Choose to create a new Paperback. A coloring book is not made as a Kindle eBook here.",
+        f"Choose to create a new Paperback. {a_book} is not made as a Kindle eBook here.",
         "Paperback details: copy the title, subtitle, author, description (description.txt), keywords, categories "
-        "and reading age from listing-metadata.json. " + LOW_CONTENT_NOTE,
-        f"Paperback content: use KDP's free ISBN or your own. Choose {paper}, trim size {trim} in, and 'No bleed' "
+        "and reading age from listing-metadata.json. " + low_content_note(kind),
+        f"Paperback content: {isbn} Choose {paper}, trim size {trim} in, and 'No bleed' "
         f"for the interior. Upload paperback-interior.pdf as the manuscript"
         f"{f' ({pages} pages)' if pages else ''} and paperback-cover.pdf as a cover you already have. Pick matte "
         "or glossy yourself.",
@@ -598,7 +642,8 @@ def save_checklist(session: Session, book_id: str, ticks: dict[str, bool], token
     else:
         row.value = value
     session.flush()
-    record_audit(session, "coloring.publishing_checklist_saved", actor=OWNER, entity_type="coloring_book",
+    record_audit(session, _act(session, book_id, "publishing_checklist_saved"), actor=OWNER,
+                 entity_type="coloring_book",
                  entity_id=book_id, details={"approval": approval.id,
                                              "ticked": sorted(k for k, v in ticks.items() if v)})
     return load_checklist(session, book_id)
@@ -640,7 +685,8 @@ def transition(session: Session, book_id: str, action: str, token: str | None, f
         raise ColoringKdpError("Approve the book first.")
     if action == "mark_submitted":
         ticks = load_checklist(session, book_id)
-        missing = [label for key, label in checklist_items() if not ticks.get(key)]
+        missing = [label for key, label in checklist_items(kind=kind_key(_book(session, book_id)))
+                   if not ticks.get(key)]
         if missing:
             raise ColoringKdpError(f"Tick every item of the publishing checklist first ({len(missing)} left).")
     if action == "mark_published" and not publication(session, book_id).asin:
@@ -699,7 +745,8 @@ def record_asin(session: Session, book_id: str, asin: str, token: str | None, *,
     if notes is not None:
         row.notes = notes.strip()[:2000] or None
     session.flush()
-    record_audit(session, "coloring.asin_recorded", actor=OWNER, entity_type="coloring_book", entity_id=book_id,
+    record_audit(session, _act(session, book_id, "asin_recorded"), actor=OWNER,
+                 entity_type="coloring_book", entity_id=book_id,
                  details={"asin": value, "previous": old})
     return row
 
@@ -732,9 +779,9 @@ def export_package(session: Session, book_id: str, files_root: Path) -> tuple[st
         steps = "\n".join(f"{i}. {s}" for i, s in enumerate(guided_steps(data, snapshot), 1))
         add("KDP-STEPS.md", (f"# Publishing on KDP: {data.title}\n\nThis app does not publish anything. Follow "
                              f"these steps yourself on KDP's website.\n\n{steps}\n\n## AI content questions\n\n"
-                             f"{AI_NOTE}\n").encode("utf-8"))
+                             f"{ai_note(kind_key(book))}\n").encode("utf-8"))
         manifest = {
-            "format": "kdp-autopilot-approved-package", "book_kind": "coloring_book", "app_version": __version__,
+            "format": "kdp-autopilot-approved-package", "book_kind": book_kind_name(book), "app_version": __version__,
             "coloring_book_id": book_id,
             "approval": {"id": approval.id, "approved_at": approval.approved_at, "fingerprint": approval.fingerprint,
                          "approved_items": approved_items(approval)},
@@ -742,7 +789,8 @@ def export_package(session: Session, book_id: str, files_root: Path) -> tuple[st
             "notice": "Only the owner can submit this book, on KDP's own website.",
         }
         zf.writestr("manifest.json", json.dumps(manifest, indent=2, default=str))
-    record_audit(session, "coloring.package_exported", actor=OWNER, entity_type="coloring_book", entity_id=book_id,
+    record_audit(session, cs._act(book, "package_exported"), actor=OWNER,
+                 entity_type="coloring_book", entity_id=book_id,
                  details={"approval": approval.id, "files": len(manifest_files)})
     return f"{cs.file_slug(data.title)}-approved-package-{approval.id}.zip", buf.getvalue()
 

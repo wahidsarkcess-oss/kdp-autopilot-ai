@@ -1115,6 +1115,10 @@ class ColoringBook(TimestampMixin, Base):
     back_text: Mapped[str | None] = mapped_column(Text)
     build_json: Mapped[str | None] = mapped_column(Text)
     built_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Added in schema v10: the same record now holds puzzle books and journals too ("coloring", "puzzle",
+    # "journal"). ``options_json`` keeps the few settings one kind needs (word search themes, own words).
+    kind: Mapped[str] = mapped_column(String(20), nullable=False, default="coloring", server_default="coloring")
+    options_json: Mapped[str | None] = mapped_column(Text)
 
 
 # --- Coloring books on KDP (schema v9) ---------------------------------------------------
@@ -1210,6 +1214,21 @@ class ColoringEvent(Base):
     actor: Mapped[str] = mapped_column(String(100), nullable=False)
     note: Mapped[str | None] = mapped_column(Text)
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+# --- Sales links for coloring, puzzle and journal books (schema v10) -------------------------
+
+class MakerIdentifier(Base):
+    """The owner's link from an ASIN or ISBN in KDP reports to one of their coloring, puzzle or journal books."""
+
+    __tablename__ = "maker_identifiers"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    identifier: Mapped[str] = mapped_column(String(13), nullable=False, unique=True)
+    book_id: Mapped[str] = mapped_column(ForeignKey("coloring_books.id", ondelete="RESTRICT"), nullable=False,
+                                         index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    created_by: Mapped[str] = mapped_column(String(100), nullable=False)
 
 
 # Immutability triggers. Attached to the tables so they are created both for a

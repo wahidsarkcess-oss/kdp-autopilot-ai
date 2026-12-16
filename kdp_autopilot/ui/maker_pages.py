@@ -1,0 +1,375 @@
+"""Puzzle book and Journal and planner pages: the app makes the pages itself and the KDP print files.
+
+UI only. Every change goes through ``kdp_autopilot.services.coloring`` (which handles all three book kinds).
+Nothing is uploaded to KDP; the owner downloads the files and publishes them.
+"""
+
+from __future__ import annotations
+
+import streamlit as st
+
+from kdp_autopilot.coloring.book import PALETTES
+from kdp_autopilot.db.session import session_scope
+from kdp_autopilot.domain.enums import PAPER_TYPE_LABELS, CheckStatus, PaperType
+from kdp_autopilot.makers import wordlists
+from kdp_autopilot.makers.kinds import COVER_STYLES, JOURNAL, PUZZLE, get_kind
+from kdp_autopilot.services import coloring as cs
+from kdp_autopilot.services.bootstrap import AppContext
+from kdp_autopilot.services.production import load_spec
+
+NEW_BOOK = "__new__"
+PER_SCREEN = 12
+COLUMNS = 4
+STATUS_ICONS = {CheckStatus.PASS.value: "✅", CheckStatus.WARNING.value: "⚠️", CheckStatus.FAIL.value: "❌",
+                CheckStatus.NOT_EVALUABLE.value: "➖"}
+COVER_NAMES = dict(COVER_STYLES)
+INTRO = {
+    PUZZLE: ("The app makes the puzzles itself: word searches, sudoku and mazes, each one new and checked to have "
+             "exactly one answer. No AI and no internet are used. Pick the puzzle types, the difficulty and how "
+             "many, look through them, make a new one for any you don't like, then make the print files. The "
+             "answers go at the back of the book. Nothing is uploaded to Amazon: you publish on KDP yourself."),
+    JOURNAL: ("The app draws the journal pages itself: lined, dot grid and graph pages, daily and weekly planners "
+              "and gratitude pages. Pick the page types and how many pages, then make the print files. Nothing is "
+              "uploaded to Amazon: you publish on KDP yourself. KDP calls journals and planners low-content books: "
+              "the Listing Builder tells you what that changes."),
+}
+PLACEHOLDERS = {
+    PUZZLE: ("Big Book of Puzzles", "100 word searches, sudoku and mazes for adults"),
+    JOURNAL: ("My Gratitude Journal", "A simple daily journal to write in"),
+}
+THEME_CHOICES = list(wordlists.THEME_KEYS) + [wordlists.CUSTOM]
+
+
+def _p(kind: str) -> str:
+    return "pz" if kind == PUZZLE else "jr"
+
+
+@st.cache_data(max_entries=400, show_spinner=False)
+def _page_png(_ctx: AppContext, book_id: str, pages_json: str, level: str, trim: str, options: str | None,
+              index: int, solved: bool) -> bytes:
+    # The arguments after book_id are only here so the cache forgets a picture when the page changes.
+    with session_scope(_ctx.session_factory) as session:
+        book = cs.get_book(session, book_id)
+        return cs.page_preview_png(load_spec(session), book, index, solved=solved, width_px=300)
+
+
+def _say(kind: str, message: str) -> None:
+    st.session_state[f"{_p(kind)}_flash"] = message
+    st.rerun()
+
+
+def _fail(kind: str, message: str) -> None:
+    st.session_state[f"{_p(kind)}_error"] = message
+    st.rerun()
+
+
+def _messages(kind: str) -> None:
+    if message := st.session_state.pop(f"{_p(kind)}_error", None):
+        st.error(message)
+    if message := st.session_state.pop(f"{_p(kind)}_flash", None):
+        st.success(message)
+
+
+def _act(ctx: AppContext, kind: str, book_id: str, action, done: str | None = None) -> None:
+    try:
+        with session_scope(ctx.session_factory) as session:
+            action(session, cs.get_book(session, book_id, kind))
+    except cs.ColoringError as exc:
+        _fail(kind, str(exc))
+    if done:
+        _say(kind, done)
+    st.rerun()
+
+
+def render_puzzle_book(ctx: AppContext) -> None:
+    _render(ctx, PUZZLE)
+
+
+def render_journal_maker(ctx: AppContext) -> None:
+    _render(ctx, JOURNAL)
+
+
+def _render(ctx: AppContext, kind: str) -> None:
+    info = get_kind(kind)
+    p = _p(kind)
+    st.title(info.label if kind == PUZZLE else "Journal and planner")
+    _messages(kind)
+    st.caption(INTRO[kind])
+    with session_scope(ctx.session_factory) as session:
+        books = [(b.id, b.title) for b in cs.list_books(session, kind)]
+        spec = load_spec(session)
+    trims = {t.key: t.label for t in cs.offered_trims(spec, kind)}
+    options = [NEW_BOOK] + [bid for bid, _ in books]
+    names = dict(books)
+    if pending := st.session_state.pop(f"{p}_select_next", None):
+        st.session_state[f"{p}_book"] = pending
+    if st.session_state.get(f"{p}_book") not in options:
+        st.session_state[f"{p}_book"] = options[1] if len(options) > 1 else NEW_BOOK
+    choice = st.selectbox(info.label, options, key=f"{p}_book",
+                          format_func=lambda o: f"Start a new {info.label.lower()}" if o == NEW_BOOK else names[o])
+    if choice == NEW_BOOK:
+        _new_book_form(ctx, kind, trims)
+    else:
+        _book_view(ctx, kind, choice, trims)
+
+
+def _word_list_inputs(kind: str, key: str, themes: list[str], words: list[str]):
+    st.markdown("**Word lists for the word searches**")
+    picked = st.multiselect("Word lists (each word search uses one list)", THEME_CHOICES,
+                            default=[t for t in themes if t in THEME_CHOICES], key=f"{key}_themes",
+                            format_func=wordlists.theme_label)
+    own = st.text_area("Your own words (optional, separated by commas or new lines; letters only, 3 to 14 "
+                       "letters)", value=", ".join(words), key=f"{key}_words",
+                       help="Use your own words for a theme of your choice, for example a holiday or a subject. "
+                            "Don't use brand or character names you don't own.")
+    return picked, own
+
+
+def _new_book_form(ctx: AppContext, kind: str, trims: dict[str, str]) -> None:
+    info = get_kind(kind)
+    p = _p(kind)
+    styles_all = [k for k, _ in info.styles]
+    levels = [k for k, _ in info.levels]
+    with st.form(f"{p}_new"):
+        st.subheader(f"New {info.label.lower()}")
+        title = st.text_input("Title", placeholder=PLACEHOLDERS[kind][0])
+        subtitle = st.text_input("Subtitle (optional)", placeholder=PLACEHOLDERS[kind][1])
+        author = st.text_input("Author name (as it should show on the cover)")
+        what = "Puzzle types" if kind == PUZZLE else "Page types"
+        styles = st.multiselect(f"{what} (pick one or more)", styles_all, default=list(info.default_styles),
+                                format_func=lambda k: info.style_labels[k])
+        level = st.radio(info.level_word, levels, index=levels.index(info.default_level),
+                         format_func=lambda k: info.level_labels[k])
+        count = st.number_input(f"Number of {info.items}", min_value=info.min_count, max_value=info.max_count,
+                                value=info.default_count, step=1,
+                                help="Journals need at least 22 pages, so the book reaches KDP's 24-page minimum."
+                                if kind == JOURNAL else None)
+        themes, own = ([wordlists.THEME_KEYS[0]], "")
+        if kind == PUZZLE:
+            themes, own = _word_list_inputs(kind, f"{p}_new", ["animals", "fruit", "ocean"], [])
+        trim = st.selectbox("Book size", list(trims), format_func=lambda k: trims[k])
+        paper = st.selectbox("Paper", list(info.papers), format_func=lambda q: PAPER_TYPE_LABELS[q])
+        button = "Make the puzzles" if kind == PUZZLE else "Make the pages"
+        if st.form_submit_button(button, type="primary"):
+            try:
+                with session_scope(ctx.session_factory) as session:
+                    book = cs.create_book(session, kind=kind, title=title, subtitle=subtitle, author=author,
+                                          styles=styles, level=level, designs=int(count), trim_key=trim,
+                                          paper=paper, themes=themes, custom_words=own)
+                    book_id = book.id
+            except cs.ColoringError as exc:
+                st.error(str(exc))
+                return
+            st.session_state[f"{p}_select_next"] = book_id
+            _say(kind, f"{int(count)} {info.items} made. Look through them below." if kind == PUZZLE else
+                 f"Your {int(count)}-page journal is ready to look at below.")
+
+
+def _book_view(ctx: AppContext, kind: str, book_id: str, trims: dict[str, str]) -> None:
+    info = get_kind(kind)
+    p = _p(kind)
+    with session_scope(ctx.session_factory) as session:
+        book = cs.get_book(session, book_id, kind)
+        pages = cs.pages_of(book)
+        total, padded = cs.page_count_preview(session, book)
+        data = dict(title=book.title, subtitle=book.subtitle or "", author=book.author, level=book.level,
+                    trim=book.trim_key, paper=book.paper, back_text=book.back_text or "",
+                    default_back=cs.default_back_text(book), cover_style=book.cover_style,
+                    cover_palette=book.cover_palette, built=book.built_at is not None, build=cs.last_build(book),
+                    styles=cs.styles_of(book), options=cs.options_of(book), pages_json=book.pages_json,
+                    options_json=book.options_json)
+        try:
+            cover_png = cs.cover_preview_png(load_spec(session), book)
+        except Exception:  # noqa: BLE001 - a preview problem must not hide the rest of the page
+            cover_png = None
+
+    added = ""
+    if padded:
+        added = (f" ({padded} Notes page(s) added at the end)" if kind == PUZZLE else
+                 " (one more page added to make an even count)")
+    st.markdown(f"**{len(pages)} {info.items}** · {trims.get(data['trim'], data['trim'])} · "
+                f"{info.level_labels[data['level']].split(' - ')[0]} · the book will have **{total} pages**{added}")
+
+    _details(ctx, kind, book_id, data, len(pages), trims)
+    if kind == PUZZLE:
+        _puzzles(ctx, book_id, pages, data)
+    else:
+        _journal_pages(ctx, book_id, pages, data)
+    _cover(ctx, kind, book_id, data, cover_png)
+    _files(ctx, kind, book_id, data)
+
+    with st.expander(f"Delete this {info.label.lower()}"):
+        sure = st.checkbox("Yes, delete this book and its files", key=f"{p}_del_ok_{book_id}")
+        if st.button("Delete book", key=f"{p}_del_{book_id}", disabled=not sure):
+            try:
+                with session_scope(ctx.session_factory) as session:
+                    cs.delete_book(session, cs.get_book(session, book_id, kind), ctx.settings.resolved_data_dir)
+            except cs.ColoringError as exc:
+                st.error(str(exc))
+            else:
+                st.session_state.pop(f"{p}_book", None)
+                _say(kind, "Book deleted.")
+
+
+def _details(ctx: AppContext, kind: str, book_id: str, data: dict, count: int, trims: dict[str, str]) -> None:
+    info = get_kind(kind)
+    p = _p(kind)
+    styles_all = [k for k, _ in info.styles]
+    levels = [k for k, _ in info.levels]
+    with st.expander("1. Book details", expanded=False):
+        with st.form(f"{p}_details_{book_id}"):
+            title = st.text_input("Title", value=data["title"])
+            subtitle = st.text_input("Subtitle (optional)", value=data["subtitle"])
+            author = st.text_input("Author name", value=data["author"])
+            what = "Puzzle types" if kind == PUZZLE else "Page types"
+            new_styles = st.multiselect(what, styles_all, default=list(data["styles"]),
+                                        format_func=lambda k: info.style_labels[k],
+                                        help="Changing the types makes every page again.")
+            level = st.radio(info.level_word, levels, index=levels.index(data["level"]),
+                             format_func=lambda k: info.level_labels[k])
+            new_count = st.number_input(f"Number of {info.items}", min_value=info.min_count,
+                                        max_value=info.max_count, value=count, step=1)
+            themes, own = None, None
+            if kind == PUZZLE:
+                themes, own = _word_list_inputs(kind, f"{p}_d_{book_id}", data["options"]["themes"],
+                                                data["options"]["custom_words"])
+            trim_keys = list(trims)
+            trim = st.selectbox("Book size", trim_keys, format_func=lambda k: trims[k],
+                                index=trim_keys.index(data["trim"]) if data["trim"] in trim_keys else 0)
+            papers = list(info.papers)
+            paper = st.selectbox("Paper", papers, format_func=lambda q: PAPER_TYPE_LABELS[q],
+                                 index=papers.index(data["paper"]) if data["paper"] in papers else 0)
+            back = st.text_area("Back cover text (leave empty to use the text below)", value=data["back_text"],
+                                max_chars=1500)
+            st.caption("Default: " + data["default_back"])
+            if st.form_submit_button("Save changes"):
+                def change(session, book):
+                    cs.update_details(session, book, title=title, subtitle=subtitle, author=author, level=level,
+                                      trim_key=trim, paper=PaperType(paper), back_text=back)
+                    cs.set_styles(session, book, new_styles)
+                    cs.set_design_count(session, book, int(new_count))
+                    if kind == PUZZLE:
+                        cs.set_word_lists(session, book, themes, own)
+                _act(ctx, kind, book_id, change, "Saved.")
+
+
+def _puzzles(ctx: AppContext, book_id: str, pages, data: dict) -> None:
+    info = get_kind(PUZZLE)
+    st.subheader("2. Your puzzles")
+    st.caption("One puzzle on each page, numbered, with the answers at the back. Press “New puzzle” under any "
+               "puzzle you don't like.")
+    left, right = st.columns([1, 1])
+    with left:
+        solved = st.toggle("Show the answers", key=f"pz_solved_{book_id}")
+    with right:
+        if st.button("Make all puzzles again", key=f"pz_all_{book_id}"):
+            _act(ctx, PUZZLE, book_id, lambda s, b: cs.redraw_all(s, b), "Every puzzle is new.")
+    screens = max((len(pages) - 1) // PER_SCREEN + 1, 1)
+    screen = 1
+    if screens > 1:
+        labels = [f"{k * PER_SCREEN + 1} to {min((k + 1) * PER_SCREEN, len(pages))}" for k in range(screens)]
+        picked = st.radio("Puzzles", labels, horizontal=True, key=f"pz_screen_{book_id}")
+        screen = labels.index(picked) + 1
+    first = (screen - 1) * PER_SCREEN
+    shown = list(range(first, min(first + PER_SCREEN, len(pages))))
+    for start in range(0, len(shown), COLUMNS):
+        columns = st.columns(COLUMNS)
+        for offset, column in enumerate(columns):
+            if start + offset >= len(shown):
+                break
+            index = shown[start + offset]
+            page = pages[index]
+            with column:
+                picture = _page_png(ctx, book_id, data["pages_json"], data["level"], data["trim"], data["options_json"],
+                                    index, solved)
+                st.image(picture, caption=f"Puzzle {index + 1} · {info.style_labels[page.style]}"
+                                          + (f" · {wordlists.theme_label(page.theme)}" if page.theme else ""),
+                         width="stretch")
+                if st.button("New puzzle", key=f"pz_new_{book_id}_{index}", width="stretch"):
+                    _act(ctx, PUZZLE, book_id, lambda s, b, i=index: cs.redraw_page(s, b, i))
+
+
+def _journal_pages(ctx: AppContext, book_id: str, pages, data: dict) -> None:
+    info = get_kind(JOURNAL)
+    st.subheader("2. Your pages")
+    counts: dict[str, int] = {}
+    firsts: dict[str, int] = {}
+    for index, page in enumerate(pages):
+        counts[page.style] = counts.get(page.style, 0) + 1
+        firsts.setdefault(page.style, index)
+    st.caption("The pages come in sections, in the order you picked the types. One page of each type is shown.")
+    columns = st.columns(min(len(counts), COLUMNS) or 1)
+    for k, (style, number) in enumerate(counts.items()):
+        with columns[k % len(columns)]:
+            picture = _page_png(ctx, book_id, data["pages_json"], data["level"], data["trim"], None, firsts[style],
+                                False)
+            st.image(picture, caption=f"{info.style_labels[style]} · {number} pages", width="stretch")
+
+
+def _cover(ctx: AppContext, kind: str, book_id: str, data: dict, cover_png: bytes | None) -> None:
+    p = _p(kind)
+    st.subheader("3. Cover")
+    left, right = st.columns([1, 1])
+    with left:
+        if cover_png:
+            st.image(cover_png, caption="Front cover", width=320)
+        else:
+            st.info("The cover preview could not be drawn.")
+    with right:
+        st.caption("The cover uses a colorful pattern drawn by the app, with your title on a band at the top.")
+        palettes = list(PALETTES)
+        palette = st.selectbox("Colors", palettes, index=palettes.index(data["cover_palette"]),
+                               format_func=lambda k: PALETTES[k][0], key=f"{p}_pal_{book_id}")
+        styles = list(COVER_NAMES)
+        style = st.selectbox("Cover pattern", styles, index=styles.index(data["cover_style"]),
+                             format_func=lambda k: COVER_NAMES[k], key=f"{p}_cstyle_{book_id}")
+        if (palette, style) != (data["cover_palette"], data["cover_style"]):
+            _act(ctx, kind, book_id, lambda s, b: cs.set_cover(s, b, style=style, palette=palette))
+        if st.button("New cover pattern", key=f"{p}_cnew_{book_id}"):
+            _act(ctx, kind, book_id, lambda s, b: cs.set_cover(s, b, new_design=True))
+
+
+def _files(ctx: AppContext, kind: str, book_id: str, data: dict) -> None:
+    info = get_kind(kind)
+    p = _p(kind)
+    st.subheader("4. Make the book files")
+    st.caption("Makes the print interior PDF, the full paperback cover PDF (back, spine and front) and a front "
+               "cover picture, then checks them against the KDP sizes saved in this app.")
+    if st.button("Make the book files", type="primary", key=f"{p}_build_{book_id}"):
+        with st.spinner("Making the files… this can take a little while for a big book."):
+            try:
+                with session_scope(ctx.session_factory) as session:
+                    summary = cs.build_files(session, cs.get_book(session, book_id, kind),
+                                             ctx.settings.resolved_data_dir)
+            except cs.ColoringError as exc:
+                _fail(kind, str(exc))
+        _say(kind, "The files are ready." if summary.passed else
+             "The files were made, but some checks failed. See the list below.")
+
+    build = data["build"]
+    if not build:
+        return
+    if not data["built"]:
+        st.warning("You changed the book after these files were made. Press “Make the book files” again.")
+    fails = [c for c in build["checks"] if c["status"] == CheckStatus.FAIL.value]
+    st.markdown(f"**{build['page_count']} pages**, {build['designs']} {info.items}. "
+                + ("All checks passed." if not fails else f"{len(fails)} check(s) failed."))
+    with st.expander("File checks", expanded=bool(fails)):
+        for check in build["checks"]:
+            st.markdown(f"{STATUS_ICONS.get(check['status'], '')} **{check['name']}**: {check['detail']}")
+        for note in build.get("notes", []):
+            st.caption(note)
+    with session_scope(ctx.session_factory) as session:
+        book = cs.get_book(session, book_id, kind)
+        downloads = []
+        for file_kind, (_, _, label) in cs.FILE_KINDS.items():
+            try:
+                downloads.append((file_kind, label, *cs.read_file(ctx.settings.resolved_data_dir, book, file_kind)))
+            except cs.ColoringError as exc:
+                st.error(str(exc))
+    for file_kind, label, name, payload, media in downloads:
+        st.download_button(f"Download {label}", data=payload, file_name=name, mime=media,
+                           key=f"{p}_dl_{book_id}_{file_kind}")
+    st.info(f"Next: open **KDP Listing Builder** and choose **{info.label}** to write the description, keywords "
+            "and price. Then approve it in **Publishing Manager** and download the package with the KDP steps. "
+            "The app never uploads anything for you.")

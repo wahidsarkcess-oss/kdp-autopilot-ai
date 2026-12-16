@@ -564,10 +564,11 @@ def _expenses(ctx: AppContext) -> None:
 def _books(ctx: AppContext) -> None:
     st.subheader("Match report lines to your books")
     st.caption("Lines are matched by ASIN or ISBN: your own links first, then ASINs recorded in Publishing Manager, "
-               "then the paperback ISBN in a KDP listing. A matched line counts for that book and its niche.")
+               "then the paperback ISBN in a KDP listing. A matched line counts for that book and its niche. "
+               "Coloring books, puzzle books and journals count under their own kind, in place of a niche.")
     with session_scope(ctx.session_factory) as session:
         links = svc.book_links(session)
-        projects = dict(svc.project_choices(session))
+        projects = dict(svc.link_choices(session))
         unlinked = svc.unlinked_identifiers(session)
         own = svc.own_links(session)
     if links:
@@ -580,7 +581,8 @@ def _books(ctx: AppContext) -> None:
                                                             "lines": "Lines"}), hide_index=True,
                      use_container_width=True)
     if not projects:
-        st.info("Create a book project in the Book Factory to match report lines to it.")
+        st.info("Make a book first (Create a book, Coloring book, Puzzle book or Journal and planner) to match "
+                "report lines to it.")
         return
     with st.form("link_identifier"):
         c1, c2 = st.columns(2)

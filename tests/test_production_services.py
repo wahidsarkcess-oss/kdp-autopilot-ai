@@ -305,7 +305,7 @@ def test_phase4_database_upgrades_to_v5_and_keeps_reports(tmp_path):
     engine = create_db_engine(db)
     result = upgrade_database(engine, db, tmp_path / "backups")
     engine.dispose()
-    assert LATEST_VERSION == 9 and result.from_version == 4 and result.applied == (5, 6, 7, 8, 9)
+    assert LATEST_VERSION == 10 and result.from_version == 4 and result.applied == (5, 6, 7, 8, 9, 10)
     assert result.backup_path is not None and "pre-v5" in result.backup_path.name
     con = sqlite3.connect(db)
     assert con.execute("SELECT value FROM user_settings WHERE key='kept.setting'").fetchone() == ("kept",)

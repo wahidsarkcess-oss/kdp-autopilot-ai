@@ -54,7 +54,7 @@ def _act(ctx: AppContext, book_id: str, action, done: str | None = None) -> None
     """Run one change on the book in its own transaction, then reload the page."""
     try:
         with session_scope(ctx.session_factory) as session:
-            action(session, cs.get_book(session, book_id))
+            action(session, cs.get_book(session, book_id, "coloring"))
     except cs.ColoringError as exc:
         _fail(str(exc))
     if done:
@@ -67,7 +67,7 @@ def render_coloring_book(ctx: AppContext) -> None:
     _messages()
     st.caption(INTRO)
     with session_scope(ctx.session_factory) as session:
-        books = [(b.id, b.title) for b in cs.list_books(session)]
+        books = [(b.id, b.title) for b in cs.list_books(session, "coloring")]
         spec = load_spec(session)
     trims = {t.key: t.label for t in cs.offered_trims(spec)}
     options = [NEW_BOOK] + [bid for bid, _ in books]

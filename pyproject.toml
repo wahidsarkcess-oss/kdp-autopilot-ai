@@ -1,6 +1,6 @@
 [project]
 name = "kdp-autopilot-ai"
-version = "0.11.1"
+version = "0.12.0"
 description = "AI-assisted Amazon KDP publishing workflow with mandatory owner approval."
 requires-python = ">=3.11"
 

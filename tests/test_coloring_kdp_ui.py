@@ -38,7 +38,7 @@ def test_listing_builder_drafts_and_saves_a_coloring_listing(env):
     book_id = cf.built_book(env.session_factory, root)
     at = run(LISTING)
     assert "paperback only" in texts(at)
-    assert widget(at.text_input, "Title (from the coloring book)").value == "Calm Patterns"
+    assert widget(at.text_input, "Title (from the book)").value == "Calm Patterns"
     assert "designs to color" in widget(at.text_area, "Book description").value
     for box in at.checkbox:
         if box.key and (box.key.startswith("lbc_r_") or box.key.startswith("lbc_ai_")):
@@ -94,5 +94,5 @@ def test_publishing_manager_shows_why_a_coloring_book_is_not_ready(env):
     root = env.settings.resolved_data_dir
     cf.built_book(env.session_factory, root)
     at = run(MANAGER)
-    assert "Save the coloring book's listing" in texts(at)
+    assert "Save the book's listing" in texts(at)
     assert "Ready for your approval" not in texts(at)

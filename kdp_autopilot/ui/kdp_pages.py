@@ -80,8 +80,9 @@ def render_listing_builder(ctx: AppContext) -> None:
     _show_flash()
     st.caption("Build the details you will enter on KDP: description, keywords, categories, reading age, prices "
                "and the rights and AI checklists. Every save is checked and kept as a version. " + NO_PUBLISH)
-    if ckp.book_kind(ctx, "lb_kind", has_written=_has_projects(ctx, approved_only=True)) == ckp.COLORING:
-        ckp.render_coloring_listing(ctx)
+    kind = ckp.book_kind(ctx, "lb_kind", has_written=_has_projects(ctx, approved_only=True))
+    if kind != ckp.WRITTEN:
+        ckp.render_coloring_listing(ctx, kind)
         _rules_editor(ctx)
         return
     project_id = _projects(ctx, "lb_project", approved_only=True)
@@ -323,8 +324,9 @@ def render_publishing_manager(ctx: AppContext) -> None:
     _show_flash()
     st.caption("Approve a book for publication, follow the checklist, and record what happened on KDP. " + NO_PUBLISH)
     signed_in = owner_panel(ctx)
-    if ckp.book_kind(ctx, "pm_kind", has_written=_has_projects(ctx, approved_only=False)) == ckp.COLORING:
-        ckp.render_coloring_publishing(ctx, signed_in)
+    kind = ckp.book_kind(ctx, "pm_kind", has_written=_has_projects(ctx, approved_only=False))
+    if kind != ckp.WRITTEN:
+        ckp.render_coloring_publishing(ctx, signed_in, kind)
         return
     project_id = _projects(ctx, "pm_project", approved_only=False)
     if project_id is None:

@@ -176,6 +176,15 @@ def _v9_coloring_publishing(connection: Connection) -> None:
         model.__table__.create(connection)
 
 
+def _v10_puzzle_and_journal_books(connection: Connection) -> None:
+    columns = {c["name"] for c in inspect(connection).get_columns("coloring_books")}
+    if "kind" not in columns:
+        connection.execute(text("ALTER TABLE coloring_books ADD COLUMN kind VARCHAR(20) NOT NULL DEFAULT 'coloring'"))
+    if "options_json" not in columns:
+        connection.execute(text("ALTER TABLE coloring_books ADD COLUMN options_json TEXT"))
+    models.MakerIdentifier.__table__.create(connection, checkfirst=True)
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(1, "Phase 1 baseline: settings, audit, AI usage, niches, research, competitors, projects", _baseline),
     Migration(
@@ -217,6 +226,8 @@ MIGRATIONS: tuple[Migration, ...] = (
     Migration(8, "Coloring books: pattern coloring books and their last build", _v8_coloring_books),
     Migration(9, "Coloring books on KDP: listings, owner approvals, publishing status, ASINs and history",
               _v9_coloring_publishing),
+    Migration(10, "Puzzle books and journals: book kind and options on coloring_books, sales links to these books",
+              _v10_puzzle_and_journal_books),
 )
 LATEST_VERSION = MIGRATIONS[-1].version
 

@@ -12,7 +12,7 @@ from kdp_autopilot.config import ConfigError
 from kdp_autopilot.db.migrations import MigrationError
 from kdp_autopilot.services.bootstrap import AppContext, bootstrap
 from kdp_autopilot.ui import (analytics_pages, coloring_page, create_book_page, factory_pages, kdp_pages, login,
-                              pages, production_pages, quality_pages, research_pages, theme)
+                              maker_pages, pages, production_pages, quality_pages, research_pages, theme)
 from kdp_autopilot.ui.navigation import Section, all_sections, menu
 
 
@@ -25,6 +25,8 @@ def _page_for(section: Section, ctx: AppContext) -> st.Page:
     renderers = {
         "create-book": create_book_page.render_create_book,
         "coloring-book": coloring_page.render_coloring_book,
+        "puzzle-book": maker_pages.render_puzzle_book,
+        "journal-maker": maker_pages.render_journal_maker,
         "dashboard": pages.render_dashboard,
         "settings": pages.render_settings,
         "market-scanner": research_pages.render_market_scanner,

@@ -1,4 +1,6 @@
-"""KDP listings for pattern coloring books: the first draft and the checks.
+"""KDP listings for the books the app makes itself (coloring books, puzzle books, journals and planners):
+the first draft and the checks. Puzzle books and journals use the same steps; the words, the draft and the
+"matches the book" checks follow the book's kind.
 
 A coloring book has no chapters or text, so the text-originality and
 "matches the manuscript" checks of a written book do not apply. What stays:
@@ -62,6 +64,67 @@ LOW_CONTENT_NOTE = ("KDP's help pages say activity books such as coloring books 
                     "'low-content' books, so leave KDP's low-content box unticked. That also keeps KDP's free ISBN "
                     "available. Check KDP's current help page if you are unsure.")
 
+PUZZLE_RIGHTS_CHECKLIST: tuple[tuple[str, str], ...] = (
+    ("hold_rights", "I hold the publishing rights to this book. Its puzzles were made by this app's own puzzle "
+                    "code on my computer, from its built-in word lists or words I wrote."),
+    COLORING_RIGHTS_CHECKLIST[1],
+    COLORING_RIGHTS_CHECKLIST[2],
+    COLORING_RIGHTS_CHECKLIST[3],
+)
+JOURNAL_RIGHTS_CHECKLIST: tuple[tuple[str, str], ...] = (
+    ("hold_rights", "I hold the publishing rights to this book. Its pages were drawn by this app's own layout code "
+                    "on my computer, and I added no one else's pictures or text."),
+    COLORING_RIGHTS_CHECKLIST[1],
+    COLORING_RIGHTS_CHECKLIST[2],
+    COLORING_RIGHTS_CHECKLIST[3],
+)
+PUZZLE_AI_NOTE = ("KDP asks whether the text, images or translations were made with AI tools. This app makes the "
+                  "puzzles with its own puzzle code (fixed rules and random numbers, checked by a solver) and its "
+                  "built-in word lists, and draws the cover art with its own pattern code, not with an AI tool. "
+                  "The draft description comes from a fixed template, not from AI. You choose the answers; read "
+                  "KDP's own explanation on its website before you answer there.")
+JOURNAL_AI_NOTE = ("KDP asks whether the text, images or translations were made with AI tools. This app draws the "
+                   "journal pages with its own layout code and the cover art with its own pattern code, not with "
+                   "an AI tool. The draft description comes from a fixed template, not from AI. You choose the "
+                   "answers; read KDP's own explanation on its website before you answer there.")
+PUZZLE_LOW_CONTENT_NOTE = ("KDP's help pages list puzzle books as generally not 'low-content' books, so leave KDP's "
+                           "low-content box unticked. That also keeps KDP's free ISBN available. Check KDP's "
+                           "current help page if you are unsure.")
+JOURNAL_LOW_CONTENT_NOTE = ("KDP's help pages say journals, planners and notebooks are 'low-content' books. Tick "
+                            "KDP's 'Low-content book' box on the paperback details page, or KDP may reject the "
+                            "book. KDP gives no free ISBN to low-content books: use your own ISBN or publish "
+                            "without one. They can't be part of a series or use Expanded Distribution, and Amazon "
+                            "may show no preview of the inside. Check KDP's current help page if you are unsure.")
+KIND_TEXTS = {
+    "coloring": (COLORING_RIGHTS_CHECKLIST, AI_NOTE, LOW_CONTENT_NOTE, "Coloring book"),
+    "puzzle": (PUZZLE_RIGHTS_CHECKLIST, PUZZLE_AI_NOTE, PUZZLE_LOW_CONTENT_NOTE, "Puzzle book"),
+    "journal": (JOURNAL_RIGHTS_CHECKLIST, JOURNAL_AI_NOTE, JOURNAL_LOW_CONTENT_NOTE, "Journal and planner"),
+}
+
+
+def rights_items(kind: str = "coloring") -> tuple[tuple[str, str], ...]:
+    return KIND_TEXTS[kind][0]
+
+
+def ai_note(kind: str = "coloring") -> str:
+    return KIND_TEXTS[kind][1]
+
+
+def low_content_note(kind: str = "coloring") -> str:
+    return KIND_TEXTS[kind][2]
+
+
+def maker_page(kind: str = "coloring") -> str:
+    """Name of the menu page where the book is made."""
+    return KIND_TEXTS[kind][3]
+
+
+PUZZLE_UNITS = {"word search": "word_search", "word searches": "word_search", "wordsearch": "word_search",
+                "wordsearches": "word_search", "sudoku": "sudoku", "sudokus": "sudoku", "maze": "maze",
+                "mazes": "maze"}
+PUZZLE_CLAIM = re.compile(r"\b(\d{1,4})\s+(?:[a-z-]+\s+){0,3}?(puzzles?|word ?search(?:es)?|sudokus?|mazes?|"
+                          r"pages?)\b", re.I)
+JOURNAL_CLAIM = re.compile(r"\b(\d{1,4})\s+(?:[a-z-]+\s+){0,3}?(pages?|sheets?)\b", re.I)
 DESIGN_CLAIM = re.compile(r"\b(\d{1,4})\s+(?:\w+\s+){0,3}?(designs?|patterns?|pictures?|illustrations?|"
                           r"coloring pages?|pages?)\b", re.I)
 SIZE_PHRASE = re.compile(r"\b\d+(?:\.\d+)?\s*[x\u00d7]\s*\d+(?:\.\d+)?(?:\s*(?:inch(?:es)?|in\b\.?|\"))?", re.I)
@@ -117,14 +180,24 @@ class ColoringFacts:
     competitors: tuple[CompetitorInfo, ...] = ()
     trademarks: tuple[str, ...] = ()
     notes: tuple[str, ...] = field(default_factory=tuple)
+    kind: str = "coloring"  # coloring / puzzle / journal
+    type_counts: tuple[tuple[str, int], ...] = ()  # (page type key, pages of that type), puzzles and journals
 
     @property
     def style_words(self) -> list[str]:
         return [s.split(" - ")[0].strip().lower() for s in self.style_labels]
 
+    @property
+    def counts(self) -> dict[str, int]:
+        return dict(self.type_counts)
+
 
 def _vocabulary(facts: ColoringFacts) -> str:
     """Words that describe this book honestly. Keywords and the description are compared with them."""
+    if facts.kind == "puzzle":
+        return _puzzle_vocabulary(facts)
+    if facts.kind == "journal":
+        return _journal_vocabulary(facts)
     words = ["coloring book", "coloring pages", "color", "colouring", "designs", "patterns", "relaxing",
              "relaxation", "calm", "mindful", "creative", "art", "activity", "hobby", "gift", "single sided",
              "one sided", "blank back", "paperback", "large", "pages", "adult", "adults", "grown ups", "teens",
@@ -143,6 +216,47 @@ def _vocabulary(facts: ColoringFacts) -> str:
         words += ["easy", "simple", "bold", "big", "beginner", "beginners", "kids", "children", "seniors"]
     if facts.level == "detailed":
         words += ["detailed", "intricate", "advanced", "fine"]
+    return " ".join(words)
+
+
+def _puzzle_vocabulary(facts: ColoringFacts) -> str:
+    words = ["puzzle book", "puzzles", "puzzle", "brain games", "brain", "activity book", "activity", "games",
+             "answers", "solutions", "large print", "large", "print", "fun", "relaxing", "gift", "adults", "adult",
+             "seniors", "teens", "kids", "children", "paperback", "pages", "travel", "mind", "challenge",
+             facts.level, facts.level_label]
+    counts = facts.counts
+    if counts.get("word_search"):
+        words += ["word search", "word searches", "wordsearch", "word find", "word puzzles", "words", "themes"]
+    if counts.get("sudoku"):
+        words += ["sudoku", "number puzzles", "numbers", "logic", "9x9", "grid"]
+    if counts.get("maze"):
+        words += ["maze", "mazes", "labyrinth", "path"]
+    if facts.level == "easy":
+        words += ["easy", "beginner", "beginners", "simple"]
+    if facts.level == "hard":
+        words += ["hard", "difficult", "challenging", "expert"]
+    if facts.level == "medium":
+        words += ["medium", "moderate"]
+    return " ".join(words)
+
+
+def _journal_vocabulary(facts: ColoringFacts) -> str:
+    words = ["journal", "notebook", "diary", "writing", "write", "notes", "pages", "paperback", "gift", "daily",
+             "simple", "blank", "women", "men", "adults", "teens", "students", "school", "work", "home", "personal",
+             facts.level, facts.level_label, "ruled", "rule"]
+    counts = facts.counts
+    if counts.get("lined"):
+        words += ["lined", "lined journal", "lined notebook", "ruled", "college ruled", "wide ruled"]
+    if counts.get("dotted"):
+        words += ["dot grid", "dotted", "bullet", "dot journal", "dots"]
+    if counts.get("grid"):
+        words += ["graph paper", "grid", "squares", "quad ruled", "math", "engineering"]
+    if counts.get("daily") or counts.get("weekly"):
+        words += ["planner", "organizer", "schedule", "to do", "agenda", "productivity", "undated", "weekly",
+                  "goals", "priorities"]
+    if counts.get("gratitude"):
+        words += ["gratitude", "gratitude journal", "mindfulness", "mindful", "self care", "happiness",
+                  "positive", "reflection", "wellbeing"]
     return " ".join(words)
 
 
@@ -165,7 +279,8 @@ def context_for(facts: ColoringFacts, data: ColoringListingData | None = None) -
 # --- checks ---------------------------------------------------------------------------------------
 
 def check_title(data: ColoringListingData, facts: ColoringFacts, rules: ListingRules) -> ListingCheck:
-    name = "Title and subtitle match the coloring book"
+    name = ("Title and subtitle match the coloring book" if facts.kind == "coloring" else
+            "Title and subtitle match the book")
     fails = []
     if data.title != " ".join(facts.title.split()):
         fails.append(f"Listing title '{data.title}' differs from the book's title '{facts.title}'")
@@ -186,30 +301,39 @@ def check_title(data: ColoringListingData, facts: ColoringFacts, rules: ListingR
 
 def check_formats(data: ColoringListingData, facts: ColoringFacts, rules: ListingRules) -> ListingCheck:
     name = "Paperback specifications"
+    page = maker_page(facts.kind)
     if data.sell_kindle:
+        why = {"coloring": "Coloring books are sold as paperbacks only here: the pages are meant to be colored on "
+                           "paper",
+               "puzzle": "Puzzle books are sold as paperbacks only here: the puzzles are meant to be solved on "
+                         "paper",
+               "journal": "Journals and planners are sold as paperbacks only here: the pages are meant to be "
+                          "written in"}[facts.kind]
         return _m("formats", name, CheckStatus.FAIL,
-                  "Coloring books are sold as paperbacks only here: the pages are meant to be colored on paper, and "
-                  "this app makes no Kindle file for them. Untick the Kindle eBook.")
+                  f"{why}, and this app makes no Kindle file for them. Untick the Kindle eBook.")
     if not data.sell_paperback:
         return _m("formats", name, CheckStatus.FAIL, "Tick 'Sell a paperback'.")
     if not facts.built or not facts.page_count:
+        what = "designs" if facts.kind == "coloring" else "pages"
         return _m("formats", name, CheckStatus.NOT_EVALUABLE,
-                  "The book files are not made for the current designs. Press 'Make the book files' on the "
-                  "Coloring book page first.")
+                  f"The book files are not made for the current {what}. Press 'Make the book files' on the "
+                  f"{page} page first.")
     fails = []
     if not facts.files_ok:
         fails.append("The made files are missing or changed since they were made; make them again")
     if not facts.build_passed:
-        fails.append("The file checks after making found a problem; see the Coloring book page")
+        fails.append(f"The file checks after making found a problem; see the {page} page")
+    inside = {"coloring": f"Each of the {facts.designs} designs is on its own page with a blank back.",
+              "puzzle": f"{facts.designs} puzzles, one on each page, with the answers at the back.",
+              "journal": f"{facts.designs} pages to write in."}[facts.kind]
     return _result(_m, "formats", name, fails, [],
                    f"Paperback: {facts.trim_key} in, {facts.paper.value.replace('_', ' ').lower()}, no bleed "
-                   f"inside, {facts.page_count} pages, spine {facts.spine_width_in:.3f} in. Each of the "
-                   f"{facts.designs} designs is on its own page with a blank back.")
+                   f"inside, {facts.page_count} pages, spine {facts.spine_width_in:.3f} in. {inside}")
 
 
 def check_rights(data: ColoringListingData, facts: ColoringFacts, rules: ListingRules) -> ListingCheck:
     name = "Rights declaration checklist"
-    missing = [label for key, label in COLORING_RIGHTS_CHECKLIST if not data.rights_checklist.get(key)]
+    missing = [label for key, label in rights_items(facts.kind) if not data.rights_checklist.get(key)]
     if missing:
         return _m("rights_checklist", name, CheckStatus.NOT_EVALUABLE,
                   f"Tick every item yourself ({len(missing)} left).", missing)
@@ -233,6 +357,10 @@ def check_description_accuracy(data: ColoringListingData, facts: ColoringFacts,
     text = description_text(data.description)
     if not text:
         return _d("description_accuracy", name, CheckStatus.FAIL, "Write a book description.")
+    if facts.kind == "puzzle":
+        return _accuracy_result(data, *_puzzle_claims(text, facts))
+    if facts.kind == "journal":
+        return _accuracy_result(data, *_journal_claims(text, facts))
     fails, warns = [], []
     for number, unit in DESIGN_CLAIM.findall(SIZE_PHRASE.sub(" ", text)):
         n, unit = int(number), unit.lower()
@@ -254,6 +382,69 @@ def check_description_accuracy(data: ColoringListingData, facts: ColoringFacts,
     for style in ("mandala", "geometric", "doodle", "quilt"):
         if re.search(rf"\b{style}s?\b", text, re.I) and style not in styles:
             warns.append(f"Mentions {style} designs, but this book has none")
+    return _accuracy_result(data, fails, warns)
+
+
+def _page_claim(n: int, facts: ColoringFacts, unit: str, fails: list[str], warns: list[str]) -> None:
+    if not facts.page_count:
+        warns.append(f"Says {n} pages; the files are not made yet, so the page count is unknown")
+    elif n > facts.page_count:
+        fails.append(f"Says {n} pages; the paperback has {facts.page_count}")
+    elif n not in (facts.page_count, facts.designs):
+        warns.append(f"Says {n} pages; the book has {facts.designs} {unit} on {facts.page_count} pages")
+
+
+def _puzzle_claims(text: str, facts: ColoringFacts) -> tuple[list[str], list[str]]:
+    fails, warns = [], []
+    counts = facts.counts
+    for number, unit in PUZZLE_CLAIM.findall(SIZE_PHRASE.sub(" ", text)):
+        n, unit = int(number), unit.lower()
+        if unit.startswith("page"):
+            _page_claim(n, facts, "puzzles", fails, warns)
+        elif unit.startswith("puzzle"):
+            if n != facts.designs:
+                fails.append(f"Says {n} {unit}; the book has {facts.designs} puzzles")
+        else:
+            key = PUZZLE_UNITS.get(unit) or PUZZLE_UNITS.get(unit.replace(" ", ""))
+            have = counts.get(key or "", 0)
+            if key and n != have:
+                fails.append(f"Says {n} {unit}; the book has {have}")
+    if m := KINDLE_WORDS.search(text):
+        fails.append(f"Mentions '{m.group(0)}', but this is a printed paperback")
+    for pattern, key, what in ((r"sudokus?", "sudoku", "sudoku puzzles"), (r"mazes?", "maze", "mazes"),
+                               (r"word ?search(?:es)?|word finds?", "word_search", "word searches")):
+        if re.search(rf"\b(?:{pattern})\b", text, re.I) and not counts.get(key):
+            warns.append(f"Mentions {what}, but this book has none")
+    if facts.level == "easy" and (m := re.search(r"\b(expert|very hard|extremely hard)\b", text, re.I)):
+        warns.append(f"Says '{m.group(0)}', but the puzzles are at the easy level")
+    if facts.level == "hard" and (m := re.search(r"\b(for beginners|very easy|toddlers?)\b", text, re.I)):
+        warns.append(f"Says '{m.group(0)}', but the puzzles are at the hard level")
+    if re.search(r"\b(no|without) (the )?(answers|solutions)\b", text, re.I):
+        warns.append("Says there are no answers, but the answers are at the back of the book")
+    return fails, warns
+
+
+def _journal_claims(text: str, facts: ColoringFacts) -> tuple[list[str], list[str]]:
+    fails, warns = [], []
+    counts = facts.counts
+    for number, _unit in JOURNAL_CLAIM.findall(SIZE_PHRASE.sub(" ", text)):
+        _page_claim(int(number), facts, "pages to write in", fails, warns)
+    if m := KINDLE_WORDS.search(text):
+        fails.append(f"Mentions '{m.group(0)}', but this is a printed paperback")
+    for pattern, keys, what in ((r"planners?|schedules?", ("daily", "weekly"), "planner pages"),
+                                (r"dot ?grid|dotted", ("dotted",), "dot grid pages"),
+                                (r"graph paper|grid paper", ("grid",), "graph paper pages"),
+                                (r"gratitude", ("gratitude",), "gratitude pages"),
+                                (r"lined|ruled", ("lined",), "lined pages")):
+        if re.search(rf"\b(?:{pattern})\b", text, re.I) and not any(counts.get(k) for k in keys):
+            warns.append(f"Mentions {what}, but this book has none")
+    if re.search(r"\b20\d\d\b", text) and (counts.get("daily") or counts.get("weekly")):
+        warns.append("Mentions a year, but the planner pages have no printed dates")
+    return fails, warns
+
+
+def _accuracy_result(data: ColoringListingData, fails: list[str], warns: list[str]) -> ListingCheck:
+    name = "Description: matches the book"
     if fails:
         return _d("description_accuracy", name, CheckStatus.FAIL, "The description says something the book does "
                                                                   "not match.", fails + warns)
@@ -299,7 +490,59 @@ def _join(words: list[str]) -> str:
     return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
 
 
+PUZZLE_PLURALS = {"word_search": ("word search", "word searches"), "sudoku": ("sudoku puzzle", "sudoku puzzles"),
+                  "maze": ("maze", "mazes")}
+PUZZLE_LEVEL_PHRASES = {
+    "easy": "Easy puzzles in clear print, a good choice for beginners and younger solvers.",
+    "medium": "Medium puzzles that give a good challenge without being frustrating.",
+    "hard": "Hard puzzles for experienced solvers who like a real challenge.",
+}
+JOURNAL_PAGE_WORDS = {"lined": "lined pages", "dotted": "dot grid pages", "grid": "graph paper pages",
+                      "daily": "daily planner pages", "weekly": "weekly planner pages",
+                      "gratitude": "gratitude journal pages"}
+
+
+def _trim_words(facts: ColoringFacts) -> str:
+    return facts.trim_key.replace("x", " x ")
+
+
+def _puzzle_description(facts: ColoringFacts) -> str:
+    parts = [f"{n} {PUZZLE_PLURALS[k][0 if n == 1 else 1]}" for k, n in facts.type_counts if n]
+    items = [f"{facts.designs} puzzles: {_join(parts)}", "One puzzle on every page, numbered"]
+    if facts.counts.get("word_search"):
+        items.append("Word searches with themed word lists")
+    items += ["All the answers at the back of the book",
+              f"{facts.level_label.split(' - ')[0]} difficulty", f"{_trim_words(facts)} inch pages"]
+    lis = "".join(f"<li>{html.escape(i)}</li>" for i in items)
+    return (f"<p>{html.escape(f'{facts.designs} puzzles to solve, from {facts.author}.')}</p>"
+            f"<p>{html.escape(PUZZLE_LEVEL_PHRASES.get(facts.level, ''))}</p>"
+            f"<p><b>Inside this puzzle book:</b></p><ul>{lis}</ul>")
+
+
+def _journal_description(facts: ColoringFacts) -> str:
+    counts = facts.counts
+    paper = "white" if facts.paper == PaperType.BW_WHITE else "cream"
+    parts = [f"{n} {JOURNAL_PAGE_WORDS[k]}" for k, n in facts.type_counts if n]
+    planner = bool(counts.get("daily") or counts.get("weekly"))
+    items = [_join(parts)]
+    if planner:
+        items.append("Undated planner pages, so you can start on any day")
+    if any(counts.get(k) for k in ("lined", "gratitude")):
+        items.append(f"{facts.level_label.split(' - ')[0]} line spacing")
+    items += [f"{_trim_words(facts)} inch, {paper} paper", "A 'This journal belongs to' page at the front"]
+    lis = "".join(f"<li>{html.escape(i)}</li>" for i in items)
+    what = "planner" if planner and not any(counts.get(k) for k in ("lined", "dotted", "grid", "gratitude")) \
+        else "journal"
+    return (f"<p>{html.escape(f'A simple {what} with {facts.designs} pages to fill, from {facts.author}.')}</p>"
+            "<p>A clean, uncluttered layout with room to write, plan and reflect. It makes a thoughtful gift.</p>"
+            f"<p><b>Inside:</b></p><ul>{lis}</ul>")
+
+
 def draft_description(facts: ColoringFacts) -> str:
+    if facts.kind == "puzzle":
+        return _puzzle_description(facts)
+    if facts.kind == "journal":
+        return _journal_description(facts)
     kinds = _join(facts.style_words)
     trim = facts.trim_key.replace("x", " x ")
     paper = "white" if facts.paper == PaperType.BW_WHITE else "cream"
@@ -313,7 +556,43 @@ def draft_description(facts: ColoringFacts) -> str:
             f"<p><b>Inside this coloring book:</b></p><ul>{lis}</ul>")
 
 
+def _keywords_for_kind(facts: ColoringFacts) -> list[str]:
+    counts = facts.counts
+    out: list[str] = []
+    if facts.kind == "puzzle":
+        level = {"easy": "easy ", "medium": "", "hard": "hard "}.get(facts.level, "")
+        if len([n for n in counts.values() if n]) > 1:
+            out.append("puzzle book for adults")
+        if counts.get("word_search"):
+            out += [f"{level}word search for adults", "large print word search", "word find puzzle book"]
+        if counts.get("sudoku"):
+            out += [f"{level}sudoku puzzle book", "sudoku for adults"]
+        if counts.get("maze"):
+            out += ["maze book", "mazes for kids" if facts.level == "easy" else "mazes for adults"]
+        out += ["brain games for adults", "puzzle book with answers", "activity book gift"]
+    else:
+        if counts.get("daily") or counts.get("weekly"):
+            out += ["undated daily planner", "weekly planner notebook", "to do list planner"]
+        if counts.get("gratitude"):
+            out += ["gratitude journal", "daily gratitude journal", "mindfulness journal"]
+        if counts.get("lined"):
+            out += ["lined journal notebook", f"{facts.level} ruled notebook"]
+        if counts.get("dotted"):
+            out += ["dot grid notebook", "dotted journal"]
+        if counts.get("grid"):
+            out += ["graph paper notebook", "grid paper notebook"]
+        out += ["journal to write in", "notebook gift"]
+    return out
+
+
 def draft_keywords(facts: ColoringFacts, rules: ListingRules) -> list[str]:
+    if facts.kind != "coloring":
+        seen, kept = set(), []
+        for kw in _keywords_for_kind(facts):
+            if normalize(kw) not in seen and len(kw) <= rules.keyword_max_chars:
+                seen.add(normalize(kw))
+                kept.append(kw)
+        return kept[: rules.keyword_slots]
     out = []
     for style in facts.style_words:
         base = {"mandalas": "mandala", "geometric tiles": "geometric", "doodle patterns": "doodle",
@@ -334,17 +613,45 @@ def draft_keywords(facts: ColoringFacts, rules: ListingRules) -> list[str]:
     return kept[: rules.keyword_slots]
 
 
+COMPETITOR_WORDS = {
+    "coloring": r"colou?ring",
+    "puzzle": r"puzzle|word ?search|word find|sudoku|maze",
+    "journal": r"journal|planner|notebook|diary|organi[sz]er",
+}
+
+
 def _coloring_competitors(facts: ColoringFacts) -> list[CompetitorInfo]:
-    def is_coloring(c: CompetitorInfo) -> bool:
-        return bool(re.search(r"colou?ring", f"{c.title} {c.category or ''}", re.I))
-    return [c for c in facts.competitors if is_coloring(c)]
+    pattern = COMPETITOR_WORDS[facts.kind]
+
+    def is_same_kind(c: CompetitorInfo) -> bool:
+        return bool(re.search(pattern, f"{c.title} {c.category or ''}", re.I))
+    return [c for c in facts.competitors if is_same_kind(c)]
 
 
 SUGGESTED_CATEGORIES = {
     "adult": ["Crafts, Hobbies & Home > Coloring Books for Grown-Ups > Patterns",
               "Crafts, Hobbies & Home > Coloring Books for Grown-Ups > Mandalas"],
     "kids": ["Children's Books > Activities, Crafts & Games > Activity Books > Coloring Books"],
+    "puzzle": ["Humor & Entertainment > Puzzles & Games", "Humor & Entertainment > Puzzles & Games > Word Search"],
+    "puzzle_sudoku": ["Humor & Entertainment > Puzzles & Games > Sudoku", "Humor & Entertainment > Puzzles & Games"],
+    "puzzle_kids": ["Children's Books > Activities, Crafts & Games > Activity Books"],
+    "journal": ["Self-Help > Journal Writing", "Self-Help > Personal Transformation"],
+    "planner": ["Business & Money > Skills > Time Management", "Self-Help > Journal Writing"],
 }
+WHAT = {"coloring": "coloring books", "puzzle": "puzzle books", "journal": "journals and planners"}
+
+
+def _suggested(facts: ColoringFacts) -> list[str]:
+    counts = facts.counts
+    if facts.kind == "puzzle":
+        if facts.level == "easy" and counts.get("maze") and not (counts.get("word_search") or counts.get("sudoku")):
+            return SUGGESTED_CATEGORIES["puzzle_kids"]
+        if counts.get("sudoku") and not counts.get("word_search"):
+            return SUGGESTED_CATEGORIES["puzzle_sudoku"]
+        return SUGGESTED_CATEGORIES["puzzle"]
+    if facts.kind == "journal":
+        return SUGGESTED_CATEGORIES["planner" if counts.get("daily") or counts.get("weekly") else "journal"]
+    return SUGGESTED_CATEGORIES["kids" if facts.level == "easy" else "adult"]
 
 
 def draft(facts: ColoringFacts, rules: ListingRules) -> Draft:
@@ -353,23 +660,30 @@ def draft(facts: ColoringFacts, rules: ListingRules) -> Draft:
                                marketplace=rules.marketplace, language=rules.language, sell_kindle=False,
                                sell_paperback=True)
     description = draft_description(facts)[: rules.description_max_chars]
-    notes.append("The description comes from the book itself: its design count, pattern styles, detail level, "
-                 "trim size and paper. Read it and change anything you like.")
+    what = WHAT[facts.kind]
+    if facts.kind == "coloring":
+        notes.append("The description comes from the book itself: its design count, pattern styles, detail level, "
+                     "trim size and paper. Read it and change anything you like.")
+    else:
+        notes.append("The description comes from the book itself: what is inside, how many, the level, the trim "
+                     "size and paper. Read it and change anything you like.")
     keywords = draft_keywords(facts, rules)
-    notes.append("Keywords are coloring-book phrases built from the book's pattern styles and detail level. KDP "
-                 "allows up to 7; change them to the words your buyers would type.")
+    if facts.kind == "coloring":
+        notes.append("Keywords are coloring-book phrases built from the book's pattern styles and detail level. "
+                     "KDP allows up to 7; change them to the words your buyers would type.")
+    else:
+        notes.append(f"Keywords are phrases for {what} built from what is inside the book. KDP allows up to 7; "
+                     "change them to the words your buyers would type.")
     competitors = _coloring_competitors(facts)
     research_cats = sorted({c.category for c in competitors if c.category})
     if research_cats:
         categories = research_cats[: rules.max_categories]
-        notes.append("Categories come from coloring books in your research. Check each one on KDP's category "
-                     "picker.")
+        notes.append(f"Categories come from {what} in your research. Check each one on KDP's category picker.")
     else:
-        key = "kids" if facts.level == "easy" else "adult"
-        categories = SUGGESTED_CATEGORIES[key][: rules.max_categories]
-        notes.append("No coloring books in your research, so the categories are common Amazon coloring "
-                     "categories. This app cannot see KDP's category list: pick the closest ones on KDP's "
-                     "category picker and write your choices here.")
+        categories = _suggested(facts)[: rules.max_categories]
+        notes.append(f"No {what} in your research, so the categories are common Amazon categories for {what}. "
+                     "This app cannot see KDP's category list: pick the closest ones on KDP's category picker and "
+                     "write your choices here.")
     price = None
     if facts.page_count:
         minimum = minimum_paperback_price(rules, facts.paper, facts.page_count)
@@ -377,17 +691,17 @@ def draft(facts: ColoringFacts, rules: ListingRules) -> Draft:
         mid = median_price(prices, rules.min_competitor_prices)
         if mid is not None:
             price = max(mid, minimum)
-            notes.append(f"Paperback price: the middle price of {len(prices)} coloring books in your research "
+            notes.append(f"Paperback price: the middle price of {len(prices)} {what} in your research "
                          f"(${mid:.2f}), not below the minimum for {facts.page_count} pages.")
         else:
             price = max(math.ceil(minimum + 2) - 0.01, 6.99)
             notes.append(f"Paperback price: a starting point a little above the minimum price (about "
                          f"${minimum:.2f} for {facts.page_count} pages, from your listing rules). Record a few "
-                         "coloring books in the Market Scanner for a price based on real books.")
+                         f"{what} in the Market Scanner for a price based on real books.")
         price = round(price, 2)
     else:
         notes.append("Make the book files first, so the page count and the minimum price are known.")
-    notes.append(LOW_CONTENT_NOTE)
+    notes.append(low_content_note(facts.kind))
     data = data.model_copy(update={"description": description, "keywords": keywords, "categories": categories,
                                    "paperback_price": price})
     return Draft(listing=data, notes=notes + list(facts.notes))

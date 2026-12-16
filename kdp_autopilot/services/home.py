@@ -24,7 +24,8 @@ from kdp_autopilot.services import quick_book as qb
 from kdp_autopilot.services import sales as sales_service
 
 S = PublicationStatus
-TEXT, COLORING = "text", "coloring"
+TEXT, COLORING, PUZZLE, JOURNAL = "text", "coloring", "puzzle", "journal"
+MADE = (COLORING, PUZZLE, JOURNAL)
 DONE, WAIT, ACTIVE = "done", "wait", "active"
 
 # After approval the publishing status, not the writing step, says where a book stands.
@@ -50,7 +51,7 @@ _TEXT_STEPS = {
 
 @dataclass(frozen=True)
 class BookCard:
-    kind: str  # TEXT or COLORING
+    kind: str  # TEXT, COLORING, PUZZLE or JOURNAL
     book_id: str
     title: str
     stage: str  # a few words: "Writing", "Files ready", "Published"…
@@ -69,6 +70,8 @@ class Overview:
     ready: int  # files made, waiting for checks, listing or approval
     published: int
     coloring: int
+    puzzle: int = 0
+    journal: int = 0
 
 
 def _text_card(session: Session, project: Project) -> BookCard:
@@ -97,31 +100,43 @@ def _text_card(session: Session, project: Project) -> BookCard:
                     DONE if progress.step == qb.STEP_DONE else ACTIVE, project.updated_at)
 
 
+_MADE_WORDS = {
+    # kind: (label, one item, many items, stage while making, what to look over)
+    COLORING: ("Coloring book", "design", "designs", "Designing", "the designs"),
+    PUZZLE: ("Puzzle book", "puzzle", "puzzles", "Making puzzles", "the puzzles"),
+    JOURNAL: ("Journal", "page", "pages", "Laying out", "the pages"),
+}
+
+
 def _coloring_card(session: Session, book: ColoringBook) -> BookCard:
-    designs = len(cs.pages_of(book))
-    detail = f"Coloring book · {designs} design{'s' if designs != 1 else ''}"
+    info = cs.kind_of(book)
+    kind = info.key
+    label, one, many, making, look = _MADE_WORDS[kind]
+    count = len(cs.pages_of(book))
+    detail = f"{label} · {count} {one if count == 1 else many}"
     status = cp.status_of(session, book.id)
     after = _AFTER_APPROVAL.get(status)
     if after is not None:
         step, page, tone = after
-        return BookCard(COLORING, book.id, book.title, PUBLICATION_STATUS_LABELS[status], detail, step, page, 1.0,
+        return BookCard(kind, book.id, book.title, PUBLICATION_STATUS_LABELS[status], detail, step, page, 1.0,
                         tone, book.updated_at)
     has_listing = session.scalar(select(func.count()).select_from(ColoringListing)
                                  .where(ColoringListing.book_id == book.id)) or 0
     if book.built_at is None:
-        card = ("Designing", "Look over the designs, then make the book files.", "coloring-book", 0.35, ACTIVE)
+        card = (making, f"Look over {look}, then make the book files.", info.page_key, 0.35, ACTIVE)
     elif not has_listing:
-        card = ("Files ready", "Write its KDP listing: choose Coloring book in the Listing Builder.",
+        choose = "Journal or planner" if kind == JOURNAL else label
+        card = ("Files ready", f"Write its KDP listing: choose {choose} in the Listing Builder.",
                 "kdp-listing-builder", 0.65, ACTIVE)
     else:
         card = ("Listing ready", "Approve it with your password in Publishing Manager.", "publishing-manager",
                 0.85, DONE)
     stage, step, page, progress, tone = card
-    return BookCard(COLORING, book.id, book.title, stage, detail, step, page, progress, tone, book.updated_at)
+    return BookCard(kind, book.id, book.title, stage, detail, step, page, progress, tone, book.updated_at)
 
 
 def overview(session: Session) -> Overview:
-    """Every text and coloring book, most recently changed first."""
+    """Every book (written, coloring, puzzle, journal), most recently changed first."""
     cards = [_text_card(session, p) for p in bf.list_projects(session)]
     cards += [_coloring_card(session, b) for b in cs.list_books(session)]
     oldest = datetime.min
@@ -129,7 +144,9 @@ def overview(session: Session) -> Overview:
     published = sum(1 for c in cards if c.stage == PUBLICATION_STATUS_LABELS[S.PUBLISHED])
     ready = sum(1 for c in cards if c.tone == DONE and c.stage != PUBLICATION_STATUS_LABELS[S.PUBLISHED])
     return Overview(cards, in_progress=len(cards) - published - ready, ready=ready, published=published,
-                    coloring=sum(1 for c in cards if c.kind == COLORING))
+                    coloring=sum(1 for c in cards if c.kind == COLORING),
+                    puzzle=sum(1 for c in cards if c.kind == PUZZLE),
+                    journal=sum(1 for c in cards if c.kind == JOURNAL))
 
 
 # --- recent activity --------------------------------------------------------------------------
@@ -171,7 +188,21 @@ _LABELS = {
     "coloring.all_redrawn": "Redrew a coloring book",
     "coloring.design_redrawn": "Redrew a coloring page",
     "coloring.book_deleted": "Deleted a coloring book",
+    "puzzle.book_created": "Started a puzzle book",
+    "puzzle.files_made": "Made puzzle book files",
+    "puzzle.listing_saved": "Saved a puzzle book listing",
+    "puzzle.cover_changed": "Changed a puzzle book cover",
+    "puzzle.all_redrawn": "Made new puzzles for a book",
+    "puzzle.design_redrawn": "Made a new puzzle",
+    "puzzle.word_lists_changed": "Changed a puzzle book's word lists",
+    "puzzle.book_deleted": "Deleted a puzzle book",
+    "journal.book_created": "Started a journal",
+    "journal.files_made": "Made journal files",
+    "journal.listing_saved": "Saved a journal listing",
+    "journal.cover_changed": "Changed a journal cover",
+    "journal.book_deleted": "Deleted a journal",
 }
+_KIND_WORDS = {"coloring.": "coloring book ", "puzzle.": "puzzle book ", "journal.": "journal "}
 
 
 @dataclass(frozen=True)
@@ -183,7 +214,11 @@ class Activity:
 def activity_label(action: str) -> str:
     if action in _LABELS:
         return _LABELS[action]
-    words = action.replace("coloring.", "coloring book ").replace("_", " ").strip()
+    words = action
+    for prefix, said in _KIND_WORDS.items():
+        if words.startswith(prefix):
+            words = said + words[len(prefix):]
+    words = words.replace("_", " ").strip()
     return words[:1].upper() + words[1:]
 
 

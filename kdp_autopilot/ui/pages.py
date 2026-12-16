@@ -41,7 +41,9 @@ def _health_summary(report: HealthReport) -> None:
 
 
 # Where a "Continue" button puts the chosen book, so the page it opens shows that book.
-_SELECT_KEYS = {("text", "create-book"): "cb_select_next", ("coloring", "coloring-book"): "cl_select_next"}
+_SELECT_KEYS = {("text", "create-book"): "cb_select_next", ("coloring", "coloring-book"): "cl_select_next",
+                ("puzzle", "puzzle-book"): "pz_select_next", ("journal", "journal-maker"): "jr_select_next"}
+_KIND_PILLS = {"coloring": "Coloring", "puzzle": "Puzzles", "journal": "Journal"}
 
 
 def _open_page(page_key: str, label: str, *, key: str, icon: str = ":material/arrow_forward:",
@@ -92,11 +94,22 @@ def _start_cards() -> None:
         st.caption("The app draws mandala, geometric, doodle and quilt pages itself and makes the print PDF and a "
                    "colored cover. No AI or account needed.")
         _open_page("coloring-book", "Make a coloring book", key="home_coloring", icon=":material/add:")
+    left, right = st.columns(2)
+    with left, st.container(border=True, key="card_start_puzzle"):
+        st.markdown("#### :material/extension: Make a puzzle book")
+        st.caption("Word searches, sudoku and mazes made by the app itself, with the answers at the back. "
+                   "Pick the difficulty and how many.")
+        _open_page("puzzle-book", "Make a puzzle book", key="home_puzzle", icon=":material/add:")
+    with right, st.container(border=True, key="card_start_journal"):
+        st.markdown("#### :material/menu_book: Make a journal or planner")
+        st.caption("Lined, dotted, graph, gratitude, daily and weekly planner pages, ready to print, with a "
+                   "matching cover.")
+        _open_page("journal-maker", "Make a journal", key="home_journal", icon=":material/add:")
 
 
 def _book_card(card: home.BookCard, index: int) -> None:
     tone = {"done": "done", "wait": "wait"}.get(card.tone, "")
-    kind_pill = theme.pill("Coloring", "color") if card.kind == home.COLORING else ""
+    kind_pill = theme.pill(_KIND_PILLS[card.kind], "color") if card.kind in _KIND_PILLS else ""
     with st.container(border=True, key=f"card_book_{index}"):
         text_col, action_col = st.columns([3, 1.2], vertical_alignment="center")
         with text_col:
@@ -116,13 +129,15 @@ def _books(view: home.Overview) -> None:
     if not view.books:
         with st.container(border=True, key="card_empty_books"):
             st.markdown("**No books yet.** Start one above: a written book takes an evening or two with Claude, "
-                        "and a coloring book takes a few minutes. Each book will show here with its next step.")
+                        "and a coloring book, puzzle book or journal takes a few minutes. Each book will show "
+                        "here with its next step.")
         return
     shown = view.books[:6]
     for i, card in enumerate(shown):
         _book_card(card, i)
     if len(view.books) > len(shown):
-        st.caption(f"{len(view.books) - len(shown)} more on the Create a book and Coloring book pages.")
+        st.caption(f"{len(view.books) - len(shown)} more on the Create a book, Coloring book, Puzzle book and "
+                   "Journal and planner pages.")
 
 
 def _sales_and_activity(ctx: AppContext) -> None:
@@ -163,7 +178,8 @@ def render_dashboard(ctx: AppContext) -> None:
         lead = (f"You have {len(view.books)} book{'s' if len(view.books) != 1 else ''} here. "
                 "Each one below shows its next step, so you can pick up where you left off.")
     else:
-        lead = "Make your first book: write one with Claude, or let the app draw a coloring book for you."
+        lead = ("Make your first book: write one with Claude, or let the app make a coloring book, puzzle book "
+                "or journal for you.")
     theme.hero(_greeting(), "What would you like to make today?", lead)
     _start_cards()
 

@@ -1,7 +1,7 @@
-"""Coloring books in the KDP Listing Builder and the Publishing Manager.
+"""Coloring books, puzzle books and journals in the KDP Listing Builder and the Publishing Manager.
 
-Both pages show a "Which book?" choice when you have coloring books. Choosing "Coloring book" shows these
-sections, which work like the written-book ones: a drafted, checked listing; then the owner's approval with the
+Both pages show a "Which book?" choice when you have books made on the Coloring book, Puzzle book or Journal
+and planner pages. Choosing one of those shows these sections, which work like the written-book ones: a drafted, checked listing; then the owner's approval with the
 password re-entered, the approved package, the KDP steps, the checklist and the status.
 """
 
@@ -20,7 +20,8 @@ from kdp_autopilot.domain.enums import (
     CheckStatus,
     PublicationStatus,
 )
-from kdp_autopilot.listing.coloring import AI_NOTE, COLORING_RIGHTS_CHECKLIST, ColoringListingData, ai_items
+from kdp_autopilot.listing.coloring import ColoringListingData, ai_items, ai_note, maker_page, rights_items
+from kdp_autopilot.makers.kinds import get_kind
 from kdp_autopilot.services import coloring as cs
 from kdp_autopilot.services import coloring_publishing as cp
 from kdp_autopilot.services import owner_auth as auth
@@ -29,31 +30,44 @@ from kdp_autopilot.ui.pages import STATUS_BADGE
 from kdp_autopilot.ui.research_pages import _flash, _validation_message
 from kdp_autopilot.ui import theme
 
-WRITTEN, COLORING = "written", "coloring"
-KIND_LABELS = {WRITTEN: "Written book", COLORING: "Coloring book"}
+WRITTEN, COLORING, PUZZLE, JOURNAL = "written", "coloring", "puzzle", "journal"
+MADE_KINDS = (COLORING, PUZZLE, JOURNAL)
+KIND_LABELS = {WRITTEN: "Written book", COLORING: "Coloring book", PUZZLE: "Puzzle book",
+               JOURNAL: "Journal or planner"}
+KIND_ICONS = {COLORING: ":material/brush:", PUZZLE: ":material/extension:", JOURNAL: ":material/menu_book:"}
 TOKEN_KEY = "owner_session_token"
 
 
 def book_kind(ctx: AppContext, key: str, *, has_written: bool) -> str:
-    """'Which book?' choice, shown only when there are coloring books. Coloring is preselected when there is no
-    written book to work on."""
+    """'Which book?' choice, shown only when there are coloring books, puzzle books or journals. The first of
+    those is preselected when there is no written book to work on."""
     with session_scope(ctx.session_factory) as session:
-        has_coloring = bool(cs.list_books(session))
-    if not has_coloring:
+        present = {cs.kind_of(b).key for b in cs.list_books(session)}
+    kinds = [WRITTEN] + [k for k in MADE_KINDS if k in present]
+    if len(kinds) == 1:
         return WRITTEN
-    kinds = [WRITTEN, COLORING]
     return st.radio("Which book?", kinds, index=0 if has_written else 1, horizontal=True, key=key,
                     format_func=KIND_LABELS.get)
 
 
-def _pick_book(ctx: AppContext, key: str) -> str | None:
+def _key(base: str, kind: str) -> str:
+    return base if kind == COLORING else f"{base}_{kind}"
+
+
+def _pick_book(ctx: AppContext, key: str, kind: str) -> str | None:
     with session_scope(ctx.session_factory) as session:
         options = [(b.id, f"{b.title} · {PUBLICATION_STATUS_LABELS[cp.status_of(session, b.id)]}")
-                   for b in cs.list_books(session)]
+                   for b in cs.list_books(session, kind)]
     if not options:
         return None
     names = dict(options)
-    return st.selectbox("Coloring book", [i for i, _ in options], key=key, format_func=names.get)
+    return st.selectbox(KIND_LABELS[kind], [i for i, _ in options], key=_key(key, kind), format_func=names.get)
+
+
+def _none_yet(kind: str) -> None:
+    info = get_kind(kind)
+    st.info(f"Make a {info.label.lower()} on the {maker_page(kind)} page first.")
+    theme.link(info.page_key, f"Make a {info.label.lower()}", icon=KIND_ICONS[kind])
 
 
 def _checks(checks) -> None:
@@ -71,11 +85,10 @@ def _token() -> str | None:
 
 # --- KDP Listing Builder ------------------------------------------------------------------------
 
-def render_coloring_listing(ctx: AppContext) -> None:
-    book_id = _pick_book(ctx, "lbc_book")
+def render_coloring_listing(ctx: AppContext, kind: str = COLORING) -> None:
+    book_id = _pick_book(ctx, "lbc_book", kind)
     if book_id is None:
-        st.info("Make a coloring book on the Coloring book page first.")
-        theme.link("coloring-book", "Make a coloring book", icon=":material/brush:")
+        _none_yet(kind)
         return
     root = ctx.settings.resolved_data_dir
     with session_scope(ctx.session_factory) as session:
@@ -89,10 +102,11 @@ def render_coloring_listing(ctx: AppContext) -> None:
         draft = cp.draft_for(session, book_id, root) if built else None
         rules = cp.lst.load_rules(session)
     if not built:
-        st.warning("Make the book files first: open the Coloring book page and press 'Make the book files'. The "
-                   "listing needs the real page count and paperback size.")
+        st.warning(f"Make the book files first: open the {maker_page(kind)} page and press 'Make the book files'. "
+                   "The listing needs the real page count and paperback size.")
         return
-    st.markdown(f"**Paperback:** {facts.designs} designs on {facts.page_count} pages · {facts.trim_key.replace('x', ' x ')} "
+    unit = {COLORING: "designs", PUZZLE: "puzzles", JOURNAL: "pages to write in"}[kind]
+    st.markdown(f"**Paperback:** {facts.designs} {unit} on {facts.page_count} pages · {facts.trim_key.replace('x', ' x ')} "
                 f"in · {facts.paper.value.replace('_', ' ').lower()} paper · no bleed · paperback only")
     if saved:
         st.markdown(f"**Saved listing {saved['no']}:** {STATUS_BADGE[saved['status']]}")
@@ -129,7 +143,7 @@ def render_coloring_listing(ctx: AppContext) -> None:
                                file_name=f"listing-{saved['no']}-metadata.json", mime="application/json",
                                key="lbc_dl_meta")
         if not any(c.blocks_approval for c in saved["checks"]) and not saved["stale"]:
-            st.success("Next: open **Publishing Manager**, choose **Coloring book** and approve it there.")
+            st.success(f"Next: open **Publishing Manager**, choose **{KIND_LABELS[kind]}** and approve it there.")
 
 
 def _listing_form(ctx: AppContext, book_id: str, start: ColoringListingData, facts, rules, seed: str) -> None:
@@ -137,10 +151,10 @@ def _listing_form(ctx: AppContext, book_id: str, start: ColoringListingData, fac
 
     ai_values = [a.value for a in AIDisclosure]
     with st.form(f"lbc_form_{seed}"):
-        st.text_input("Title (from the coloring book)", facts.title, disabled=True)
-        st.text_input("Subtitle (from the coloring book)", facts.subtitle or "", disabled=True)
-        st.caption("To change the title or subtitle, change them on the Coloring book page and make the files again, "
-                   "so the cover matches.")
+        st.text_input("Title (from the book)", facts.title, disabled=True)
+        st.text_input("Subtitle (from the book)", facts.subtitle or "", disabled=True)
+        st.caption(f"To change the title or subtitle, change them on the {maker_page(facts.kind)} page and make the "
+                   "files again, so the cover matches.")
         author = st.text_input("Author or pen name (as on the cover)", start.author, max_chars=200)
         description = st.text_area("Book description", start.description, height=220,
                                    help="Simple HTML is allowed: " + ", ".join(f"<{t}>" for t in
@@ -151,31 +165,33 @@ def _listing_form(ctx: AppContext, book_id: str, start: ColoringListingData, fac
                                            key=f"lbc_kw_{i}_{seed}") for i in range(rules.keyword_slots)]
         categories = st.text_area(f"Categories (one per line, up to {rules.max_categories})",
                                   "\n".join(start.categories), height=90)
-        set_age = st.checkbox("Set a reading age (optional; useful for a children's coloring book)",
+        set_age = st.checkbox("Set a reading age (optional; useful for a children's book)",
                               start.reading_age_min is not None)
         a1, a2 = st.columns(2)
         age_min = a1.number_input("Youngest reader", rules.reading_age_min, rules.reading_age_max,
                                   start.reading_age_min if start.reading_age_min is not None else rules.reading_age_min)
         age_max = a2.number_input("Oldest reader", rules.reading_age_min, rules.reading_age_max,
                                   start.reading_age_max if start.reading_age_max is not None else rules.reading_age_max)
-        st.markdown(f"**Paperback price** ({rules.marketplace}, {rules.currency}). A coloring book is sold as a "
+        st.markdown(f"**Paperback price** ({rules.marketplace}, {rules.currency}). This book is sold as a "
                     "paperback only.")
         price = st.number_input("Paperback price", 0.0, 1000.0, float(start.paperback_price or 0.0), step=0.5)
         st.caption(f"{facts.page_count} pages: printing about ${printing_cost(rules, facts.paper, facts.page_count):.2f}, "
                    f"minimum price about ${minimum_paperback_price(rules, facts.paper, facts.page_count):.2f} "
                    "(your rules; KDP shows the real figures).")
-        isbn = st.text_input("Your own ISBN-13 (leave empty for KDP's free ISBN)", start.paperback_isbn or "")
+        isbn_help = ("Your own ISBN-13 (KDP gives no free ISBN to journals and planners; leave empty to publish "
+                     "without one)" if facts.kind == JOURNAL else "Your own ISBN-13 (leave empty for KDP's free ISBN)")
+        isbn = st.text_input(isbn_help, start.paperback_isbn or "")
         st.markdown("**KDP's AI content questions**")
-        st.caption(AI_NOTE)
+        st.caption(ai_note(facts.kind))
         q1, q2 = st.columns(2)
         ai_text = q1.selectbox("Text (description, title page)", ai_values, index=ai_values.index(start.ai_text.value),
                                format_func=lambda v: AI_DISCLOSURE_LABELS[AIDisclosure(v)], key=f"lbc_ait_{seed}")
-        ai_images = q2.selectbox("Images (the designs and cover)", ai_values,
+        ai_images = q2.selectbox("Images (the pages and cover)", ai_values,
                                  index=ai_values.index(start.ai_images.value),
                                  format_func=lambda v: AI_DISCLOSURE_LABELS[AIDisclosure(v)], key=f"lbc_aii_{seed}")
         st.markdown("**Rights declaration checklist** (only you can tick these)")
         rights = {key: st.checkbox(label, start.rights_checklist.get(key, False), key=f"lbc_r_{key}_{seed}")
-                  for key, label in COLORING_RIGHTS_CHECKLIST}
+                  for key, label in rights_items(facts.kind)}
         st.markdown("**AI disclosure checklist** (it follows your answers above after you save)")
         ai = {key: st.checkbox(label, start.ai_checklist.get(key, False), key=f"lbc_ai_{key}_{seed}")
               for key, label in ai_items(start.ai_text, start.ai_images)}
@@ -213,11 +229,10 @@ def _listing_form(ctx: AppContext, book_id: str, start: ColoringListingData, fac
 
 # --- Publishing Manager ------------------------------------------------------------------------
 
-def render_coloring_publishing(ctx: AppContext, signed_in: bool) -> None:
-    book_id = _pick_book(ctx, "pmc_book")
+def render_coloring_publishing(ctx: AppContext, signed_in: bool, kind: str = COLORING) -> None:
+    book_id = _pick_book(ctx, "pmc_book", kind)
     if book_id is None:
-        st.info("Make a coloring book on the Coloring book page first.")
-        theme.link("coloring-book", "Make a coloring book", icon=":material/brush:")
+        _none_yet(kind)
         return
     root = ctx.settings.resolved_data_dir
     with session_scope(ctx.session_factory) as session:
@@ -249,9 +264,9 @@ def render_coloring_publishing(ctx: AppContext, signed_in: bool) -> None:
             for p in dict.fromkeys(snap.problems):
                 st.markdown(f"- {p}")
     if status == PublicationStatus.READY_FOR_APPROVAL and snap is not None and not snap.problems:
-        _approval_form(ctx, book_id, snap, signed_in)
+        _approval_form(ctx, book_id, snap, signed_in, kind)
     if info:
-        _approved(ctx, book_id, info, listing, snapshot, ticks, signed_in, status)
+        _approved(ctx, book_id, info, listing, snapshot, ticks, signed_in, status, kind)
     _actions(ctx, book_id, [a for a in actions if a != "approve"], signed_in)
     if status in cp.ASIN_STATUSES:
         _asin_form(ctx, book_id, signed_in)
@@ -269,11 +284,13 @@ def json_snapshot(session, approval) -> dict:
     return json.loads(cp.get_listing(session, approval.listing_id).snapshot_json)
 
 
-def _approval_form(ctx: AppContext, book_id: str, snap, signed_in: bool) -> None:
+def _approval_form(ctx: AppContext, book_id: str, snap, signed_in: bool, kind: str = COLORING) -> None:
     st.success("Ready for your approval. Approving does not publish anything.")
     book, listing = snap.items["book"], snap.items["listing"]
     st.markdown("**You are approving exactly:**")
-    st.markdown(f"- The coloring book '{book['title']}': {len(book['pages'])} designs, its cover and details\n"
+    what = {COLORING: "designs", PUZZLE: "puzzles", JOURNAL: "pages"}[kind]
+    st.markdown(f"- The {KIND_LABELS[kind].lower()} '{book['title']}': {len(book['pages'])} {what}, its cover and "
+                "details\n"
                 f"- The made files: interior PDF, cover PDF and front cover PNG (each checked by its hash)\n"
                 f"- KDP listing {listing['number']} (description and metadata files)")
     if not signed_in:
@@ -299,10 +316,10 @@ def _approval_form(ctx: AppContext, book_id: str, snap, signed_in: bool) -> None
     _flash(f"Approved (approval {number}). Download the package and follow the checklist.")
 
 
-def _approved(ctx, book_id, info, listing, snapshot, ticks, signed_in, status) -> None:
+def _approved(ctx, book_id, info, listing, snapshot, ticks, signed_in, status, kind=COLORING) -> None:
     st.subheader("Approved package")
     st.markdown(f"Approval {info['id']} at {info['at']:%Y-%m-%d %H:%M} UTC · fingerprint `{info['fingerprint'][:16]}`. "
-                "If the designs, cover, details, files or listing change, this approval is cancelled automatically.")
+                "If the pages, cover, details, files or listing change, this approval is cancelled automatically.")
     key = f"pmc_pkg_{info['id']}"
     if st.button("Prepare the approved package (zip)", key="pmc_prepare"):
         try:
@@ -321,7 +338,8 @@ def _approved(ctx, book_id, info, listing, snapshot, ticks, signed_in, status) -
         return
     st.markdown("**Publishing checklist** (tick each item yourself)")
     with st.form("pmc_checklist"):
-        new = {k: st.checkbox(label, ticks.get(k, False), key=f"pmc_ck_{k}") for k, label in cp.checklist_items()}
+        new = {k: st.checkbox(label, ticks.get(k, False), key=f"pmc_ck_{k}") for k, label in
+               cp.checklist_items(kind=kind)}
         save = st.form_submit_button("Save checklist", disabled=not signed_in)
     if save:
         try:
