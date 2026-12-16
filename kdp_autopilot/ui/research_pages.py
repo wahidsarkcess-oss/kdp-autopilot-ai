@@ -40,6 +40,7 @@ from kdp_autopilot.research.schemas import (
 from kdp_autopilot.research.scoring import DISCLAIMER, OpportunityResult
 from kdp_autopilot.services import opportunities, research
 from kdp_autopilot.services.bootstrap import AppContext
+from kdp_autopilot.ui import theme
 
 FORMAT_OPTIONS = [None] + list(BookFormat)
 REC_TEXT = {
@@ -523,6 +524,7 @@ def render_opportunities(ctx: AppContext) -> None:
     niche_id = _niche_picker(ctx, "opp_niche")
     if niche_id is None:
         st.info("Create a niche and record competitors in the Market Scanner first.")
+        theme.link("market-scanner", "Open the Market Scanner", icon=":material/travel_explore:")
         return
 
     if st.button("Score this niche now", type="primary", icon=":material/calculate:"):
@@ -689,6 +691,7 @@ def render_research_library(ctx: AppContext) -> None:
         has_niches = bool(research.list_niches(session))
     if not has_niches:
         st.info("No research yet. Create a niche in the Market Scanner to start.")
+        theme.link("market-scanner", "Open the Market Scanner", icon=":material/travel_explore:")
         return
     sources_tab, add_tab, report_tab = st.tabs(["Sources", "Add a public source", "Reports"])
     with sources_tab:

@@ -30,6 +30,7 @@ from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui.pages import STATUS_BADGE
 from kdp_autopilot.ui.quality_pages import _project_with_versions, _version_picker
 from kdp_autopilot.ui.research_pages import _flash, _show_flash, _validation_message
+from kdp_autopilot.ui import theme
 
 NOTICE = ("Cover Studio makes files for you to check and download. It never uploads to KDP or publishes anything. "
           "The KDP numbers it uses are an editable profile: compare them with KDP's current help pages before you "
@@ -43,6 +44,7 @@ def render_cover_studio(ctx: AppContext) -> None:
     project_id = _project_with_versions(ctx, "cs_project")
     if project_id is None:
         st.info("No book has a saved manuscript version yet. Save a version in the Manuscript Editor first.")
+        theme.link("create-book", "Easier: Create a book takes you there step by step", icon=":material/auto_stories:")
         _spec_editor(ctx)
         return
     version_id = _version_picker(ctx, project_id, "cs_version")

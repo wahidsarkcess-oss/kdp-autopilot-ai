@@ -8,7 +8,7 @@ from kdp_autopilot.ui.navigation import HEALTH_SECTION, PHASES, SECTIONS, all_se
 from tests.conftest import PROJECT_ROOT
 
 REQUIRED_NAV = [
-    "Create a book", "Coloring book", "Dashboard", "Market Scanner", "Opportunities", "Research Library", "Book Factory", "Manuscript Editor",
+    "Home", "Create a book", "Coloring book", "Market Scanner", "Opportunities", "Research Library", "Book Factory", "Manuscript Editor",
     "Cover Studio", "Originality Guard", "Quality Control", "KDP Listing Builder", "Publishing Manager",
     "Sales Analytics", "Settings",
 ]
@@ -65,11 +65,12 @@ def test_app_starts_and_dashboard_renders(tmp_path, monkeypatch):
     assert at.title[0].value == "KDP AUTOPILOT AI"  # the sign-in gate comes first
     at = _sign_in(at, tmp_path)
     assert not at.exception, at.exception
-    assert at.title[0].value == "Dashboard"
+    assert at.title[0].value == "Home"
     labels = [m.label for m in at.metric]
-    assert labels == ["Book projects", "Niches", "Competitors recorded", "External AI spend"]
+    assert labels == ["Books", "In progress", "Ready to publish", "Published"]
     assert at.metric[0].value == "0"
     assert any("System status: PASS" in s.value for s in at.success)
+    assert any("No books yet" in m.value for m in at.markdown)  # the empty state guides a new owner
     assert (tmp_path / "data" / "kdp_autopilot.db").exists()
 
 
@@ -168,6 +169,8 @@ st.navigation([shell._page_for(section, shell._get_context())]).run()
 def test_dashboard_links_to_create_a_book(tmp_path, monkeypatch):
     at = _sign_in(_app(tmp_path, monkeypatch).run(), tmp_path)
     assert not at.exception, at.exception
-    assert at.title[0].value == "Dashboard"
-    links = at.get("page_link")
-    assert any(link.proto.label == "Create a book" for link in links)
+    assert at.title[0].value == "Home"
+    start = next(b for b in at.button if b.label == "Create a book")
+    start.click().run()
+    assert not at.exception, at.exception
+    assert at.title[0].value == "Create a book"

@@ -12,8 +12,8 @@ from kdp_autopilot.config import ConfigError
 from kdp_autopilot.db.migrations import MigrationError
 from kdp_autopilot.services.bootstrap import AppContext, bootstrap
 from kdp_autopilot.ui import (analytics_pages, coloring_page, create_book_page, factory_pages, kdp_pages, login,
-                              pages, production_pages, quality_pages, research_pages)
-from kdp_autopilot.ui.navigation import HEALTH_SECTION, SECTIONS, Section
+                              pages, production_pages, quality_pages, research_pages, theme)
+from kdp_autopilot.ui.navigation import Section, all_sections, menu
 
 
 @st.cache_resource(show_spinner="Starting KDP Autopilot AI…")
@@ -55,8 +55,9 @@ def _page_for(section: Section, ctx: AppContext) -> st.Page:
 
 def run() -> None:
     # "auto" collapses the sidebar into a menu button on phones.
-    st.set_page_config(page_title=APP_NAME, page_icon=":material/menu_book:", layout="wide",
+    st.set_page_config(page_title=APP_NAME, page_icon=str(theme.ICON), layout="wide",
                        initial_sidebar_state="auto")
+    theme.apply()
     try:
         ctx = _get_context()
     except (ConfigError, MigrationError) as exc:
@@ -68,12 +69,10 @@ def run() -> None:
         # Nothing but the sign-in page is built until the owner signs in, whatever address was opened.
         login.render_gate(ctx)
         return
+    theme.brand()
     login.sidebar_account(ctx)
 
-    built = {s.key: _page_for(s, ctx) for s in SECTIONS + (HEALTH_SECTION,)}
+    built = {s.key: _page_for(s, ctx) for s in all_sections()}
     st.session_state["_nav_pages"] = built  # lets a page link to another page of the menu
-    navigation = {
-        "Workspace": [built[s.key] for s in SECTIONS if s.key != "settings"],
-        "System": [built["settings"], built[HEALTH_SECTION.key]],
-    }
+    navigation = {group: [built[s.key] for s in sections] for group, sections in menu().items()}
     st.navigation(navigation).run()

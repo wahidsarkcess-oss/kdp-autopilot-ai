@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 import streamlit as st
 
-from kdp_autopilot import APP_NAME, CURRENT_PHASE, __version__, backup
+from kdp_autopilot import APP_NAME, __version__, backup
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.domain.enums import CheckStatus
+from kdp_autopilot.services import home
 from kdp_autopilot.services.audit import recent_audit_entries, record_audit
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.services.health import HealthReport, run_health_checks
 from kdp_autopilot.services.stats import dashboard_stats
-from kdp_autopilot.ui.navigation import PHASES, Section
+from kdp_autopilot.ui import theme
+from kdp_autopilot.ui.navigation import Section
 
 STATUS_BADGE = {
     CheckStatus.PASS: ":green-badge[PASS]",
@@ -36,40 +40,150 @@ def _health_summary(report: HealthReport) -> None:
         st.success(f"System status: PASS. {text}.")
 
 
-def render_dashboard(ctx: AppContext) -> None:
-    st.title("Dashboard")
-    st.caption(f"{APP_NAME} v{__version__} · Phases 1-{CURRENT_PHASE} built · Marketplace: {ctx.settings.marketplace}")
-    nav = st.session_state.get("_nav_pages") or {}
-    if "create-book" in nav:
-        with st.container(border=True):
-            st.markdown("**Want to make a book?** The guided page takes you from a topic to finished book files, "
-                        "one step at a time.")
-            st.page_link(nav["create-book"], label="Create a book", icon=":material/auto_stories:")
+# Where a "Continue" button puts the chosen book, so the page it opens shows that book.
+_SELECT_KEYS = {("text", "create-book"): "cb_select_next", ("coloring", "coloring-book"): "cl_select_next"}
 
+
+def _open_page(page_key: str, label: str, *, key: str, icon: str = ":material/arrow_forward:",
+               primary: bool = False, select: tuple[str, str] | None = None) -> None:
+    """A button that opens another page of the menu (plain text where the menu isn't built, as in tests).
+
+    ``select`` is (book kind, book id): that book is shown when the page opens.
+    """
+    nav = st.session_state.get("_nav_pages") or {}
+    if page_key not in nav:
+        st.caption(f"→ {label}")
+        return
+    if st.button(label, key=key, icon=icon, type="primary" if primary else "secondary", width="stretch"):
+        if select is not None and (select[0], page_key) in _SELECT_KEYS:
+            st.session_state[_SELECT_KEYS[(select[0], page_key)]] = select[1]
+        st.switch_page(nav[page_key])
+
+
+def _ago(when: datetime | None) -> str:
+    if when is None:
+        return ""
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    seconds = max(0, int((datetime.now(timezone.utc) - when).total_seconds()))
+    if seconds < 60:
+        return "just now"
+    for size, unit in ((86400, "day"), (3600, "hour"), (60, "minute")):
+        if seconds >= size:
+            n = seconds // size
+            return f"{n} {unit}{'s' if n != 1 else ''} ago"
+    return ""
+
+
+def _greeting() -> str:
+    hour = datetime.now().hour
+    return "Good morning" if hour < 12 else "Good afternoon" if hour < 18 else "Good evening"
+
+
+def _start_cards() -> None:
+    left, right = st.columns(2)
+    with left, st.container(border=True, key="card_start_book"):
+        st.markdown("#### :material/auto_stories: Write a book")
+        st.caption("Pick a topic and the app guides you through six steps to a finished interior, cover and "
+                   "Kindle file. Claude writes the text with you, free.")
+        _open_page("create-book", "Create a book", key="home_create", icon=":material/add:", primary=True)
+    with right, st.container(border=True, key="card_start_coloring"):
+        st.markdown("#### :material/brush: Make a coloring book")
+        st.caption("The app draws mandala, geometric, doodle and quilt pages itself and makes the print PDF and a "
+                   "colored cover. No AI or account needed.")
+        _open_page("coloring-book", "Make a coloring book", key="home_coloring", icon=":material/add:")
+
+
+def _book_card(card: home.BookCard, index: int) -> None:
+    tone = {"done": "done", "wait": "wait"}.get(card.tone, "")
+    kind_pill = theme.pill("Coloring", "color") if card.kind == home.COLORING else ""
+    with st.container(border=True, key=f"card_book_{index}"):
+        text_col, action_col = st.columns([3, 1.2], vertical_alignment="center")
+        with text_col:
+            st.html(f'<div class="kdp-book-title">{theme.esc(card.title)}</div>'
+                    f'<div style="margin:0.35rem 0 0.2rem">{theme.pill(card.stage, tone)} {kind_pill}</div>'
+                    f'<div class="kdp-muted">{theme.esc(card.detail)}'
+                    + (f' · updated {theme.esc(_ago(card.updated_at))}' if card.updated_at else "") + "</div>")
+            st.progress(min(max(card.progress, 0.0), 1.0))
+            st.markdown(f"**Next:** {card.next_step}")
+        with action_col:
+            _open_page(card.page_key, "Continue", key=f"home_go_{index}", icon=":material/arrow_forward:",
+                       primary=index == 0, select=(card.kind, card.book_id))
+
+
+def _books(view: home.Overview) -> None:
+    st.subheader("Your books")
+    if not view.books:
+        with st.container(border=True, key="card_empty_books"):
+            st.markdown("**No books yet.** Start one above: a written book takes an evening or two with Claude, "
+                        "and a coloring book takes a few minutes. Each book will show here with its next step.")
+        return
+    shown = view.books[:6]
+    for i, card in enumerate(shown):
+        _book_card(card, i)
+    if len(view.books) > len(shown):
+        st.caption(f"{len(view.books) - len(shown)} more on the Create a book and Coloring book pages.")
+
+
+def _sales_and_activity(ctx: AppContext) -> None:
+    left, right = st.columns(2)
     with session_scope(ctx.session_factory) as session:
+        summary = home.sales_summary(session)
+        activity = home.recent_activity(session)
+    with left, st.container(border=True, key="card_sales"):
+        st.markdown("#### :material/monitoring: Sales")
+        if summary is None:
+            st.caption("No sales yet. Once a book is live, download its report on KDP and import it in Sales "
+                       "Analytics to see royalties here.")
+            _open_page("sales-analytics", "Open Sales Analytics", key="home_sales")
+        else:
+            a, b = st.columns(2)
+            a.metric(f"Royalties ({summary.currency}, estimated)", summary.money(summary.royalty_micros))
+            b.metric("Units sold", "unknown" if summary.units is None else f"{summary.units:,}")
+            if summary.latest_month:
+                st.caption(f"Latest month imported: {summary.latest_month}, "
+                           f"{summary.money(summary.latest_royalty_micros)} estimated.")
+            _open_page("sales-analytics", "See all sales", key="home_sales")
+    with right, st.container(border=True, key="card_activity"):
+        st.markdown("#### :material/history: Recent activity")
+        if not activity:
+            st.caption("Nothing yet. What you do on your books will show here.")
+        for item in activity:
+            st.markdown(f"{item.text} :gray[· {_ago(item.when)}]")
+
+
+def render_dashboard(ctx: AppContext) -> None:
+    st.title("Home")
+    st.caption(f"{APP_NAME} v{__version__} · Marketplace: {ctx.settings.marketplace} · Runs on your own computer")
+    with session_scope(ctx.session_factory) as session:
+        view = home.overview(session)
         stats = dashboard_stats(session)
 
+    if view.books:
+        lead = (f"You have {len(view.books)} book{'s' if len(view.books) != 1 else ''} here. "
+                "Each one below shows its next step, so you can pick up where you left off.")
+    else:
+        lead = "Make your first book: write one with Claude, or let the app draw a coloring book for you."
+    theme.hero(_greeting(), "What would you like to make today?", lead)
+    _start_cards()
+
     cols = st.columns(4)
-    cols[0].metric("Book projects", stats.projects)
-    cols[1].metric("Niches", stats.niches)
-    cols[2].metric("Competitors recorded", stats.competitors)
-    cols[3].metric("External AI spend", f"${stats.external_ai_spend_usd:.2f}")
+    cols[0].metric("Books", len(view.books))
+    cols[1].metric("In progress", view.in_progress)
+    cols[2].metric("Ready to publish", view.ready)
+    cols[3].metric("Published", view.published)
 
-    _health_summary(run_health_checks(ctx.settings, ctx.engine))
-    st.caption("Full details are on the System Health page.")
+    _books(view)
+    _sales_and_activity(ctx)
 
-    st.subheader("Build progress")
-    st.progress(CURRENT_PHASE / len(PHASES), text=f"Phase {CURRENT_PHASE} of {len(PHASES)}")
-    rows = [
-        {"Phase": n, "Area": name, "Status": "Built" if n <= CURRENT_PHASE else "Planned"}
-        for n, name in PHASES
-    ]
-    st.dataframe(rows, hide_index=True, width="stretch")
-
-    st.info(
-        "Nothing is ever published automatically. Every book needs your explicit approval, "
-        "and you submit it yourself on the official KDP website."
-    )
+    report = run_health_checks(ctx.settings, ctx.engine)
+    with st.expander("System status and spending", icon=":material/verified_user:"):
+        _health_summary(report)
+        st.caption(f"External AI spend so far: ${stats.external_ai_spend_usd:.2f} (paid AI is off unless you turn "
+                   f"it on). {stats.niches} niches and {stats.competitors} competitors researched. Full details "
+                   "are on the System Health page.")
+    st.caption("Nothing is ever published automatically. Every book needs your approval, and you submit it "
+               "yourself on the official KDP website.")
 
 
 def render_health(ctx: AppContext) -> None:

@@ -32,7 +32,7 @@ def signed_in(ctx: AppContext) -> bool:
 
 
 def _setup_form(ctx: AppContext) -> None:
-    st.subheader("Set up the owner password")
+    st.subheader("Set up the owner password", anchor=False)
     st.caption("Enter the one-time setup code shown in the window where the app was started (it is also in the "
                "log file), or run `python -m kdp_autopilot.owner_cli` on the computer running the app. "
                "This is a password for this app only. Never enter your Amazon or KDP password here.")
@@ -40,7 +40,7 @@ def _setup_form(ctx: AppContext) -> None:
         code = st.text_input("Setup code")
         first = st.text_input("New owner password (12 characters or more)", type="password")
         second = st.text_input("Type it again", type="password")
-        go = st.form_submit_button("Create owner password", type="primary")
+        go = st.form_submit_button("Create owner password", type="primary", width="stretch")
     if go:
         if first != second:
             st.error("The two passwords are different.")
@@ -56,11 +56,11 @@ def _setup_form(ctx: AppContext) -> None:
 
 
 def _sign_in_form(ctx: AppContext) -> None:
-    st.subheader("Sign in")
+    st.subheader("Sign in", anchor=False)
     st.caption("Enter the owner password for this app. It is not your Amazon or KDP password.")
     with st.form("gate_login"):
         password = st.text_input("Owner password", type="password")
-        go = st.form_submit_button("Sign in", type="primary")
+        go = st.form_submit_button("Sign in", type="primary", width="stretch", icon=":material/lock_open:")
     if go:
         with session_scope(ctx.session_factory) as session:
             result = auth.login(session, password)
@@ -74,16 +74,22 @@ def _sign_in_form(ctx: AppContext) -> None:
 
 
 def render_gate(ctx: AppContext) -> None:
-    """The only page shown until the owner signs in."""
-    st.title(APP_NAME)
-    if notice := st.session_state.get(NOTICE_KEY):
-        st.success(notice)
+    """The only page shown until the owner signs in: one centred card (full width on a phone)."""
     with session_scope(ctx.session_factory) as session:
         exists = auth.owner_exists(session)
-    if exists:
-        _sign_in_form(ctx)
-    else:
-        _setup_form(ctx)
+    _, middle, _ = st.columns([1, 1.5, 1])
+    with middle:
+        st.html('<div style="height:3vh"></div>')
+        with st.container(border=True, key="gate_card"):
+            st.html('<div class="kdp-gate-brand"><span class="mark">&#128214;</span></div>')
+            st.title(APP_NAME, anchor=False)
+            st.caption("Your private publishing studio for Amazon KDP. Everything stays on this computer.")
+            if notice := st.session_state.get(NOTICE_KEY):
+                st.success(notice)
+            if exists:
+                _sign_in_form(ctx)
+            else:
+                _setup_form(ctx)
 
 
 def sidebar_account(ctx: AppContext) -> None:
@@ -93,8 +99,8 @@ def sidebar_account(ctx: AppContext) -> None:
             st.caption("Sign-in is switched off (development only). Only the Publishing Manager asks for the "
                        "owner password.")
             return
-        st.caption("Signed in as the owner. You are signed out after 30 idle minutes.")
-        if st.button("Sign out", key="gate_logout", icon=":material/logout:"):
+        st.caption(":material/verified_user: Signed in as the owner. You are signed out after 30 idle minutes.")
+        if st.button("Sign out", key="gate_logout", icon=":material/logout:", width="stretch"):
             with session_scope(ctx.session_factory) as session:
                 auth.logout(session, token())
             st.session_state.pop(TOKEN_KEY, None)

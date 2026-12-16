@@ -19,5 +19,34 @@ toolbarMode = "viewer"
 [browser]
 gatherUsageStats = false
 
+# Premium look (v0.11). Colors only; every font used is bundled with Streamlit or already on the
+# computer, so nothing is downloaded when the app opens.
 [theme]
 base = "light"
+primaryColor = "#4F46E5"
+backgroundColor = "#F7F8FC"
+secondaryBackgroundColor = "#EEF0F8"
+textColor = "#171B2E"
+linkColor = "#4338CA"
+linkUnderline = false
+borderColor = "#E1E4EF"
+dataframeBorderColor = "#E6E8F2"
+dataframeHeaderBackgroundColor = "#F1F2F9"
+showWidgetBorder = true
+showSidebarBorder = false
+baseRadius = "0.7rem"
+buttonRadius = "0.6rem"
+font = "sans-serif"
+headingFont = "sans-serif"
+headingFontWeights = [700, 700, 600, 600, 600, 600]
+metricValueFontWeight = 700
+greenColor = "#15803D"
+chartCategoricalColors = ["#4F46E5", "#F59E0B", "#10B981", "#EC4899", "#0EA5E9", "#8B5CF6", "#64748B"]
+
+[theme.sidebar]
+backgroundColor = "#0F1430"
+secondaryBackgroundColor = "#1B2350"
+textColor = "#DCE0F5"
+primaryColor = "#A5B4FC"
+borderColor = "#2A335F"
+linkColor = "#C7D2FE"

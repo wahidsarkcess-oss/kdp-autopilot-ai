@@ -104,8 +104,8 @@ def test_sign_in_shows_the_app_and_sign_out_hides_it(app, db):
     assert any("Wrong password" in e.value for e in at.error)
     assert not at.metric
     sign_in(at)
-    assert at.title[0].value == "Dashboard"
-    assert [m.label for m in at.metric][0] == "Book projects"
+    assert at.title[0].value == "Home"
+    assert [m.label for m in at.metric][0] == "Books"
     assert "Signed in as the owner" in " ".join(c.value for c in at.sidebar.caption)
     at.sidebar.button[0].click().run()
     assert at.title[0].value == "KDP AUTOPILOT AI"
@@ -131,7 +131,7 @@ def test_an_idle_session_returns_to_the_sign_in_page(app, db):
         auth.set_password_locally(s, PASSWORD)
     at.run()
     sign_in(at)
-    assert at.title[0].value == "Dashboard"
+    assert at.title[0].value == "Home"
     with session_scope(db()) as s:
         s.execute(update(OwnerSession).values(last_seen_at=auth._now() - auth.IDLE_TIMEOUT - timedelta(minutes=1)))
     at.run()
@@ -154,7 +154,7 @@ def test_a_password_change_elsewhere_ends_this_session(app, db):
 def test_sign_in_can_be_switched_off_only_outside_production(app, monkeypatch):
     monkeypatch.setenv("KDP_REQUIRE_LOGIN", "false")
     at = app.run()
-    assert at.title[0].value == "Dashboard"
+    assert at.title[0].value == "Home"
     assert "switched off" in " ".join(c.value for c in at.sidebar.caption)
     with pytest.raises(ConfigError, match="production"):
         load_settings({"KDP_ENVIRONMENT": "production", "KDP_REQUIRE_LOGIN": "false"})

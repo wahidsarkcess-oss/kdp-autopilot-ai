@@ -18,6 +18,7 @@ from kdp_autopilot.services import production as prod
 from kdp_autopilot.services import quality as qc
 from kdp_autopilot.services import quick_book as qb
 from kdp_autopilot.services.bootstrap import AppContext
+from kdp_autopilot.ui import theme
 from kdp_autopilot.ui.factory_pages import _provider
 from kdp_autopilot.ui.research_pages import _flash, _show_flash
 
@@ -92,15 +93,7 @@ def render_create_book(ctx: AppContext) -> None:
 def _steps(current: int) -> None:
     st.progress(current / qb.STEP_DONE, text=f"Step {current + 1} of {len(qb.STEP_NAMES)}: "
                                               f"{qb.STEP_NAMES[current]}")
-    marks = []
-    for i, name in enumerate(qb.STEP_NAMES):
-        if i < current:
-            marks.append(f":green[✓ {name}]")
-        elif i == current:
-            marks.append(f"**→ {name}**")
-        else:
-            marks.append(f":gray[{name}]")
-    st.markdown(" · ".join(marks))
+    theme.stepper(qb.STEP_NAMES, current)
     st.divider()
 
 

@@ -32,6 +32,7 @@ from kdp_autopilot.services import ai_settings, book_factory as bf, manuscripts 
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui.pages import STATUS_BADGE
 from kdp_autopilot.ui.research_pages import _flash, _show_flash
+from kdp_autopilot.ui import theme
 
 FACTORY_NOTE = (
     "Manual Claude mode: copy each prompt into Claude yourself and paste the answer back. No API key, no cost. "
@@ -469,6 +470,7 @@ def render_manuscript_editor(ctx: AppContext) -> None:
     project_id = _project_picker(ctx, "editor_project", needs_chapters=True)
     if project_id is None:
         st.info("No book has a table of contents yet. Build one in the Book Factory first.")
+        theme.link("create-book", "Easier: Create a book takes you there step by step", icon=":material/auto_stories:")
         return
     with session_scope(ctx.session_factory) as session:
         m = bf.get_project(session, project_id).manuscript

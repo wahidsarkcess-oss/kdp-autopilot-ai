@@ -1,0 +1,233 @@
+"""Read-only data for the Home page: every book with its stage and next step, recent activity, sales.
+
+Nothing here writes to the database. Each book card says where the book
+stands and names one next step and the page where it is done, so the owner
+always knows what to do next without reading every page.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from kdp_autopilot.analytics import aggregate as agg
+from kdp_autopilot.analytics import values as v
+from kdp_autopilot.db.models import AuditLog, ColoringBook, ColoringListing, Project
+from kdp_autopilot.domain.enums import PUBLICATION_STATUS_LABELS, PublicationStatus
+from kdp_autopilot.services import book_factory as bf
+from kdp_autopilot.services import coloring as cs
+from kdp_autopilot.services import coloring_publishing as cp
+from kdp_autopilot.services import quick_book as qb
+from kdp_autopilot.services import sales as sales_service
+
+S = PublicationStatus
+TEXT, COLORING = "text", "coloring"
+DONE, WAIT, ACTIVE = "done", "wait", "active"
+
+# After approval the publishing status, not the writing step, says where a book stands.
+_AFTER_APPROVAL = {
+    S.OWNER_APPROVED: ("Submit it on KDP yourself, then record that in Publishing Manager.", "publishing-manager",
+                       ACTIVE),
+    S.SUBMISSION_IN_PROGRESS: ("Finish submitting on KDP, then mark it submitted in Publishing Manager.",
+                               "publishing-manager", ACTIVE),
+    S.SUBMITTED: ("Wait for KDP's review, then add the ASIN in Publishing Manager.", "publishing-manager", WAIT),
+    S.PUBLISHED: ("Live on Amazon. Import KDP reports to follow its sales.", "sales-analytics", DONE),
+    S.REJECTED: ("Read KDP's reason and fix the book, then approve it again.", "publishing-manager", WAIT),
+    S.ON_HOLD: ("On hold. Resume it in Publishing Manager when you are ready.", "publishing-manager", WAIT),
+}
+
+_TEXT_STEPS = {
+    qb.STEP_PLAN: ("Planning", "Plan the book: title, reader and chapters.", "create-book"),
+    qb.STEP_WRITE: ("Writing", "Write the next chapters.", "create-book"),
+    qb.STEP_APPROVE: ("Reviewing", "Read the chapters and approve the text.", "create-book"),
+    qb.STEP_FILES: ("Making files", "Make the book files: interior PDF, cover and Kindle file.", "create-book"),
+    qb.STEP_DONE: ("Files ready", "Run the final checks and the listing, then approve it.", "create-book"),
+}
+
+
+@dataclass(frozen=True)
+class BookCard:
+    kind: str  # TEXT or COLORING
+    book_id: str
+    title: str
+    stage: str  # a few words: "Writing", "Files ready", "Published"…
+    detail: str  # one line under the title, e.g. "4 of 10 chapters written"
+    next_step: str  # what to do next, as a sentence
+    page_key: str  # the page where the next step is done
+    progress: float  # 0 to 1
+    tone: str  # ACTIVE, WAIT or DONE (the colour of the stage label)
+    updated_at: datetime | None
+
+
+@dataclass(frozen=True)
+class Overview:
+    books: list[BookCard]
+    in_progress: int
+    ready: int  # files made, waiting for checks, listing or approval
+    published: int
+    coloring: int
+
+
+def _text_card(session: Session, project: Project) -> BookCard:
+    title = (project.manuscript.title if project.manuscript else None) or project.working_title
+    after = _AFTER_APPROVAL.get(project.status)
+    if after is not None:
+        step, page, tone = after
+        return BookCard(TEXT, project.id, title, PUBLICATION_STATUS_LABELS[project.status], "Book", step, page,
+                        1.0, tone, project.updated_at)
+    try:
+        progress = qb.progress(session, project.id)
+    except Exception:  # a project made in the Book Factory without a manuscript yet
+        return BookCard(TEXT, project.id, title, "Planning", "Book", "Plan the book: title, reader and chapters.",
+                        "create-book", 0.0, ACTIVE, project.updated_at)
+    stage, step, page = _TEXT_STEPS.get(progress.step, _TEXT_STEPS[qb.STEP_PLAN])
+    if progress.step == qb.STEP_WRITE and progress.chapters_total:
+        detail = f"{progress.chapters_written} of {progress.chapters_total} chapters written"
+    elif progress.words:
+        detail = f"{progress.chapters_total} chapters · {progress.words:,} words"
+    else:
+        detail = "Book"
+    if progress.step == qb.STEP_DONE and project.status == S.READY_FOR_APPROVAL:
+        stage, step, page = ("Ready for your approval", "Approve it with your password in Publishing Manager.",
+                             "publishing-manager")
+    return BookCard(TEXT, project.id, title, stage, detail, step, page, progress.percent,
+                    DONE if progress.step == qb.STEP_DONE else ACTIVE, project.updated_at)
+
+
+def _coloring_card(session: Session, book: ColoringBook) -> BookCard:
+    designs = len(cs.pages_of(book))
+    detail = f"Coloring book · {designs} design{'s' if designs != 1 else ''}"
+    status = cp.status_of(session, book.id)
+    after = _AFTER_APPROVAL.get(status)
+    if after is not None:
+        step, page, tone = after
+        return BookCard(COLORING, book.id, book.title, PUBLICATION_STATUS_LABELS[status], detail, step, page, 1.0,
+                        tone, book.updated_at)
+    has_listing = session.scalar(select(func.count()).select_from(ColoringListing)
+                                 .where(ColoringListing.book_id == book.id)) or 0
+    if book.built_at is None:
+        card = ("Designing", "Look over the designs, then make the book files.", "coloring-book", 0.35, ACTIVE)
+    elif not has_listing:
+        card = ("Files ready", "Write its KDP listing: choose Coloring book in the Listing Builder.",
+                "kdp-listing-builder", 0.65, ACTIVE)
+    else:
+        card = ("Listing ready", "Approve it with your password in Publishing Manager.", "publishing-manager",
+                0.85, DONE)
+    stage, step, page, progress, tone = card
+    return BookCard(COLORING, book.id, book.title, stage, detail, step, page, progress, tone, book.updated_at)
+
+
+def overview(session: Session) -> Overview:
+    """Every text and coloring book, most recently changed first."""
+    cards = [_text_card(session, p) for p in bf.list_projects(session)]
+    cards += [_coloring_card(session, b) for b in cs.list_books(session)]
+    oldest = datetime.min
+    cards.sort(key=lambda c: (c.updated_at.replace(tzinfo=None) if c.updated_at else oldest), reverse=True)
+    published = sum(1 for c in cards if c.stage == PUBLICATION_STATUS_LABELS[S.PUBLISHED])
+    ready = sum(1 for c in cards if c.tone == DONE and c.stage != PUBLICATION_STATUS_LABELS[S.PUBLISHED])
+    return Overview(cards, in_progress=len(cards) - published - ready, ready=ready, published=published,
+                    coloring=sum(1 for c in cards if c.kind == COLORING))
+
+
+# --- recent activity --------------------------------------------------------------------------
+
+# Sign-ins, settings and background steps are left out: the feed shows work on books.
+_HIDDEN_PREFIXES = ("owner_", "generation_started", "generation_cancelled", "backup_", "kdp_spec_", "listing_rules_",
+                    "ollama_", "embedding_", "spelling_", "trademark_watchlist", "scoring_weights")
+
+_LABELS = {
+    "project_created": "Started a book",
+    "book_plan_accepted": "Saved a book plan",
+    "outline_accepted": "Accepted an outline",
+    "chapter_revision_added": "Wrote or edited a chapter",
+    "generation_completed": "Got text from the AI",
+    "generation_failed": "An AI request did not work",
+    "manuscript_version_saved": "Saved a manuscript version",
+    "manuscript_content_approved": "Approved a book's text",
+    "production_build_created": "Made book files",
+    "cover_design_saved": "Saved a cover design",
+    "cover_image_uploaded": "Uploaded a cover picture",
+    "originality_review_run": "Ran the originality check",
+    "quality_review_run": "Ran the quality checks",
+    "listing_saved": "Saved a KDP listing",
+    "publication_approved": "Approved a book for KDP",
+    "publication_status_changed": "Changed a book's publishing status",
+    "publication_asin_recorded": "Recorded a book's ASIN",
+    "niche_created": "Added a niche",
+    "opportunity_scored": "Scored a niche",
+    "bestseller_list_pasted": "Pasted a best-seller list",
+    "competitors_imported": "Imported competitors",
+    "competitor_added": "Added a competitor",
+    "sales_report_imported": "Imported a KDP sales report",
+    "expense_added": "Added an expense",
+    "royalty_payment_added": "Recorded a royalty payment",
+    "coloring.book_created": "Started a coloring book",
+    "coloring.files_made": "Made coloring book files",
+    "coloring.listing_saved": "Saved a coloring book listing",
+    "coloring.cover_changed": "Changed a coloring book cover",
+    "coloring.all_redrawn": "Redrew a coloring book",
+    "coloring.design_redrawn": "Redrew a coloring page",
+    "coloring.book_deleted": "Deleted a coloring book",
+}
+
+
+@dataclass(frozen=True)
+class Activity:
+    when: datetime
+    text: str
+
+
+def activity_label(action: str) -> str:
+    if action in _LABELS:
+        return _LABELS[action]
+    words = action.replace("coloring.", "coloring book ").replace("_", " ").strip()
+    return words[:1].upper() + words[1:]
+
+
+def recent_activity(session: Session, limit: int = 6) -> list[Activity]:
+    rows = session.scalars(select(AuditLog).order_by(AuditLog.occurred_at.desc(), AuditLog.id.desc()).limit(200))
+    out: list[Activity] = []
+    for row in rows:
+        if row.action.startswith(_HIDDEN_PREFIXES):
+            continue
+        out.append(Activity(row.occurred_at, activity_label(row.action)))
+        if len(out) >= limit:
+            break
+    return out
+
+
+# --- sales -----------------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class SalesSummary:
+    currency: str
+    royalty_micros: int | None  # estimated royalties, all time, in ``currency``; None when unknown
+    units: int | None  # net units sold, all currencies
+    latest_month: str | None  # e.g. "Nov 2026"
+    latest_royalty_micros: int | None
+
+    def money(self, micros: int | None) -> str:
+        return "unknown" if micros is None else v.format_money(int(micros), self.currency)
+
+
+def sales_summary(session: Session) -> SalesSummary | None:
+    """All-time estimated royalties and units from imported KDP reports, or None before the first import."""
+    frame = sales_service.sales_frame(session)
+    if frame.empty:
+        return None
+    rates = sales_service.rates_lookup(session)
+    months, _ = agg.monthly(frame, rates)
+    currency = v.PRIMARY_CURRENCY
+    mine = months[months["currency"] == currency] if not months.empty else months
+    known = [int(x) for x in mine["estimated_royalty_micros"] if not agg.is_missing(x)] if not mine.empty else []
+    units_known = [int(x) for x in months["net_units"] if not agg.is_missing(x)] if not months.empty else []
+    latest_label, latest_money = None, None
+    if not mine.empty:
+        last = mine.sort_values("month").iloc[-1]
+        latest_label = last["month"].strftime("%b %Y")
+        latest_money = None if agg.is_missing(last["estimated_royalty_micros"]) else int(last["estimated_royalty_micros"])
+    return SalesSummary(currency, sum(known) if known else None, sum(units_known) if units_known else None,
+                        latest_label, latest_money)

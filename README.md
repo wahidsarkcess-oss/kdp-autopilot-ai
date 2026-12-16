@@ -5,15 +5,45 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Primary marketplace: Amazon.com. Zero recurring API cost by
 default.
 
-> **Status: Phase 8 (hardening) complete.** All eight phases of the build
+> **Status: v0.11.0, premium look and Home page.** All eight phases of the build
 > specification are built. The app runs on your own computer; nothing is put
 > online. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) to install and use it
 > on Windows and an iPhone, and [SECURITY.md](SECURITY.md) for the security
 > audit.
 
+## Premium look and Home page (v0.11.0)
+
+The app has its own look: an indigo and gold theme, a dark sidebar with the
+KDP Autopilot AI logo, a clean sign-in card, and cards, buttons and messages
+styled the same way on every page. It all works offline: no web fonts, no
+downloads, nothing new to install.
+
+* **Home** is the first page after sign-in. It greets you, has two big
+  buttons to start a book or a coloring book, and counts your books (in
+  progress, ready to publish, published). Under **Your books** every written
+  book and coloring book has a card with its stage, a progress bar, the one
+  next thing to do and a **Continue** button that opens that book on the right
+  page. **Sales** shows your estimated royalties and units once a KDP report is
+  imported, and **Recent activity** lists what you did last, in plain words.
+  System status and AI spending are folded into one line at the bottom.
+* **The menu is grouped**: *Start here* (Home, Create a book, Coloring book),
+  *Research*, *Write and design*, *Check*, *Publish and sell* and *System*.
+  Most books only need the first group.
+* **Create a book** shows its six steps as numbered chips: done steps are
+  ticked in green and the current step is highlighted.
+* Pages that have nothing to show yet (for example Cover Studio before any
+  book has text) now link straight to the page that starts the work.
+* On a phone the menu folds into the button at the top left, the logo shrinks
+  to its icon and every card stacks in one column.
+
+The look is set in `.streamlit/config.toml` (colors, corners) and
+`kdp_autopilot/ui/theme.py` (a small stylesheet); the logo is in
+`kdp_autopilot/ui/assets/`. The Home page's data comes from
+`kdp_autopilot/services/home.py`, which only reads the database.
+
 ## Create a book (start here)
 
-**Create a book** is the first page in the menu. It takes you from a topic to
+**Create a book** is the second page in the menu, right after Home. It takes you from a topic to
 finished book files in six steps, with one thing to do in each step:
 
 1. **Choose a topic.** Pick a niche you researched, or type a new topic. A
@@ -48,7 +78,7 @@ Manuscript Editor, Cover Studio) stay for fine control and show the same book.
 
 ## Coloring book (the app draws the pages)
 
-**Coloring book** is the second page in the menu. The app draws coloring
+**Coloring book** is the third page in the menu. The app draws coloring
 pages itself, with its own pattern engine. Nothing is downloaded, no AI model
 or account is needed, and it works on any computer.
 
@@ -272,7 +302,7 @@ the files KDP asks for, then checks those files. Nothing is uploaded anywhere.
 | Initial models | `user_settings`, `audit_logs`, `ai_usage`, `niches`, `research_sources`, `competitors`, `projects` (UUID project IDs, 13 publication statuses). Unknown ratings, review counts and prices stay empty, never zero. Money is stored as integers. |
 | Schema upgrades | `kdp_autopilot/db/migrations.py`: versioned upgrades, automatic SQLite backup before any pending migration, refusal to touch unknown or newer databases. |
 | App shell | `app.py` + `kdp_autopilot/ui/`: Streamlit app with the 13 navigation sections from the spec plus System Health. Responsive layout for desktop and iPhone browsers. |
-| Dashboard | Live counts from the database, external AI spend, system status and build progress. |
+| Dashboard | Live counts from the database, external AI spend, system status and build progress. Replaced by the Home page in v0.11.0. |
 | System Health | Python version, packages, data folder, database connection, foreign keys, schema version and cost control, each PASS / WARNING / FAIL / NOT_EVALUABLE, plus the recent audit log. |
 | Settings | Read-only view of the effective configuration and cost limits. |
 | Tests | 63 automated tests (pytest), synthetic data only, no network. |
@@ -617,7 +647,7 @@ Older databases upgrade automatically on first start, after a backup.
 
 ## Test results
 
-Phase 8: `python -m pytest` on Python 3.13 with the same packages: **582 passed**. With the best-seller list paste: **613 passed**. With the Create a book page: **637 passed**. With the Coloring book maker: **696 passed** (59 new: the pattern engine, the print files and their checks, the service, a v7 to v8 upgrade and a headless test of the page). With coloring books in the KDP Listing Builder and Publishing Manager: **743 passed** (47 new: the coloring listing draft and checks, approval and its cancellation when anything changes, the KDP steps, checklist, ASIN and package, a v8 to v9 upgrade and headless tests of both pages).
+Phase 8: `python -m pytest` on Python 3.13 with the same packages: **582 passed**. With the best-seller list paste: **613 passed**. With the Create a book page: **637 passed**. With the Coloring book maker: **696 passed** (59 new: the pattern engine, the print files and their checks, the service, a v7 to v8 upgrade and a headless test of the page). With coloring books in the KDP Listing Builder and Publishing Manager: **743 passed** (47 new: the coloring listing draft and checks, approval and its cancellation when anything changes, the KDP steps, checklist, ASIN and package, a v8 to v9 upgrade and headless tests of both pages). With the premium look and Home page (v0.11.0): **753 passed** (10 new: every book's stage and next step, the publishing status after approval, coloring book steps, recent activity in plain words, the sales summary, the grouped menu, escaping of book titles, and headless tests of the Home page and its Continue button; three updated because the Dashboard is now called Home).
 
 The 525 tests from Phases 1-7 still pass (three were updated: the Dashboard
 test now signs in first, the Settings test expects the new backup button, and

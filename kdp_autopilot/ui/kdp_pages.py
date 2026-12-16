@@ -32,6 +32,7 @@ from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui import coloring_kdp_pages as ckp
 from kdp_autopilot.ui.pages import STATUS_BADGE
 from kdp_autopilot.ui.research_pages import _flash, _show_flash, _validation_message
+from kdp_autopilot.ui import theme
 
 TOKEN_KEY = "owner_session_token"
 NO_PUBLISH = ("This app never submits or publishes anything and never connects to Amazon or KDP. You upload the "
@@ -84,6 +85,7 @@ def render_listing_builder(ctx: AppContext) -> None:
     project_id = _projects(ctx, "lb_project", approved_only=True)
     if project_id is None:
         st.info("No book has an approved manuscript version yet. Approve one in the Manuscript Editor first.")
+        theme.link("create-book", "Easier: Create a book takes you there step by step", icon=":material/auto_stories:")
         _rules_editor(ctx)
         return
     root = ctx.settings.resolved_data_dir
@@ -325,6 +327,7 @@ def render_publishing_manager(ctx: AppContext) -> None:
     project_id = _projects(ctx, "pm_project", approved_only=False)
     if project_id is None:
         st.info("No book projects yet.")
+        theme.link("create-book", "Start a book on Create a book", icon=":material/auto_stories:")
         return
     root = ctx.settings.resolved_data_dir
     with session_scope(ctx.session_factory) as session:

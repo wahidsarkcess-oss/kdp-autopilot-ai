@@ -27,6 +27,7 @@ from kdp_autopilot.services import owner_auth as auth
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui.pages import STATUS_BADGE
 from kdp_autopilot.ui.research_pages import _flash, _validation_message
+from kdp_autopilot.ui import theme
 
 WRITTEN, COLORING = "written", "coloring"
 KIND_LABELS = {WRITTEN: "Written book", COLORING: "Coloring book"}
@@ -74,6 +75,7 @@ def render_coloring_listing(ctx: AppContext) -> None:
     book_id = _pick_book(ctx, "lbc_book")
     if book_id is None:
         st.info("Make a coloring book on the Coloring book page first.")
+        theme.link("coloring-book", "Make a coloring book", icon=":material/brush:")
         return
     root = ctx.settings.resolved_data_dir
     with session_scope(ctx.session_factory) as session:
@@ -215,6 +217,7 @@ def render_coloring_publishing(ctx: AppContext, signed_in: bool) -> None:
     book_id = _pick_book(ctx, "pmc_book")
     if book_id is None:
         st.info("Make a coloring book on the Coloring book page first.")
+        theme.link("coloring-book", "Make a coloring book", icon=":material/brush:")
         return
     root = ctx.settings.resolved_data_dir
     with session_scope(ctx.session_factory) as session:
