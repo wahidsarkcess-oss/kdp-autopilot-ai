@@ -12,10 +12,13 @@ python -m kdp_autopilot.deploy_check --network || (
   echo Not started on the network. Start the app with start.bat, set the owner password, then try again.
   pause & exit /b 1
 )
+set PORT=
+for /f %%P in ('python scripts\free_port.py --host 0.0.0.0') do set PORT=%%P
+if not defined PORT (echo. & echo The app could not find a free port. & pause & exit /b 1)
 echo.
-python scripts\lan_address.py 8501
+python scripts\lan_address.py %PORT%
 echo If Windows asks whether to allow Python through the firewall, allow PRIVATE networks only.
 echo Close this window to stop the app.
 echo.
-python -m streamlit run app.py --server.address 0.0.0.0 --server.port 8501
+python -m streamlit run app.py --server.address 0.0.0.0 --server.port %PORT%
 pause

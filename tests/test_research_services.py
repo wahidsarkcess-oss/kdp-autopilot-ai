@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 
 from kdp_autopilot.db.models import AuditLog, Competitor, CompetitorSnapshot, NicheEvidence, ResearchSource
 from kdp_autopilot.db.session import session_scope
-from kdp_autopilot.domain.enums import BookFormat, ScoreFactor, ScoreStatus, SourceType
+from kdp_autopilot.domain.enums import BookFormat, BsrStore, ScoreFactor, ScoreStatus, SourceType
 from kdp_autopilot.research.csv_import import parse_competitor_csv
 from kdp_autopilot.research.schemas import CompetitorInput, EvidenceInput, PublicSourceInput, ScoringWeights, DEFAULT_WEIGHTS
 from kdp_autopilot.services import opportunities, research
@@ -232,3 +232,43 @@ def test_check_constraints_on_new_tables(session_factory):
             with session_scope(session_factory) as s:
                 s.add(row)
                 s.flush()
+
+
+# --- v0.13: re-pasting a list keeps what the owner typed -----------------------------
+
+def test_repaste_without_rank_keeps_the_typed_rank_and_the_owner_notes(session_factory):
+    niche_id = _niche(session_factory)
+    first = datetime.now(timezone.utc) - timedelta(days=2)
+    later = first + timedelta(days=1)
+    with session_scope(session_factory) as s:
+        research.save_competitor(s, niche_id, CompetitorInput(
+            title="Synthetic Animal Coloring", author="Avery Author", book_format=BookFormat.PAPERBACK,
+            best_sellers_rank=1234, notes="MY OWN NOTE", captured_at=first))
+    with session_scope(session_factory) as s:
+        research.import_pasted_list(s, niche_id, [CompetitorInput(
+            title="Synthetic Animal Coloring", author="Avery Author", rating=4.5, list_position=3,
+            list_name="Best Sellers in Coloring", import_note="#3 on Best Sellers in Coloring, captured.",
+            captured_at=later)], list_name="Best Sellers in Coloring", source_url=None, captured_at=later)
+    with session_scope(session_factory) as s:
+        (book,) = research.list_competitors(s, niche_id)
+        assert book.notes == "MY OWN NOTE"
+        assert book.import_note.startswith("#3 on Best Sellers")
+        assert book.best_sellers_rank == 1234  # a paste with no rank leaves the typed rank alone
+        assert book.bsr_store == BsrStore.BOOKS
+        assert book.list_position == 3 and book.list_name == "Best Sellers in Coloring"
+        assert book.rating == 4.5
+        latest = max(book.snapshots, key=lambda x: x.captured_at)
+        assert latest.list_position == 3 and latest.best_sellers_rank is None  # the history shows what was seen
+
+
+def test_kindle_and_books_ranks_keep_their_store(session_factory):
+    niche_id = _niche(session_factory)
+    with session_scope(session_factory) as s:
+        research.save_competitor(s, niche_id, CompetitorInput(
+            title="Synthetic Kindle Book", book_format=BookFormat.KINDLE, best_sellers_rank=900))
+        research.save_competitor(s, niche_id, CompetitorInput(
+            title="Synthetic Paper Book", book_format=BookFormat.PAPERBACK, best_sellers_rank=900,
+            bsr_store=BsrStore.KINDLE_STORE))
+    with session_scope(session_factory) as s:
+        stores = {c.title: c.bsr_store for c in research.list_competitors(s, niche_id)}
+    assert stores == {"Synthetic Kindle Book": BsrStore.KINDLE_STORE, "Synthetic Paper Book": BsrStore.KINDLE_STORE}

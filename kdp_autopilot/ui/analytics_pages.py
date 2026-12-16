@@ -147,8 +147,8 @@ def _dashboard(ctx: AppContext) -> None:
                "Estimated royalties": profit["estimated_royalty_micros"].map(_to_float)})
         fig = px.bar(chart, x="Month", y=["Estimated royalties", "Expenses", "Estimated profit"], barmode="group",
                      title="Net profit estimate by month (USD; gaps are unknown months)")
-        st.plotly_chart(fig, use_container_width=True, key="chart_profit")
-        st.dataframe(_show_profit(profit), hide_index=True, use_container_width=True)
+        st.plotly_chart(fig, width="stretch", key="chart_profit")
+        st.dataframe(_show_profit(profit), hide_index=True, width="stretch")
 
     if chosen.empty:
         st.info("No sales lines match these filters.")
@@ -159,9 +159,9 @@ def _dashboard(ctx: AppContext) -> None:
         fig = px.line(mc.assign(Month=mc["month"].astype(str), Royalties=mc["estimated_royalty_micros"]
                                 .map(_to_float)), x="Month", y="Royalties", markers=True,
                       title=f"Revenue trend: estimated royalties by month ({currency})")
-        st.plotly_chart(fig, use_container_width=True, key="chart_trend")
+        st.plotly_chart(fig, width="stretch", key="chart_trend")
     st.markdown("**Monthly performance**")
-    st.dataframe(_show_perf(monthly, "month"), hide_index=True, use_container_width=True)
+    st.dataframe(_show_perf(monthly, "month"), hide_index=True, width="stretch")
     if dropped:
         st.caption(f"{dropped} daily line(s) are left out of monthly figures because monthly lines cover the same "
                    "book and month.")
@@ -176,8 +176,8 @@ def _dashboard(ctx: AppContext) -> None:
                                Ordered=du["units_ordered"].astype("Float64")),
                      x="Day", y=["Units", "Ordered"], title="Units per day (royalty report net units and orders "
                                                             "report units are separate series)")
-        st.plotly_chart(fig, use_container_width=True, key="chart_daily")
-        st.dataframe(_show_perf(day, "period_start"), hide_index=True, use_container_width=True)
+        st.plotly_chart(fig, width="stretch", key="chart_daily")
+        st.dataframe(_show_perf(day, "period_start"), hide_index=True, width="stretch")
 
     left, right = st.columns(2)
     books_table = agg.by_book(chosen, rates)
@@ -186,24 +186,24 @@ def _dashboard(ctx: AppContext) -> None:
         if not bc.empty:
             fig = px.bar(bc.assign(Royalties=bc["estimated_royalty_micros"].map(_to_float)), x="book", y="Royalties",
                          title=f"Royalties by title ({currency})", labels={"book": "Book"})
-            st.plotly_chart(fig, use_container_width=True, key="chart_books")
+            st.plotly_chart(fig, width="stretch", key="chart_books")
     formats_table = agg.by_format(chosen, rates)
     fc = formats_table[formats_table["currency"] == currency]
     with right:
         if not fc.empty:
             fig = px.bar(fc.assign(Royalties=fc["estimated_royalty_micros"].map(_to_float)), x="book_format",
                          y="Royalties", title=f"Format comparison ({currency})", labels={"book_format": "Format"})
-            st.plotly_chart(fig, use_container_width=True, key="chart_formats")
+            st.plotly_chart(fig, width="stretch", key="chart_formats")
     st.markdown("**Book comparison**")
-    st.dataframe(_show_perf(books_table, "book"), hide_index=True, use_container_width=True)
+    st.dataframe(_show_perf(books_table, "book"), hide_index=True, width="stretch")
     st.markdown("**Formats**")
-    st.dataframe(_show_perf(formats_table, "book_format"), hide_index=True, use_container_width=True)
+    st.dataframe(_show_perf(formats_table, "book_format"), hide_index=True, width="stretch")
     st.markdown("**Marketplaces**")
     st.dataframe(_show_perf(agg.by_marketplace(chosen, rates), "marketplace"), hide_index=True,
-                 use_container_width=True)
+                 width="stretch")
     st.markdown("**Best-performing niches**")
     st.caption("A book counts under a niche once its sales lines are matched to a book project (see Books).")
-    st.dataframe(_show_perf(agg.by_niche(chosen, rates), "niche"), hide_index=True, use_container_width=True)
+    st.dataframe(_show_perf(agg.by_niche(chosen, rates), "niche"), hide_index=True, width="stretch")
     st.markdown("**Expenses by category**")
     by_cat = agg.expenses_by(exp, ["category"])
     if by_cat.empty:
@@ -212,7 +212,7 @@ def _dashboard(ctx: AppContext) -> None:
         st.dataframe(by_cat.assign(category=by_cat["category"].map(
             lambda c: EXPENSE_CATEGORY_LABELS.get(ExpenseCategory(c), c)),
             amount=[_money(a, c) for a, c in zip(by_cat["amount_micros"], by_cat["currency"])])[
-            ["category", "currency", "amount", "entries"]], hide_index=True, use_container_width=True)
+            ["category", "currency", "amount", "entries"]], hide_index=True, width="stretch")
 
 
 def _to_float(value):
@@ -301,11 +301,11 @@ def _imports(ctx: AppContext) -> None:
     if preview.errors:
         with st.expander(f"Rows that will not be imported ({len(preview.errors)})"):
             st.dataframe(pd.DataFrame([{"Row": e.row, "Problem": e.message} for e in preview.errors[:200]]),
-                         hide_index=True, use_container_width=True)
+                         hide_index=True, width="stretch")
     policy = None
     if conflicts:
         st.markdown("**These lines are already counted with different figures from an earlier report.**")
-        st.dataframe(pd.DataFrame(conflicts), hide_index=True, use_container_width=True)
+        st.dataframe(pd.DataFrame(conflicts), hide_index=True, width="stretch")
         choice = st.radio("Which figures should count?", ["Use the figures in this file",
                                                           "Keep the figures already counted"],
                           index=None, key="sales_policy")
@@ -344,7 +344,7 @@ def _import_history(ctx: AppContext) -> None:
     if not rows:
         st.caption("No reports imported yet.")
         return
-    st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
     active = [r["ID"] for r in rows if r["Status"] == "Active"]
     if not active:
         return
@@ -390,7 +390,7 @@ def _royalties(ctx: AppContext) -> None:
     if rates:
         st.dataframe(pd.DataFrame([{"Month": m.strftime("%b %Y"), "Marketplace": mk, "Rate": f"{r} {c}",
                                     "Note": n or ""} for _, m, mk, c, r, n in rates]),
-                     hide_index=True, use_container_width=True)
+                     hide_index=True, width="stretch")
         names = {i: f"{m:%b %Y} · {mk}" for i, m, mk, *_ in rates}
         c1, c2 = st.columns([3, 1])
         rate_id = c1.selectbox("Rate to delete", list(names), format_func=names.get, key="rate_del")
@@ -431,7 +431,7 @@ def _royalties(ctx: AppContext) -> None:
     if rows:
         st.dataframe(pd.DataFrame([{"Royalty month": m.strftime("%b %Y"), "Marketplace": mk,
                                     "Amount": _money(a, c), "Paid on": str(d or "-"), "Reference": r or ""}
-                                   for _, m, mk, c, a, d, r in rows]), hide_index=True, use_container_width=True)
+                                   for _, m, mk, c, a, d, r in rows]), hide_index=True, width="stretch")
         names = {i: f"{m:%b %Y} · {mk} · {_money(a, c)}" for i, m, mk, c, a, *_ in rows}
         c1, c2 = st.columns([3, 1])
         pay_id = c1.selectbox("Payment to delete", list(names), format_func=names.get, key="pay_del")
@@ -459,7 +459,7 @@ def _royalties(ctx: AppContext) -> None:
         st.dataframe(pd.DataFrame({"Period": shown["period_start"].astype(str), "Book": shown["book"],
                                    "Marketplace": shown["marketplace"], "Format": shown["book_format"],
                                    "Status": shown["status"], "Detail": shown["detail"]}),
-                     hide_index=True, use_container_width=True)
+                     hide_index=True, width="stretch")
 
 
 def _ledger_import(ctx: AppContext, upload, parser, importer, key: str) -> None:
@@ -473,7 +473,7 @@ def _ledger_import(ctx: AppContext, upload, parser, importer, key: str) -> None:
         st.warning(note)
     if preview.errors:
         st.dataframe(pd.DataFrame([{"Row": e.row, "Problem": e.message} for e in preview.errors[:200]]),
-                     hide_index=True, use_container_width=True)
+                     hide_index=True, width="stretch")
     if st.button("Import these rows", disabled=not preview.rows, key=f"{key}_import_btn"):
         with session_scope(ctx.session_factory) as session:
             result = importer(session, preview)
@@ -524,7 +524,7 @@ def _expenses(ctx: AppContext) -> None:
         return
     st.dataframe(pd.DataFrame([{"Date": str(d), "Amount": _money(a, c), "Category": EXPENSE_CATEGORY_LABELS[cat],
                                 "Book": book_names.get(p, p), "Description": desc, "Vendor": ven or ""}
-                               for _, d, a, c, cat, p, desc, ven in rows]), hide_index=True, use_container_width=True)
+                               for _, d, a, c, cat, p, desc, ven in rows]), hide_index=True, width="stretch")
     names = {r[0]: f"{r[1]} · {_money(r[2], r[3])} · {r[6][:40]}" for r in rows}
     expense_id = st.selectbox("Expense to change or delete", list(names), format_func=names.get, key="exp_pick")
     current = next(r for r in rows if r[0] == expense_id)
@@ -574,12 +574,12 @@ def _books(ctx: AppContext) -> None:
     if links:
         st.dataframe(pd.DataFrame([{"ASIN or ISBN": k, "Book": projects.get(link.project_id, link.project_id),
                                     "Matched by": link.how} for k, link in sorted(links.items())]),
-                     hide_index=True, use_container_width=True)
+                     hide_index=True, width="stretch")
     if unlinked:
         st.markdown("**Not matched to a book yet**")
         st.dataframe(pd.DataFrame(unlinked).rename(columns={"identifier": "ASIN or ISBN", "title": "Title in report",
                                                             "lines": "Lines"}), hide_index=True,
-                     use_container_width=True)
+                     width="stretch")
     if not projects:
         st.info("Make a book first (Create a book, Coloring book, Puzzle book or Journal and planner) to match "
                 "report lines to it.")

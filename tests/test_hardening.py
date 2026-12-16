@@ -217,3 +217,34 @@ def test_layouts_stay_narrow_enough_for_a_phone():
             assert len(spec.split(",")) <= 4, path.name
     shell = (PACKAGE / "ui" / "shell.py").read_text("utf-8")
     assert 'initial_sidebar_state="auto"' in shell  # the menu folds away on a phone
+
+
+def test_free_port_skips_a_busy_port(capsys):
+    import importlib.util
+    import socket
+
+    spec = importlib.util.spec_from_file_location("free_port", SCRIPTS / "free_port.py")
+    free_port = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(free_port)
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as busy:
+        busy.bind(("127.0.0.1", 0))
+        busy.listen()
+        taken = busy.getsockname()[1]
+        assert not free_port.port_is_free(taken)
+        assert free_port.main(["--first", str(taken), "--last", str(taken)]) == 1
+        assert "all in use" in capsys.readouterr().err
+        found = free_port.find_free_port(taken, taken + 20)
+        assert found is not None and found != taken
+        assert free_port.main(["--first", str(taken), "--last", str(taken + 20)]) == 0
+        out = capsys.readouterr()
+        assert out.out.strip() == str(found) and "already in use" in out.err
+
+
+def test_start_scripts_pick_a_free_port():
+    for name in ("start.bat", "start-home-wifi.bat"):
+        text = _bat(name)
+        assert "scripts\\free_port.py" in text and "--server.port %PORT%" in text and "8501 " not in text
+    assert "--host 0.0.0.0" in _bat("start-home-wifi.bat")
+    run_sh = (SCRIPTS / "run.sh").read_text("utf-8")
+    assert "scripts/free_port.py" in run_sh and '--server.port "$PORT"' in run_sh

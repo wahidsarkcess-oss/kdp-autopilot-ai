@@ -140,7 +140,7 @@ def test_upgrade_v1_to_v2_keeps_data_and_backs_up(tmp_path):
     engine = create_db_engine(db)
     result = upgrade_database(engine, db, tmp_path / "backups")
     # Phases 3 to 7 added v3 to v7, so a v1 database now gets every upgrade after one backup.
-    assert result.from_version == 1 and result.applied == (2, 3, 4, 5, 6, 7, 8, 9, 10) and result.to_version == LATEST_VERSION == 10
+    assert result.from_version == 1 and result.applied == (2, 3, 4, 5, 6, 7, 8, 9, 10, 11) and result.to_version == LATEST_VERSION == 11
     assert result.backup_path is not None and "pre-v2" in result.backup_path.name
     with engine.connect() as conn:
         row = conn.execute(text("SELECT title, rating, asin, best_sellers_rank FROM competitors")).one()
@@ -215,7 +215,7 @@ def test_upgrade_v2_to_v3_keeps_projects_and_adds_book_factory(tmp_path):
     _make_v2_database(db, tmp_path)
     engine = create_db_engine(db)
     result = upgrade_database(engine, db, tmp_path / "backups")
-    assert result.from_version == 2 and result.applied == (3, 4, 5, 6, 7, 8, 9, 10)
+    assert result.from_version == 2 and result.applied == (3, 4, 5, 6, 7, 8, 9, 10, 11)
     assert result.backup_path is not None and "pre-v3" in result.backup_path.name
     with engine.connect() as conn:
         row = conn.execute(text("SELECT working_title, status, niche_id, opportunity_score_id FROM projects")).one()
@@ -263,3 +263,68 @@ def test_upgrade_v3_to_v4_adds_quality_tables_and_keeps_data(tmp_path):
         with engine.begin() as conn:
             conn.execute(text("DELETE FROM compliance_declarations"))
     engine.dispose()
+
+
+# --- v11: research history -----------------------------------------------------------
+
+def _make_v10_database(path, settings):
+    from tests.phase_db import make_like_v10
+    engine = create_db_engine(path)
+    upgrade_database(engine, path, settings.backup_dir)
+    engine.dispose()
+    with sqlite3.connect(path) as con:
+        make_like_v10(con)
+        con.execute("INSERT INTO niches (id, name, marketplace, created_at, updated_at) "
+                    "VALUES (1, 'v10 niche', 'amazon.com', '2026-12-01', '2026-12-01')")
+        con.execute("INSERT INTO research_sources (id, niche_id, source_type, captured_at, created_at, updated_at) "
+                    "VALUES (1, 1, 'MANUAL_ENTRY', '2026-12-10 00:00:00', '2026-12-10', '2026-12-10')")
+        rows = [
+            (1, "Listed book", "#3 on Best Sellers in Nursing, captured 2026-12-10.", 5000),
+            (2, "Owner book", "I like this cover", None),
+            (3, "Search book", "Position 2 in pasted Amazon search results (not a sales rank), captured 2026-12-10.",
+             None),
+            (4, "Unnamed list", "#7 on a pasted Amazon best-seller list, captured 2026-12-10. "
+             "Number of ratings was shown rounded on the page.", None),
+        ]
+        for cid, title, note, bsr in rows:
+            con.execute("INSERT INTO competitors (id, niche_id, research_source_id, title, currency, captured_at, "
+                        "notes, best_sellers_rank, created_at, updated_at) VALUES (?, 1, 1, ?, 'USD', "
+                        "'2026-12-10 00:00:00', ?, ?, '2026-12-10', '2026-12-10')", (cid, title, note, bsr))
+            con.execute("INSERT INTO competitor_snapshots (competitor_id, research_source_id, captured_at, currency, "
+                        "best_sellers_rank, created_at) VALUES (?, 1, '2026-12-10 00:00:00', 'USD', ?, '2026-12-10')",
+                        (cid, bsr))
+
+
+def test_upgrade_v10_to_v11_moves_list_notes_and_keeps_owner_notes(tmp_path, settings):
+    db = tmp_path / "v10.db"
+    try:
+        _make_v10_database(db, settings)
+    except sqlite3.IntegrityError as exc:  # pragma: no cover - shows a broken fixture clearly
+        pytest.fail(f"fixture insert failed: {exc}")
+    engine = create_db_engine(db)
+    result = upgrade_database(engine, db, tmp_path / "backups")
+    assert result.from_version == 10 and result.applied == (11,)
+    with engine.connect() as conn:
+        rows = {r[0]: tuple(r[1:]) for r in conn.execute(text(
+            "SELECT id, notes, import_note IS NOT NULL, list_position, list_name, bsr_observed_at IS NOT NULL "
+            "FROM competitors"))}
+        snaps = {r[0]: r[1] for r in conn.execute(text(
+            "SELECT competitor_id, list_position FROM competitor_snapshots"))}
+    assert rows[1] == (None, True, 3, "Best Sellers in Nursing", True)
+    assert rows[2] == ("I like this cover", False, None, None, False)  # the owner's own note stays put
+    assert rows[3] == (None, True, None, None, False)  # a search position is not a list place
+    assert rows[4] == (None, True, 7, None, False)
+    assert snaps == {1: 3, 2: None, 3: None, 4: 7}
+    engine.dispose()
+
+
+def test_v10_upgrade_matches_a_fresh_database(tmp_path, settings):
+    db = tmp_path / "v10.db"
+    _make_v10_database(db, settings)
+    upgraded = create_db_engine(db)
+    upgrade_database(upgraded, db, tmp_path / "backups")
+    fresh_path = tmp_path / "fresh.db"
+    fresh = create_db_engine(fresh_path)
+    upgrade_database(fresh, fresh_path, tmp_path / "b2")
+    assert _describe(upgraded) == _describe(fresh)
+    upgraded.dispose(); fresh.dispose()

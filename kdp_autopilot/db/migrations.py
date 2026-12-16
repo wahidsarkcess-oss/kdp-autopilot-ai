@@ -24,6 +24,7 @@ Adding a migration (later phases)
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -185,6 +186,68 @@ def _v10_puzzle_and_journal_books(connection: Connection) -> None:
     models.MakerIdentifier.__table__.create(connection, checkfirst=True)
 
 
+_BSR_STORE_CHECK = "CHECK (bsr_store IN ('BOOKS', 'KINDLE_STORE', 'AUDIBLE'))"
+_V11_COLUMNS = (
+    ("competitors", "import_note", "TEXT"),
+    ("competitors", "list_position", "INTEGER CONSTRAINT ck_competitors_list_position_positive "
+                                     "CHECK (list_position IS NULL OR list_position >= 1)"),
+    ("competitors", "list_name", "VARCHAR(300)"),
+    ("competitors", "bsr_store", f"VARCHAR(12) CONSTRAINT ck_competitors_bsr_store {_BSR_STORE_CHECK}"),
+    ("competitors", "bsr_observed_at", "DATETIME"),
+    ("competitor_snapshots", "bsr_store", f"VARCHAR(12) CONSTRAINT ck_competitor_snapshots_bsr_store {_BSR_STORE_CHECK}"),
+    ("competitor_snapshots", "list_position", "INTEGER CONSTRAINT ck_competitor_snapshots_list_position_positive "
+                                              "CHECK (list_position IS NULL OR list_position >= 1)"),
+    ("competitor_snapshots", "list_name", "VARCHAR(300)"),
+)
+# Notes written by the best-seller list paste before v11 (see research.bestseller_paste.list_note).
+_OLD_LIST_NOTE = re.compile(
+    r"^(?:#(?P<rank>\d{1,4}) on (?P<name>.+?)|Position \d+ in pasted Amazon search results \(not a sales rank\)"
+    r"|Row \d+ of a pasted Amazon list), captured \d{4}-\d{2}-\d{2}\.(?: Number of ratings was shown rounded "
+    r"on the page\.)?$"
+)
+
+
+def _v11_research_history(connection: Connection) -> None:
+    """Keep owner notes, list positions and the store and date of each Best Sellers Rank.
+
+    Before v11 a pasted list wrote its own note into ``competitors.notes``. Notes that are exactly such a note
+    move to ``import_note`` (and their list position is read back out of them), so ``notes`` holds only what the
+    owner wrote. A note the owner wrote is never touched. Existing ranks get the date they were captured; their
+    store stays unknown, because it was never recorded.
+    """
+    for table, column, ddl in _V11_COLUMNS:
+        existing = {c["name"] for c in inspect(connection).get_columns(table)}
+        if column not in existing:
+            connection.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+    rows = connection.execute(text(
+        "SELECT id, notes, captured_at, research_source_id FROM competitors WHERE notes IS NOT NULL"
+    )).all()
+    for comp_id, notes, captured_at, source_id in rows:
+        match = _OLD_LIST_NOTE.match(notes.strip())
+        if not match:
+            continue
+        rank = int(match.group("rank")) if match.group("rank") else None
+        name = match.group("name")
+        if name == "a pasted Amazon best-seller list":
+            name = None
+        connection.execute(
+            text("UPDATE competitors SET import_note = :note, notes = NULL, list_position = :rank, "
+                 "list_name = :name WHERE id = :id"),
+            {"note": notes, "rank": rank, "name": name, "id": comp_id},
+        )
+        if rank is not None:  # the newest observation is the one that wrote this note
+            connection.execute(
+                text("UPDATE competitor_snapshots SET list_position = :rank, list_name = :name "
+                     "WHERE competitor_id = :id AND captured_at = :at "
+                     "AND (research_source_id IS :source OR research_source_id = :source)"),
+                {"rank": rank, "name": name, "id": comp_id, "at": captured_at, "source": source_id},
+            )
+    connection.execute(text(
+        "UPDATE competitors SET bsr_observed_at = captured_at "
+        "WHERE best_sellers_rank IS NOT NULL AND bsr_observed_at IS NULL"
+    ))
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(1, "Phase 1 baseline: settings, audit, AI usage, niches, research, competitors, projects", _baseline),
     Migration(
@@ -228,6 +291,8 @@ MIGRATIONS: tuple[Migration, ...] = (
               _v9_coloring_publishing),
     Migration(10, "Puzzle books and journals: book kind and options on coloring_books, sales links to these books",
               _v10_puzzle_and_journal_books),
+    Migration(11, "Research history: owner notes kept apart from list notes, best-seller list position and "
+                  "list name, Best Sellers Rank store and date", _v11_research_history),
 )
 LATEST_VERSION = MIGRATIONS[-1].version
 

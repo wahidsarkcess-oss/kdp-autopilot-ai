@@ -13,8 +13,10 @@ from pydantic import ValidationError
 
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.domain.enums import (
+    BSR_STORE_LABELS,
     SCORE_FACTOR_LABELS,
     BookFormat,
+    BsrStore,
     Recommendation,
     ScoreFactor,
     ScoreStatus,
@@ -43,6 +45,7 @@ from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui import theme
 
 FORMAT_OPTIONS = [None] + list(BookFormat)
+BSR_STORE_OPTIONS = [None] + list(BsrStore)
 REC_TEXT = {
     Recommendation.PURSUE: ":green-badge[PURSUE]",
     Recommendation.INVESTIGATE_FURTHER: ":orange-badge[INVESTIGATE FURTHER]",
@@ -213,6 +216,10 @@ def _bestseller_paste(ctx: AppContext, niche_id: int | None) -> None:
             paste.COL_BSR: st.column_config.NumberColumn(
                 paste.COL_BSR, min_value=1, step=1,
                 help="Optional. The 'Best Sellers Rank' number from the book's own page, for example 12345"),
+            paste.COL_BSR_STORE: st.column_config.SelectboxColumn(
+                paste.COL_BSR_STORE, options=paste.BSR_STORE_CHOICES,
+                help="Where that rank is counted: Books (print), Kindle Store or Audible. Ranks from different "
+                     "stores are never compared with each other."),
             paste.COL_NOTES: st.column_config.TextColumn(paste.COL_NOTES),
         },
     )
@@ -346,8 +353,11 @@ def _add_competitor_form(ctx: AppContext, niche_id: int) -> None:
         price = c3.number_input("Price (USD)", min_value=0.0, max_value=1000.0, value=None, step=0.01, format="%.2f")
         rating = c4.number_input("Rating (0-5)", min_value=0.0, max_value=5.0, value=None, step=0.1, format="%.1f")
         reviews = c5.number_input("Number of ratings/reviews", min_value=0, value=None, step=1)
-        c6, c7, c8 = st.columns(3)
+        c6, c9, c7, c8 = st.columns(4)
         bsr = c6.number_input("Best Sellers Rank", min_value=1, value=None, step=1)
+        store = c9.selectbox("Rank is in", BSR_STORE_OPTIONS,
+                             format_func=lambda v: "Match the format" if v is None else BSR_STORE_LABELS[v],
+                             help="The store named next to the rank, for example '#12,345 in Books'")
         pages = c7.number_input("Pages", min_value=1, max_value=5000, value=None, step=1)
         published = c8.date_input("Publication date", value=None, min_value=date(1900, 1, 1))
         captured = st.date_input("Date you checked the page", value="today", max_value="today")
@@ -359,7 +369,7 @@ def _add_competitor_form(ctx: AppContext, niche_id: int) -> None:
         item = CompetitorInput(
             title=title, author=author, book_format=book_format, category=category,
             price_usd=None if price is None else f"{price:.2f}", rating=rating, review_count=reviews,
-            best_sellers_rank=bsr, page_count=pages, publication_date=published, amazon_url=url,
+            best_sellers_rank=bsr, bsr_store=store, page_count=pages, publication_date=published, amazon_url=url,
             captured_at=_as_datetime(captured), notes=notes,
         )
     except ValidationError as exc:
@@ -378,8 +388,9 @@ def _add_competitor_form(ctx: AppContext, niche_id: int) -> None:
 
 def _csv_template() -> str:
     return (
-        "title,author,format,category,price,rating,reviews,bsr,pages,publication_date,url,captured_at,notes\n"
-        "Example Book Title,Example Author,paperback,Medical Education,14.99,4.4,215,48210,180,2024-05-01,,"
+        "title,author,format,category,price,rating,reviews,bsr,bsr_store,list_position,pages,publication_date,url,"
+        "captured_at,notes\n"
+        "Example Book Title,Example Author,paperback,Medical Education,14.99,4.4,215,48210,books,,180,2024-05-01,,"
         f"{datetime.now(timezone.utc).date().isoformat()},Replace this row with your own research\n"
     )
 
@@ -447,6 +458,8 @@ def _competitor_list(ctx: AppContext, niche_id: int) -> None:
             {"ID": c.id, "Title": c.title, "Author": c.author, "ASIN": c.asin,
              "Format": c.book_format.value if c.book_format else None, "Price": _money(c.price_cents),
              "Rating": c.rating, "Reviews": c.review_count, "BSR": c.best_sellers_rank,
+             "BSR in": BSR_STORE_LABELS[c.bsr_store] if c.best_sellers_rank and c.bsr_store else None,
+             "List #": c.list_position,
              "Captured": c.captured_at.strftime("%Y-%m-%d"), "Observations": len(c.snapshots),
              "Link": c.amazon_url}
             for c in comps
@@ -469,16 +482,23 @@ def _competitor_detail(ctx: AppContext, competitor_id: int) -> None:
         if comp is None:
             st.warning("That competitor no longer exists.")
             return
-        details = {k: getattr(comp, k) for k in ("title", "author", "book_format", "category", "page_count", "notes")}
+        details = {k: getattr(comp, k) for k in ("title", "author", "book_format", "category", "page_count", "notes",
+                                                 "import_note", "list_name")}
         history = [
             {"Captured": s.captured_at.strftime("%Y-%m-%d"), "Price": _money(s.price_cents), "Rating": s.rating,
              "Reviews": s.review_count, "BSR": s.best_sellers_rank,
+             "BSR in": BSR_STORE_LABELS[s.bsr_store] if s.best_sellers_rank and s.bsr_store else None,
+             "List #": s.list_position,
              "Source": s.research_source.source_type.value if s.research_source else None}
             for s in research.competitor_history(session, competitor_id)
         ]
+    if details["import_note"]:
+        st.caption(f"From the last import: {details['import_note']}")
     st.subheader("Observation history")
     st.dataframe(history, hide_index=True, width="stretch")
-    ranks = [(h["Captured"], h["BSR"]) for h in history if h["BSR"] is not None]
+    ranked = [h for h in history if h["BSR"] is not None]
+    store = ranked[-1]["BSR in"] if ranked else None
+    ranks = [(h["Captured"], h["BSR"]) for h in ranked if h["BSR in"] == store]  # one store per chart
     if len(ranks) >= 2:
         st.line_chart({"Best Sellers Rank": {d: r for d, r in ranks}}, x_label="Captured", y_label="BSR (lower is better)")
     st.caption("To record new prices, ratings or rank, add the book again (same link or ASIN) on the Add a book tab.")

@@ -35,7 +35,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from kdp_autopilot.domain.enums import BookFormat
+from kdp_autopilot.domain.enums import BSR_STORE_LABELS, BookFormat, BsrStore, parse_bsr_store
 from kdp_autopilot.research.amazon_urls import AmazonUrlError, clean_page_url
 from kdp_autopilot.research.schemas import CompetitorInput
 
@@ -149,6 +149,7 @@ class PastedBook:
     format_text: str | None = None
     price_usd: Decimal | None = None
     overall_bsr: int | None = None  # only when the pasted text shows "#12,345 in Books" for this book
+    bsr_store: BsrStore | None = None  # the store named next to that rank (Books, Kindle Store, Audible)
     sponsored: bool = False
     duplicate_of: int | None = None  # position of an earlier row with the same title and author
     problems: list[str] = field(default_factory=list)
@@ -306,6 +307,7 @@ def _read_block(lines: list[str], *, position: int, list_rank: int | None, spons
     fmt_text: str | None = None
     price: Decimal | None = None
     overall_bsr: int | None = None
+    bsr_store: BsrStore | None = None
     problems: list[str] = []
     structured = False  # once rating/format/price appear, later plain text is not title or author
     foreign_money = False
@@ -316,6 +318,7 @@ def _read_block(lines: list[str], *, position: int, list_rank: int | None, spons
         if bsr:
             if overall_bsr is None:
                 overall_bsr = int(bsr.group(1).replace(",", ""))
+                bsr_store = _store_from_text(bsr.group(2))
             continue
         if line.lower() == "sponsored" or line.lower().startswith("sponsored "):
             sponsored = True
@@ -421,8 +424,17 @@ def _read_block(lines: list[str], *, position: int, list_rank: int | None, spons
     return PastedBook(
         position=position, list_rank=list_rank, title=title, author=author, rating=rating, rating_count=count,
         rating_count_rounded=rounded, book_format=fmt, format_text=fmt_text, price_usd=price,
-        overall_bsr=overall_bsr, sponsored=sponsored, problems=problems,
+        overall_bsr=overall_bsr, bsr_store=bsr_store, sponsored=sponsored, problems=problems,
     )
+
+
+def _store_from_text(name: str) -> BsrStore:
+    name = name.lower()
+    if name.startswith("kindle"):
+        return BsrStore.KINDLE_STORE
+    if name.startswith("audible"):
+        return BsrStore.AUDIBLE
+    return BsrStore.BOOKS
 
 
 def _header_info(lines: list[str]) -> tuple[str | None, str | None]:
@@ -644,8 +656,10 @@ COL_RATINGS = "Ratings"
 COL_PRICE = "Price $"
 COL_FORMAT = "Format"
 COL_BSR = "Amazon BSR"
+COL_BSR_STORE = "BSR in"
 COL_NOTES = "Problems"
 FORMAT_CHOICES = ["", "Kindle", "Paperback", "Hardcover", "Audiobook", "Other"]
+BSR_STORE_CHOICES = [""] + list(BSR_STORE_LABELS.values())
 
 
 def preview_rows(preview: PastePreview) -> list[dict[str, Any]]:
@@ -663,6 +677,7 @@ def preview_rows(preview: PastePreview) -> list[dict[str, Any]]:
             COL_PRICE: None if b.price_usd is None else float(b.price_usd),
             COL_FORMAT: b.book_format.value.title() if b.book_format else "",
             COL_BSR: b.overall_bsr,
+            COL_BSR_STORE: BSR_STORE_LABELS[b.bsr_store] if b.bsr_store else "",
             COL_NOTES: "; ".join(b.problems) or None,
         })
     return rows
@@ -747,9 +762,12 @@ def rows_to_inputs(
                 rating=_cell(row.get(COL_STARS)),
                 review_count=count,
                 best_sellers_rank=_whole(row.get(COL_BSR)),
+                bsr_store=parse_bsr_store(_cell(row.get(COL_BSR_STORE))),
+                list_position=rank if isinstance(rank, int) and preview.mode == MODE_BESTSELLER else None,
+                list_name=preview.list_name if preview.mode == MODE_BESTSELLER else None,
                 captured_at=captured_at,
-                notes=list_note(list_rank=rank, row=row_no, list_name=preview.list_name, mode=preview.mode,
-                                captured=captured_at, rounded=still_rounded),
+                import_note=list_note(list_rank=rank, row=row_no, list_name=preview.list_name, mode=preview.mode,
+                                      captured=captured_at, rounded=still_rounded),
             )
         except (ValidationError, ValueError, TypeError) as exc:
             if isinstance(exc, ValidationError):
@@ -775,6 +793,8 @@ def clean_source_url(raw: str | None) -> str | None:
 
 __all__ = [
     "COL_BSR",
+    "COL_BSR_STORE",
+    "BSR_STORE_CHOICES",
     "COL_KEEP",
     "FORMAT_CHOICES",
     "RowProblem",

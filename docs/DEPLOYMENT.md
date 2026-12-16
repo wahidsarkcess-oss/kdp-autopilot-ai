@@ -18,7 +18,9 @@ a paid service, a hosting account or a subscription.
 
 1. Double-click `scripts\windows\start.bat` and keep the black window open.
 2. Your browser opens `http://localhost:8501`. If it does not, open that
-   address yourself.
+   address yourself. If port 8501 is already used (for example the app is
+   already open in another black window), the window says so and the app
+   uses the next free port, such as `http://localhost:8502`.
 3. **First time only:** the window shows a line like
    `One-time owner setup code: 3C31DD-3ED727-DD44BE`. Enter that code and
    choose an owner password (12 characters or more). This password is for

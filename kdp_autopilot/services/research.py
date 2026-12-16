@@ -23,6 +23,7 @@ OWNER = "owner"
 _MARKET_FIELDS = ("price_cents", "currency", "rating", "review_count", "best_sellers_rank")
 _DETAIL_FIELDS = (
     "title", "author", "book_format", "category", "page_count", "publication_date", "amazon_url", "asin", "notes",
+    "import_note",
 )
 
 
@@ -123,19 +124,29 @@ def _snapshot(competitor: Competitor, item: CompetitorInput, source: ResearchSou
     return CompetitorSnapshot(
         competitor=competitor, research_source=source, captured_at=captured_at, price_cents=item.price_cents,
         currency="USD", rating=item.rating, review_count=item.review_count,
-        best_sellers_rank=item.best_sellers_rank,
+        best_sellers_rank=item.best_sellers_rank, bsr_store=item.bsr_store,
+        list_position=item.list_position, list_name=item.list_name if item.list_position is not None else None,
     )
 
 
 def _apply_market(competitor: Competitor, item: CompetitorInput, captured_at: datetime,
                   source: ResearchSource | None) -> None:
-    # A new observation replaces the latest market values, including unknowns:
-    # if a field was not captured this time it becomes unknown, not stale.
+    # A new observation replaces the latest price, rating and number of ratings, including unknowns: if one was
+    # not captured this time it becomes unknown, not stale. The Best Sellers Rank is different: it is usually
+    # typed in by hand from the book's own page, so an observation without one (for example a fresh paste of
+    # the same list) keeps the last known rank together with the date it was seen. The snapshot still records
+    # exactly what this observation had.
     competitor.price_cents = item.price_cents
     competitor.currency = "USD"
     competitor.rating = item.rating
     competitor.review_count = item.review_count
-    competitor.best_sellers_rank = item.best_sellers_rank
+    if item.best_sellers_rank is not None:
+        competitor.best_sellers_rank = item.best_sellers_rank
+        competitor.bsr_store = item.bsr_store
+        competitor.bsr_observed_at = captured_at
+    if item.list_position is not None:
+        competitor.list_position = item.list_position
+        competitor.list_name = item.list_name
     competitor.captured_at = captured_at
     if source is not None:
         competitor.research_source = source
@@ -191,6 +202,13 @@ def save_competitor(
             if value is not None:
                 setattr(existing, f, value)
         _apply_market(existing, item, captured_at, source)
+    elif item.best_sellers_rank is not None and (
+        existing.bsr_observed_at is None or captured_at > _aware(existing.bsr_observed_at)
+    ):
+        # An older observation, but its rank is newer than the last known one (or there was none).
+        existing.best_sellers_rank = item.best_sellers_rank
+        existing.bsr_store = item.bsr_store
+        existing.bsr_observed_at = captured_at
     session.add(_snapshot(existing, item, source, captured_at))
     session.flush()
     record_audit(session, "competitor_observed", actor=actor, entity_type="competitor",

@@ -61,6 +61,50 @@ class BookFormat(str, Enum):
     OTHER = "OTHER"
 
 
+class BsrStore(str, Enum):
+    """Which Amazon store a Best Sellers Rank belongs to. Ranks in different stores are different scales."""
+
+    BOOKS = "BOOKS"  # "#12,345 in Books" (print books)
+    KINDLE_STORE = "KINDLE_STORE"  # "#12,345 in Kindle Store" (Paid or Free)
+    AUDIBLE = "AUDIBLE"  # "#12,345 in Audible Books & Originals"
+
+
+BSR_STORE_LABELS: dict[BsrStore, str] = {
+    BsrStore.BOOKS: "Books",
+    BsrStore.KINDLE_STORE: "Kindle Store",
+    BsrStore.AUDIBLE: "Audible",
+}
+
+
+def default_bsr_store(book_format: "BookFormat | None") -> "BsrStore | None":
+    """The store a book's overall rank is usually shown in, judged from its format (None when unknown)."""
+    if book_format is None:
+        return None
+    if book_format == BookFormat.KINDLE:
+        return BsrStore.KINDLE_STORE
+    if book_format == BookFormat.AUDIOBOOK:
+        return BsrStore.AUDIBLE
+    return BsrStore.BOOKS
+
+
+def parse_bsr_store(value: object) -> "BsrStore | None":
+    """Read a store name typed or imported by the owner (Books, Kindle Store, Audible). Blank is None."""
+    if value is None:
+        return None
+    if isinstance(value, BsrStore):
+        return value
+    text = str(value).strip().lower().replace("_", " ")
+    if not text or text == "nan":
+        return None
+    if text in ("books", "book", "print", "paperback", "hardcover"):
+        return BsrStore.BOOKS
+    if text.startswith("kindle") or text in ("ebook", "e-book"):
+        return BsrStore.KINDLE_STORE
+    if text.startswith("audible") or text.startswith("audio"):
+        return BsrStore.AUDIBLE
+    raise ValueError("BSR store must be Books, Kindle Store or Audible")
+
+
 class ScoreFactor(str, Enum):
     """The seven opportunity-scoring factors from the spec."""
 

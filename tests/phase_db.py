@@ -19,11 +19,52 @@ def _drop_tables(con: sqlite3.Connection, tables: tuple[str, ...]) -> None:
         con.execute(f"DROP TABLE IF EXISTS {table}")
 
 
+import re
+
+V11_COLUMNS = {
+    "competitors": ("import_note", "list_position", "list_name", "bsr_store", "bsr_observed_at"),
+    "competitor_snapshots": ("bsr_store", "list_position", "list_name"),
+}
+
+
+def _rebuild_without(con: sqlite3.Connection, table: str, columns: tuple[str, ...]) -> None:
+    """Rebuild a table without some columns and the checks that name them (SQLite cannot drop those)."""
+    create = con.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)).fetchone()[0]
+    indexes = [r[0] for r in con.execute(
+        "SELECT sql FROM sqlite_master WHERE type = 'index' AND tbl_name = ? AND sql IS NOT NULL", (table,))]
+    head, body = create.split("(", 1)
+    body = body.rsplit(")", 1)[0]
+    parts = [p.strip() for p in re.split(r",\s*\n", body)]
+    keep = [p for p in parts if not any(re.search(rf"\b{c}\b", p) for c in columns)]
+    kept_columns = [p.split()[0] for p in keep if not p.upper().startswith("CONSTRAINT")]
+    con.execute("PRAGMA foreign_keys = OFF")
+    con.execute(f"CREATE TABLE _old_{table} AS SELECT * FROM {table}")
+    con.execute(f"DROP TABLE {table}")
+    con.execute(f"{head}(\n\t" + ", \n\t".join(keep) + "\n)")
+    names = ", ".join(kept_columns)
+    con.execute(f"INSERT INTO {table} ({names}) SELECT {names} FROM _old_{table}")
+    con.execute(f"DROP TABLE _old_{table}")
+    for statement in indexes:
+        con.execute(statement)
+    con.execute("PRAGMA foreign_keys = ON")
+
+
+def make_like_v10(con: sqlite3.Connection) -> None:
+    """Remove the v11 research history columns (list position, list name, rank store, import notes)."""
+    for table, columns in V11_COLUMNS.items():
+        present = {row[1] for row in con.execute(f"PRAGMA table_info({table})")}
+        if present & set(columns):
+            _rebuild_without(con, table, columns)
+    con.execute("DELETE FROM schema_version WHERE version = 11")
+    con.commit()
+
+
 V9_TABLES = ("coloring_events", "coloring_publications", "coloring_approvals", "coloring_listings")
 
 
 def make_like_v9(con: sqlite3.Connection) -> None:
-    """Remove the v10 puzzle book and journal additions (book kind, options, maker sales links)."""
+    """Remove the v11 and v10 additions (research history; book kind, options, maker sales links)."""
+    make_like_v10(con)
     _drop_tables(con, ("maker_identifiers",))
     columns = {row[1] for row in con.execute("PRAGMA table_info(coloring_books)")}
     for column in ("kind", "options_json"):

@@ -13,12 +13,13 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from kdp_autopilot.domain.enums import BookFormat, ScoreFactor
+from kdp_autopilot.domain.enums import BookFormat, BsrStore, ScoreFactor, default_bsr_store, parse_bsr_store
 from kdp_autopilot.research.amazon_urls import AmazonUrlError, canonical_url, normalize_asin, parse_amazon_url
 
 MAX_NOTES = 2000
 MAX_PRICE_USD = Decimal("1000")
 MAX_PAGES = 5000
+MAX_LIST_POSITION = 1000
 
 _FORMAT_ALIASES = {
     "kindle": BookFormat.KINDLE,
@@ -114,8 +115,16 @@ class CompetitorInput(BaseModel):
     asin: str | None = None
     captured_at: datetime | None = None
     notes: str | None = Field(default=None, max_length=MAX_NOTES)
+    # The note an imported list writes about where the book was seen. Kept apart from the owner's own notes.
+    import_note: str | None = Field(default=None, max_length=MAX_NOTES)
+    # Place on a best-seller list (#1, #2 ...). Not Amazon's Best Sellers Rank, and not a sales figure.
+    list_position: int | None = Field(default=None, ge=1, le=MAX_LIST_POSITION)
+    list_name: str | None = Field(default=None, max_length=300)
+    # The store the Best Sellers Rank belongs to. Filled from the format when a rank is given without one.
+    bsr_store: BsrStore | None = None
 
-    @field_validator("title", "author", "category", "notes", "amazon_url", "asin", mode="before")
+    @field_validator("title", "author", "category", "notes", "import_note", "list_name", "amazon_url", "asin",
+                     mode="before")
     @classmethod
     def _blank(cls, value: Any) -> Any:
         value = _blank_to_none(value)
@@ -161,7 +170,12 @@ class CompetitorInput(BaseModel):
             value = re.sub(r"\s*out of 5.*$", "", value, flags=re.IGNORECASE)
         return value
 
-    @field_validator("review_count", "best_sellers_rank", "page_count", mode="before")
+    @field_validator("bsr_store", mode="before")
+    @classmethod
+    def _store(cls, value: Any) -> Any:
+        return parse_bsr_store(_blank_to_none(value))
+
+    @field_validator("review_count", "best_sellers_rank", "page_count", "list_position", mode="before")
     @classmethod
     def _whole_number(cls, value: Any) -> Any:
         value = _clean_number_text(value)
@@ -227,6 +241,10 @@ class CompetitorInput(BaseModel):
             self.asin = url_asin
         if self.asin and not self.amazon_url:
             self.amazon_url = canonical_url(self.asin)
+        if self.best_sellers_rank is None:
+            self.bsr_store = None  # a store means nothing without a rank
+        elif self.bsr_store is None:
+            self.bsr_store = default_bsr_store(self.book_format)
         return self
 
     @property

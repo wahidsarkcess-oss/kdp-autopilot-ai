@@ -33,6 +33,10 @@ COLUMN_ALIASES: dict[str, tuple[str, ...]] = {
     "rating": ("rating", "stars", "average_rating", "star_rating"),
     "review_count": ("review_count", "reviews", "ratings", "number_of_reviews", "rating_count", "ratings_count"),
     "best_sellers_rank": ("best_sellers_rank", "bsr", "sales_rank", "rank", "amazon_best_sellers_rank"),
+    "bsr_store": ("bsr_store", "bsr_in", "rank_store", "bsr_category_store"),
+    "list_position": ("list_position", "list_rank", "list_number", "bestseller_position", "best_seller_position",
+                      "position"),
+    "list_name": ("list_name", "bestseller_list", "best_seller_list"),
     "page_count": ("page_count", "pages", "print_length", "number_of_pages"),
     "publication_date": ("publication_date", "published", "pub_date", "release_date", "published_date"),
     "amazon_url": ("amazon_url", "url", "link", "product_url"),
@@ -141,6 +145,12 @@ def parse_competitor_csv(filename: str, data: bytes) -> CsvPreview:
     preview = CsvPreview(filename=upload.filename, total_rows=len(frame), column_map=mapping)
     if ignored:
         preview.warnings.append("Ignored columns: " + ", ".join(ignored))
+    for header, target in mapping.items():
+        if target == "best_sellers_rank" and normalize_header(header) == "rank":
+            preview.warnings.append(
+                f"Column '{header}' was read as Amazon's Best Sellers Rank. If it is the place on a best-seller "
+                "list (#1, #2 ...), rename the column to list_position and import again."
+            )
 
     labels = {target: header for header, target in mapping.items()}
     seen_asins: dict[str, int] = {}

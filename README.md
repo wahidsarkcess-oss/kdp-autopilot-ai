@@ -850,8 +850,8 @@ started with `streamlit run` and its health endpoint answered `ok`.
 - Chapters are generated one at a time on request; there is no batch "write the whole book" run.
 - Answers longer than about 400,000 characters are refused; very long chapters should be split.
 - Market data comes only from what you enter or import. There is no automatic data provider; the adapter interface is ready for an authorized one.
-- A new observation replaces all of a book's latest market values, so a field left blank in it becomes unknown (the older value stays in history).
-- Duplicates are detected by ASIN only; books saved without an ASIN are not matched.
+- A new observation replaces a book's latest price, rating and number of ratings, so a field left blank there becomes unknown (the older value stays in history). A Best Sellers Rank or list place left blank keeps the last one you recorded, with the date it was seen.
+- Books typed in or imported from CSV are matched by ASIN only; pasted lists are also matched by title and author. Books saved without an ASIN outside a paste are not matched.
 - Rank bands mix formats and categories; treat scores as rough guidance.
 - Research reports are Markdown, CSV, JSON and PDF.
 - The automatic backup before a schema upgrade is still a plain SQLite file in `data/backups/`; full backups (database and files) are in `data/backups/full/`.

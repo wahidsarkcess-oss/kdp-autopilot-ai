@@ -71,6 +71,7 @@ from kdp_autopilot.domain.enums import (
     SalesReportKind,
     PublicationFormat,
     BookFormat,
+    BsrStore,
     BookType,
     CheckStatus,
     ComparisonRights,
@@ -184,6 +185,8 @@ class Competitor(TimestampMixin, Base):
         # Phase 2 columns (added by migration 2 as column constraints with these same names)
         CheckConstraint("best_sellers_rank IS NULL OR best_sellers_rank >= 1", name="bsr_positive"),
         CheckConstraint("page_count IS NULL OR page_count >= 1", name="page_count_positive"),
+        # v11 column (added by migration 11 as a column constraint with this same name)
+        CheckConstraint("list_position IS NULL OR list_position >= 1", name="list_position_positive"),
         Index("uq_competitors_niche_asin", "niche_id", "asin", unique=True),
     )
 
@@ -208,6 +211,15 @@ class Competitor(TimestampMixin, Base):
     best_sellers_rank: Mapped[int | None] = mapped_column(Integer)
     page_count: Mapped[int | None] = mapped_column(Integer)
     publication_date: Mapped[date | None] = mapped_column(Date)
+    # v11: the owner's own notes stay in ``notes``; the note an imported list writes goes here instead.
+    import_note: Mapped[str | None] = mapped_column(Text)
+    # v11: place on the newest best-seller list this book was seen on (not Amazon's Best Sellers Rank).
+    list_position: Mapped[int | None] = mapped_column(Integer)
+    list_name: Mapped[str | None] = mapped_column(String(300))
+    # v11: the store the latest known rank belongs to, and when that rank was seen. A later observation without
+    # a rank keeps this last known rank (with its own date) instead of wiping it.
+    bsr_store: Mapped[BsrStore | None] = mapped_column(_enum(BsrStore, "bsr_store"))
+    bsr_observed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     niche: Mapped[Niche] = relationship(back_populates="competitors")
     research_source: Mapped[ResearchSource | None] = relationship(back_populates="competitors")
@@ -232,6 +244,7 @@ class CompetitorSnapshot(Base):
         CheckConstraint("review_count IS NULL OR review_count >= 0", name="review_count_non_negative"),
         CheckConstraint("price_cents IS NULL OR price_cents >= 0", name="price_non_negative"),
         CheckConstraint("best_sellers_rank IS NULL OR best_sellers_rank >= 1", name="bsr_positive"),
+        CheckConstraint("list_position IS NULL OR list_position >= 1", name="list_position_positive"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -248,6 +261,10 @@ class CompetitorSnapshot(Base):
     review_count: Mapped[int | None] = mapped_column(Integer)
     best_sellers_rank: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    # v11
+    bsr_store: Mapped[BsrStore | None] = mapped_column(_enum(BsrStore, "bsr_store"))
+    list_position: Mapped[int | None] = mapped_column(Integer)
+    list_name: Mapped[str | None] = mapped_column(String(300))
 
     competitor: Mapped[Competitor] = relationship(back_populates="snapshots")
     research_source: Mapped[ResearchSource | None] = relationship()

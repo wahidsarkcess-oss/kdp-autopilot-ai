@@ -16,6 +16,7 @@ import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 from kdp_autopilot.config import Settings, reset_settings_cache
+from kdp_autopilot.domain.enums import BsrStore
 from kdp_autopilot.db.models import Competitor, CompetitorSnapshot, Niche, ResearchSource
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.domain.enums import BookFormat, ScoreFactor, ScoreStatus, SourceType
@@ -248,7 +249,31 @@ Blake Author
     assert [b.list_rank for b in preview.books] == [1, 2]
     first = book(preview, 1)
     assert first.overall_bsr == 12345
-    assert book(preview, 2).overall_bsr is None
+    assert first.bsr_store == BsrStore.BOOKS
+    assert book(preview, 2).overall_bsr is None and book(preview, 2).bsr_store is None
+
+
+def test_kindle_store_rank_keeps_its_store():
+    text = """#1
+Synthetic Kindle Book
+Avery Author
+4.2 out of 5 stars
+310
+Kindle Edition
+$4.99
+Best Sellers Rank: #2,345 in Kindle Store (See Top 100 in Kindle Store)
+"""
+    preview = paste.parse_bestseller_paste(text)
+    only = preview.books[0]
+    assert (only.overall_bsr, only.bsr_store) == (2345, BsrStore.KINDLE_STORE)
+    rows = paste.preview_rows(preview)
+    assert rows[0][paste.COL_BSR_STORE] == "Kindle Store"
+    items, problems, _ = paste.rows_to_inputs(rows, preview=preview, category=None, captured_at=CAPTURED)
+    assert problems == []
+    assert dict(items)[1].bsr_store == BsrStore.KINDLE_STORE
+    rows[0][paste.COL_BSR_STORE] = "Books"  # the owner corrects the store in the table
+    items, _, _ = paste.rows_to_inputs(rows, preview=preview, category=None, captured_at=CAPTURED)
+    assert dict(items)[1].bsr_store == BsrStore.BOOKS
 
 
 def test_review_text_is_never_taken():
@@ -317,7 +342,10 @@ def test_rows_become_inputs_with_edits():
     assert by_row[2].review_count is None
     assert by_row[3].title == "A Very Long Synthetic Title, Typed In Full"
     assert by_row[1].category == "Nursing"
-    assert by_row[1].notes == "#1 on Best Sellers in Nursing, captured 2026-12-10."
+    assert by_row[1].notes is None  # the owner's own notes are never filled in by a paste
+    assert by_row[1].import_note == "#1 on Best Sellers in Nursing, captured 2026-12-10."
+    assert by_row[1].list_position == 1 and by_row[1].list_name == "Best Sellers in Nursing"
+    assert by_row[2].list_position == 2
     assert by_row[1].price_usd == Decimal("39.99")
 
 
@@ -335,18 +363,19 @@ def test_rounded_count_note_is_kept_until_edited():
     preview = paste.parse_bestseller_paste(IPHONE)
     rows = paste.preview_rows(preview)
     items, _, _ = paste.rows_to_inputs(rows, preview=preview, category=None, captured_at=CAPTURED)
-    assert "shown rounded" in dict(items)[2].notes
+    assert "shown rounded" in dict(items)[2].import_note
     rows[1][paste.COL_RATINGS] = 12_288
     items, _, _ = paste.rows_to_inputs(rows, preview=preview, category=None, captured_at=CAPTURED)
-    assert "shown rounded" not in dict(items)[2].notes
+    assert "shown rounded" not in dict(items)[2].import_note
 
 
 def test_search_rows_get_a_position_note_not_a_rank():
     preview = paste.parse_bestseller_paste(SEARCH)
     items, _, _ = paste.rows_to_inputs(paste.preview_rows(preview), preview=preview, category=None,
                                        captured_at=CAPTURED)
-    note = dict(items)[2].notes
+    note = dict(items)[2].import_note
     assert note.startswith("Position 2 in pasted Amazon search results (not a sales rank)")
+    assert dict(items)[2].list_position is None  # a search position is not a best-seller list place
 
 
 def test_source_link_is_checked_and_cleaned():
