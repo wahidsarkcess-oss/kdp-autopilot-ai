@@ -1081,6 +1081,39 @@ class Expense(TimestampMixin, Base):
     project: Mapped[Project | None] = relationship()
 
 
+# --- Coloring books (schema v8) -------------------------------------------------------
+
+
+class ColoringBook(TimestampMixin, Base):
+    """A pattern coloring book: its details, the chosen designs and the last build.
+
+    Designs are drawn by the app's own pattern engine from (style, seed), so a
+    page is stored as those two values and redrawn exactly the same way.
+    Files live in ``<data_dir>/coloring/<id>/`` and are listed in ``build_json``
+    with their SHA-256.
+    """
+
+    __tablename__ = "coloring_books"
+    __table_args__ = (CheckConstraint("engine_version >= 1", name="engine_version_positive"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    subtitle: Mapped[str | None] = mapped_column(String(250))
+    author: Mapped[str] = mapped_column(String(120), nullable=False)
+    level: Mapped[str] = mapped_column(String(20), nullable=False)
+    trim_key: Mapped[str] = mapped_column(String(20), nullable=False)
+    paper: Mapped[PaperType] = mapped_column(_enum(PaperType, "coloring_paper"), nullable=False)
+    styles_json: Mapped[str] = mapped_column(Text, nullable=False)
+    pages_json: Mapped[str] = mapped_column(Text, nullable=False)
+    engine_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    cover_style: Mapped[str] = mapped_column(String(30), nullable=False)
+    cover_seed: Mapped[int] = mapped_column(Integer, nullable=False)
+    cover_palette: Mapped[str] = mapped_column(String(30), nullable=False)
+    back_text: Mapped[str | None] = mapped_column(Text)
+    build_json: Mapped[str | None] = mapped_column(Text)
+    built_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 # Immutability triggers. Attached to the tables so they are created both for a
 # fresh database (create_all) and by the v3 migration (Table.create).
 IMMUTABILITY_TRIGGERS: dict[str, tuple[str, ...]] = {

@@ -478,7 +478,7 @@ def test_phase5_database_upgrades_to_v6_and_keeps_quality_reports(tmp_path):
     engine = create_db_engine(db)
     result = upgrade_database(engine, db, settings.backup_dir)
     engine.dispose()
-    assert LATEST_VERSION == 7 and result.from_version == 5 and result.applied == (6, 7)
+    assert LATEST_VERSION == 8 and result.from_version == 5 and result.applied == (6, 7, 8)
     assert result.backup_path is not None and "pre-v6" in result.backup_path.name
     con = sqlite3.connect(db)
     assert con.execute("SELECT COUNT(*) FROM quality_reports").fetchone()[0] == count

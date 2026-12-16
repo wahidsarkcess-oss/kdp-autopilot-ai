@@ -1,4 +1,4 @@
-# KDP AUTOPILOT AI - runtime dependencies (Phases 1-8).
+# KDP AUTOPILOT AI - runtime dependencies (Phases 1-8 and the Coloring book maker).
 # Every package here is free and open source. No paid API client is listed.
 streamlit>=1.46,<2
 SQLAlchemy>=2.0,<3
@@ -17,3 +17,7 @@ EbookLib>=0.18,<1          # Kindle EPUB (AGPL-3.0; free and open source)
 pypdf>=4.2,<8              # reads the generated PDFs back for formatting checks (BSD-3-Clause)
 # Phase 7 business analytics charts (offline, no account, no API key).
 plotly>=5.20,<8            # dashboard charts (MIT)
+# Coloring book maker (offline). Both are already installed with scikit-learn; listed because the
+# pattern engine uses them directly for the cover coloring.
+numpy>=1.24,<3             # (BSD-3-Clause)
+scipy>=1.10,<2             # region filling for the colored cover art (BSD-3-Clause)

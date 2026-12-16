@@ -19,8 +19,16 @@ def _drop_tables(con: sqlite3.Connection, tables: tuple[str, ...]) -> None:
         con.execute(f"DROP TABLE IF EXISTS {table}")
 
 
+def make_like_v7(con: sqlite3.Connection) -> None:
+    """Remove the coloring books table and the v8 version row."""
+    _drop_tables(con, ("coloring_books",))
+    con.execute("DELETE FROM schema_version WHERE version = 8")
+    con.commit()
+
+
 def make_like_phase6(con: sqlite3.Connection) -> None:
-    """Remove the Phase 7 tables and triggers and the v7 version row."""
+    """Remove the coloring books and Phase 7 tables and triggers and the v7 and v8 version rows."""
+    make_like_v7(con)
     _drop_tables(con, PHASE7_TABLES)
     con.execute("DELETE FROM schema_version WHERE version = 7")
     con.commit()

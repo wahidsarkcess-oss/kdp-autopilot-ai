@@ -165,6 +165,10 @@ def _phase7_business_analytics(connection: Connection) -> None:
         model.__table__.create(connection)
 
 
+def _v8_coloring_books(connection: Connection) -> None:
+    models.ColoringBook.__table__.create(connection)
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(1, "Phase 1 baseline: settings, audit, AI usage, niches, research, competitors, projects", _baseline),
     Migration(
@@ -203,6 +207,7 @@ MIGRATIONS: tuple[Migration, ...] = (
         "royalty payments, expenses",
         _phase7_business_analytics,
     ),
+    Migration(8, "Coloring books: pattern coloring books and their last build", _v8_coloring_books),
 )
 LATEST_VERSION = MIGRATIONS[-1].version
 

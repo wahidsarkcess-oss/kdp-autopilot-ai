@@ -46,6 +46,48 @@ With **Ollama** installed on your computer, steps 2 and 3 can run by
 themselves instead of copy and paste. The other pages (Book Factory,
 Manuscript Editor, Cover Studio) stay for fine control and show the same book.
 
+## Coloring book (the app draws the pages)
+
+**Coloring book** is the second page in the menu. The app draws coloring
+pages itself, with its own pattern engine. Nothing is downloaded, no AI model
+or account is needed, and it works on any computer.
+
+1. **Start a coloring book.** Type the title and author, pick one or more
+   pattern styles, the detail level, the number of designs (1 to 100, 30 to
+   start), the book size (8.5" x 11", 8" x 10", 8.5" x 8.5", 8.25" x 8.25" or
+   6" x 9", from the KDP sizes saved in the app) and the paper (black ink on
+   white or cream). Press **Draw the pages**.
+   * **Styles:** mandalas, geometric tiles (hexagons, curved tiles, circles,
+     diamonds, triangles, squares), doodle patterns (a page split into shapes,
+     each filled with stripes, waves, scales, bricks and more) and quilt blocks.
+   * **Detail:** Easy (big shapes, bold lines, for children), Medium (teens and
+     adults) or Detailed (fine lines and small shapes, for adults).
+2. **Look at your designs.** Every page is shown. Press **New design** under a
+   page you don't like, or pick another style for that page. **Draw all pages
+   again** replaces them all. Each design is kept as a style and a number, so
+   it is drawn exactly the same way every time.
+3. **Cover.** The cover is one of the app's designs filled with colors, with
+   the title in a band at the top. Pick the colors and the design style, or
+   press **New cover design**.
+4. **Make the book files.** One click makes the print interior PDF, the full
+   paperback cover PDF (back, spine and front, with bleed) and a front cover
+   picture, then checks them: page size, page count, designs inside the
+   margins, one design per right-hand page with a blank back, fonts embedded,
+   cover size for the page count, and cover picture resolution. Download the
+   files and publish on KDP yourself: create a paperback, upload the interior
+   PDF as the manuscript and the cover PDF as the cover, and look through
+   KDP's previewer first. The app never uploads anything.
+
+The interior starts with a title page, a copyright page with coloring tips, a
+"This book belongs to" page with circles to test colors, and a blank page.
+Then each design sits on a right-hand page with a blank back, so markers that
+bleed through never spoil the next design. If the book is shorter than the
+paper's minimum page count, blank pages are added at the end. The designs are
+vector lines, so they print sharp at any size.
+
+Files are kept in `data/coloring/<book>/` (included in full backups) with
+their SHA-256; a file changed or lost on disk is refused at download.
+
 ## Best-seller list paste (Market Scanner)
 
 The Market Scanner can read a whole Amazon.com best-seller list that you copy
@@ -398,6 +440,11 @@ kdp_autopilot/
   analytics/export.py        CSV tables and the Markdown business report
   services/sales.py          Imports, duplicates, withdrawal, book matching, KENP rates, payments, expenses
   ui/analytics_pages.py      Sales Analytics
+  coloring/scene.py          Line drawings as shapes: PDF output and screen pictures
+  coloring/patterns.py       The pattern engine: mandala, geometric, doodle and quilt designs
+  coloring/book.py           Coloring book interior PDF, colored cover art, file checks
+  services/coloring.py       Coloring books: designs, redraws, cover choice, build, stored files
+  ui/coloring_page.py        Coloring book page
   ui/login.py                Sign-in gate, first-time setup, sign-out
   backup.py                  Full backups, checks, restore with roll-back, heartbeat
   backup_cli.py              Backup command line (create, list, verify, restore)
@@ -503,7 +550,7 @@ transaction, after the file is backed up to `data/backups/`. To add a
 migration, append a `Migration` to `MIGRATIONS` in `kdp_autopilot/db/migrations.py`
 with explicit DDL, and add a test that upgrades from the previous version.
 
-Current schema version: **7**. Version 2 adds ASIN, Best Sellers Rank, page
+Current schema version: **8**. Version 2 adds ASIN, Best Sellers Rank, page
 count and publication date to `competitors` (unique ASIN per niche) and the
 `competitor_snapshots`, `niche_evidence` and `opportunity_scores` tables.
 Version 3 links `projects` to the opportunity score they started from and adds
@@ -520,8 +567,9 @@ the production build it used. Version 6 adds `owner_accounts` (one row),
 `publications` (unique ASIN), and links each quality report to the listing it
 used. Version 7 adds `sales_imports` (no deletes; only a withdrawal can be
 recorded), `sales_records` (append-only), `sales_identifiers`, `kenp_rates`,
-`royalty_payments` and `expenses`. Older databases upgrade automatically on
-first start, after a backup.
+`royalty_payments` and `expenses`. Version 8 adds `coloring_books` (each
+design stored as a pattern style and seed, plus the last build and its file
+hashes). Older databases upgrade automatically on first start, after a backup.
 
 ## Safety rules built in from the start
 
@@ -542,7 +590,7 @@ first start, after a backup.
 
 ## Test results
 
-Phase 8: `python -m pytest` on Python 3.13 with the same packages: **582 passed**. With the best-seller list paste: **613 passed**. With the Create a book page: **637 passed**.
+Phase 8: `python -m pytest` on Python 3.13 with the same packages: **582 passed**. With the best-seller list paste: **613 passed**. With the Create a book page: **637 passed**. With the Coloring book maker: **696 passed** (59 new: the pattern engine, the print files and their checks, the service, a v7 to v8 upgrade and a headless test of the page).
 
 The 525 tests from Phases 1-7 still pass (three were updated: the Dashboard
 test now signs in first, the Settings test expects the new backup button, and
@@ -624,6 +672,8 @@ a v3 to v4 upgrade, and headless UI tests of both new pages. The app was also
 started with `streamlit run` and its health endpoint answered `ok`.
 
 ## Known limitations
+
+- Coloring books: the patterns are geometric (mandalas, tiles, doodles, quilt blocks). The app cannot draw animals, people or scenes. A few designs have some very small shapes where lines meet; redraw a page if it looks too busy. Coloring books are not yet covered by the Originality Guard, Quality Control, KDP Listing Builder or Publishing Manager pages, which work on text books; write the listing on KDP yourself.
 
 - Use on the home network is plain HTTP: anyone else on the same Wi-Fi could read what is sent, including the password as you sign in. There is no HTTPS setup; use it only on your own trusted network. Use away from home is not set up (see docs/DEPLOYMENT.md for the options, which need your decision).
 - Refreshing the browser page signs you out, because the sign-in lives in the open page only.
