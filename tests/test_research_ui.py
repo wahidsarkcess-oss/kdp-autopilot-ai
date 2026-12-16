@@ -247,3 +247,38 @@ def test_new_niche_form_saves_store_and_category(env):
     with session_scope(env.session_factory) as s:
         niche = research.list_niches(s)[0]
         assert (niche.marketplace, niche.category_name) == ("amazon.co.uk", "Books > Medical > Nursing")
+
+
+def test_planned_book_form_sorts_competitors(env):
+    with session_scope(env.session_factory) as s:
+        niche_id = research.create_niche(s, "Synthetic animal coloring").id
+        for i, title in enumerate(["Cute Animals Coloring Book", "Mandala Coloring Book", "A Novel"]):
+            research.save_competitor(s, niche_id, CompetitorInput(title=title, asin=fake_asin(700 + i)))
+    at = page("market_scanner").run()
+    assert not at.exception, at.exception
+    assert any("Describe your planned book" in i.value for i in at.info)
+    [t for t in at.text_input if t.label == "Kind of book"][-1].input("coloring book")  # the niche's form,
+    [t for t in at.text_input if t.label == "Subject"][-1].input("animals")  # not the create-niche form
+    widget(at.button, "Save and sort competitors").click().run()
+    assert not at.exception, at.exception
+    with session_scope(env.session_factory) as s:
+        classes = {c.title: c.relevance.value for c in s.query(Competitor)}
+    assert classes == {"Cute Animals Coloring Book": "DIRECT", "Mandala Coloring Book": "RELATED",
+                       "A Novel": "UNRELATED"}
+    assert any("1 direct, 1 related, 0 indirect, 1 unrelated" in m.value for m in list(at.success) + list(at.toast))
+
+
+def test_owner_class_shows_and_can_go_back_to_the_app(env):
+    with session_scope(env.session_factory) as s:
+        niche_id = research.create_niche(s, "Synthetic owner class", product_type="coloring book",
+                                         subject="animals").id
+        comp_id = research.save_competitor(s, niche_id, CompetitorInput(title="A Novel", asin=fake_asin(710))
+                                           ).competitor.id
+        research.set_competitor_relevance(s, comp_id, research.Relevance.DIRECT)
+    at = page("market_scanner").run()
+    assert not at.exception, at.exception
+    assert any("Class: Direct" in m.value and "set by you" in m.value for m in at.markdown)
+    widget(at.button, "Let the app decide the class again").click().run()
+    assert not at.exception, at.exception
+    with session_scope(env.session_factory) as s:
+        assert s.get(Competitor, comp_id).relevance.value == "UNRELATED"

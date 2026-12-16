@@ -531,7 +531,7 @@ def _paste_box(at):
 
 
 def _save_button(at):
-    return next(b for b in at.button if b.label.startswith("Save "))
+    return next(b for b in at.button if b.label.startswith("Save ") and b.label != "Save and sort competitors")
 
 
 def test_page_creates_the_niche_from_a_pasted_list(env):

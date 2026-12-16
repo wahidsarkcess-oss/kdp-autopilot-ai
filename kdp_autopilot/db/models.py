@@ -72,6 +72,8 @@ from kdp_autopilot.domain.enums import (
     PublicationFormat,
     BookFormat,
     BsrStore,
+    Relevance,
+    RelevanceSource,
     BookType,
     CheckStatus,
     ComparisonRights,
@@ -152,6 +154,11 @@ class Niche(TimestampMixin, Base):
     marketplace: Mapped[str] = mapped_column(String(50), default="amazon.com", nullable=False)
     # The Amazon category the niche is researched in, as the owner names it (for example "Coloring Books for Grown-Ups").
     category_name: Mapped[str | None] = mapped_column(String(300))
+    # v13: the owner's planned book, used to sort competitors (for example "coloring book", "animals", "kids").
+    product_type: Mapped[str | None] = mapped_column(String(100))
+    subject: Mapped[str | None] = mapped_column(String(200))
+    audience: Mapped[str | None] = mapped_column(String(100))
+    keywords: Mapped[str | None] = mapped_column(String(500))
 
     research_sources: Mapped[list[ResearchSource]] = relationship(back_populates="niche")
     competitors: Mapped[list[Competitor]] = relationship(back_populates="niche")
@@ -222,6 +229,10 @@ class Competitor(TimestampMixin, Base):
     # a rank keeps this last known rank (with its own date) instead of wiping it.
     bsr_store: Mapped[BsrStore | None] = mapped_column(_enum(BsrStore, "bsr_store"))
     bsr_observed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # v13: how close this book is to the owner's planned book. NULL until the niche is described.
+    relevance: Mapped[Relevance | None] = mapped_column(_enum(Relevance, "relevance"))
+    relevance_source: Mapped[RelevanceSource | None] = mapped_column(_enum(RelevanceSource, "relevance_source"))
+    relevance_reason: Mapped[str | None] = mapped_column(String(300))
 
     niche: Mapped[Niche] = relationship(back_populates="competitors")
     research_source: Mapped[ResearchSource | None] = relationship(back_populates="competitors")

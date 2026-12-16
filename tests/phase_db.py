@@ -49,8 +49,25 @@ def _rebuild_without(con: sqlite3.Connection, table: str, columns: tuple[str, ..
     con.execute("PRAGMA foreign_keys = ON")
 
 
+V13_COLUMNS = {
+    "niches": ("product_type", "subject", "audience", "keywords"),
+    "competitors": ("relevance", "relevance_source", "relevance_reason"),
+}
+
+
+def make_like_v12(con: sqlite3.Connection) -> None:
+    """Remove the v13 planned-book and competitor class columns."""
+    for table, columns in V13_COLUMNS.items():
+        present = {row[1] for row in con.execute(f"PRAGMA table_info({table})")}
+        if present & set(columns):
+            _rebuild_without(con, table, columns)
+    con.execute("DELETE FROM schema_version WHERE version = 13")
+    con.commit()
+
+
 def make_like_v11(con: sqlite3.Connection) -> None:
-    """Remove the v12 niche category column."""
+    """Remove the v13 and v12 additions (planned book, competitor classes; niche category)."""
+    make_like_v12(con)
     columns = {row[1] for row in con.execute("PRAGMA table_info(niches)")}
     if "category_name" in columns:
         con.execute("ALTER TABLE niches DROP COLUMN category_name")

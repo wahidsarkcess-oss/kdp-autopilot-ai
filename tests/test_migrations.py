@@ -140,7 +140,7 @@ def test_upgrade_v1_to_v2_keeps_data_and_backs_up(tmp_path):
     engine = create_db_engine(db)
     result = upgrade_database(engine, db, tmp_path / "backups")
     # Phases 3 to 7 added v3 to v7, so a v1 database now gets every upgrade after one backup.
-    assert result.from_version == 1 and result.applied == (2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12) and result.to_version == LATEST_VERSION == 12
+    assert result.from_version == 1 and result.applied == (2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13) and result.to_version == LATEST_VERSION == 13
     assert result.backup_path is not None and "pre-v2" in result.backup_path.name
     with engine.connect() as conn:
         row = conn.execute(text("SELECT title, rating, asin, best_sellers_rank FROM competitors")).one()
@@ -215,7 +215,7 @@ def test_upgrade_v2_to_v3_keeps_projects_and_adds_book_factory(tmp_path):
     _make_v2_database(db, tmp_path)
     engine = create_db_engine(db)
     result = upgrade_database(engine, db, tmp_path / "backups")
-    assert result.from_version == 2 and result.applied == (3, 4, 5, 6, 7, 8, 9, 10, 11, 12)
+    assert result.from_version == 2 and result.applied == (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13)
     assert result.backup_path is not None and "pre-v3" in result.backup_path.name
     with engine.connect() as conn:
         row = conn.execute(text("SELECT working_title, status, niche_id, opportunity_score_id FROM projects")).one()
@@ -303,7 +303,7 @@ def test_upgrade_v10_to_v11_moves_list_notes_and_keeps_owner_notes(tmp_path, set
         pytest.fail(f"fixture insert failed: {exc}")
     engine = create_db_engine(db)
     result = upgrade_database(engine, db, tmp_path / "backups")
-    assert result.from_version == 10 and result.applied == (11, 12)
+    assert result.from_version == 10 and result.applied == (11, 12, 13)
     with engine.connect() as conn:
         rows = {r[0]: tuple(r[1:]) for r in conn.execute(text(
             "SELECT id, notes, import_note IS NOT NULL, list_position, list_name, bsr_observed_at IS NOT NULL "

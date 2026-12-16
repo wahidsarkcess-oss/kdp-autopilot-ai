@@ -201,7 +201,7 @@ def test_upgrade_v11_to_v12_adds_the_category_and_keeps_niches(tmp_path, setting
     _make_v11_database(db, settings)
     engine = create_db_engine(db)
     result = upgrade_database(engine, db, tmp_path / "backups")
-    assert LATEST_VERSION == 12 and result.from_version == 11 and result.applied == (12,)
+    assert LATEST_VERSION == 13 and result.from_version == 11 and result.applied == (12, 13)
     with engine.connect() as conn:
         assert conn.execute(text("SELECT name, marketplace, category_name FROM niches")).one() == (
             "v11 niche", "amazon.com", None)

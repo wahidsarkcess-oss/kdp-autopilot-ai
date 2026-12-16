@@ -14,6 +14,9 @@ from pydantic import ValidationError
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.domain.enums import (
     BSR_STORE_LABELS,
+    RELEVANCE_LABELS,
+    Relevance,
+    RelevanceSource,
     SCORE_FACTOR_LABELS,
     BookFormat,
     BsrStore,
@@ -129,12 +132,20 @@ def _create_niche_form(ctx: AppContext, *, expanded: bool) -> None:
                                  help="The Amazon site you research this niche on. Prices are kept in its currency.")
             category_name = c2.text_input("Amazon category (optional)", max_chars=300,
                                           placeholder="e.g. Books > Medical Books > Nursing")
+            st.caption("Your planned book (optional, used to sort competitors into direct, related, indirect "
+                       "and unrelated; you can add it later)")
+            c3, c4, c5 = st.columns(3)
+            product_type = c3.text_input("Kind of book", max_chars=100, placeholder="e.g. coloring book",
+                                         key="new_niche_type")
+            subject = c4.text_input("Subject", max_chars=200, placeholder="e.g. animals", key="new_niche_subject")
+            audience = c5.text_input("Audience", max_chars=100, placeholder="e.g. kids", key="new_niche_audience")
             description = st.text_area("Description (optional)", max_chars=2000)
             if st.form_submit_button("Create niche", type="primary"):
                 try:
                     with session_scope(ctx.session_factory) as session:
                         niche = research.create_niche(session, name, description, marketplace=store,
-                                                      category_name=category_name)
+                                                      category_name=category_name, product_type=product_type,
+                                                      subject=subject, audience=audience)
                         created = niche.name
                 except research.ResearchError as exc:
                     st.error(str(exc))
@@ -159,6 +170,7 @@ def render_market_scanner(ctx: AppContext) -> None:
         return
     niche_id = _niche_picker(ctx, "scanner_niche")
     _niche_market_settings(ctx, niche_id)
+    _niche_profile_form(ctx, niche_id)
     paste_tab, add_tab, csv_tab, list_tab = st.tabs(
         ["Paste best-seller list", "Add a book", "Import CSV", "Competitors"]
     )
@@ -197,6 +209,51 @@ def _niche_market_settings(ctx: AppContext, niche_id: int | None) -> None:
                     st.error(str(exc))
                 else:
                     _flash("Saved the store and category.")
+
+
+PROFILE_HELP = (
+    "Describe the book you plan to make. Each competitor's title and category are checked for these words "
+    "and common synonyms (kids and children, colouring and coloring, cats and animals). "
+    "**Direct**: same kind of book and subject. **Related**: same kind of book, other subject or audience. "
+    "**Indirect**: same subject, other kind of book. **Unrelated**: neither; kept and shown, not counted as "
+    "competition. Classes you change yourself are never changed by the app."
+)
+
+
+def _niche_profile_form(ctx: AppContext, niche_id: int | None) -> None:
+    if niche_id is None:
+        return
+    with session_scope(ctx.session_factory) as session:
+        niche = research.get_niche(session, niche_id)
+        values = (niche.product_type, niche.subject, niche.audience, niche.keywords)
+    described = any(values[:2]) or bool(values[3])
+    label = "Your planned book" + (f": {' · '.join(v for v in values[:3] if v)}" if described else " (not described yet)")
+    with st.expander(label, icon=":material/menu_book:", expanded=False):
+        st.caption(PROFILE_HELP)
+        with st.form(f"niche_profile_{niche_id}"):
+            c1, c2, c3 = st.columns(3)
+            product_type = c1.text_input("Kind of book", value=values[0] or "", max_chars=100,
+                                         placeholder="e.g. coloring book", help="For example coloring book, "
+                                         "puzzle book, journal, planner, workbook, cookbook, picture book")
+            subject = c2.text_input("Subject", value=values[1] or "", max_chars=200, placeholder="e.g. animals",
+                                    help="What the book is about. Separate more than one with commas")
+            audience = c3.text_input("Audience", value=values[2] or "", max_chars=100, placeholder="e.g. kids",
+                                     help="kids, teens or adults move a book written for another group "
+                                          "from Direct to Related")
+            keywords = st.text_input("Extra words for the subject (optional)", value=values[3] or "",
+                                     max_chars=500, placeholder="e.g. farm, safari, pets",
+                                     help="Comma-separated words that also count as your subject")
+            if st.form_submit_button("Save and sort competitors"):
+                try:
+                    with session_scope(ctx.session_factory) as session:
+                        summary = research.update_niche_profile(
+                            session, niche_id, product_type=product_type, subject=subject, audience=audience,
+                            keywords=keywords)
+                        line = summary.line()
+                except research.ResearchError as exc:
+                    st.error(str(exc))
+                else:
+                    _flash(f"Saved your planned book. Competitors: {line}.")
 
 
 PASTE_HOW_TO = """
@@ -512,15 +569,26 @@ def _csv_import(ctx: AppContext, niche_id: int) -> None:
         )
 
 
+CLASS_CHOICES = [RELEVANCE_LABELS[r] for r in Relevance]
+CLASS_BY_LABEL = {RELEVANCE_LABELS[r]: r for r in Relevance}
+
+
 def _competitor_list(ctx: AppContext, niche_id: int) -> None:
-    c1, c2 = st.columns([2, 1])
+    c1, c2, c3 = st.columns([2, 1, 1])
     search = c1.text_input("Search title, author, category or ASIN", key="comp_search")
     fmt = c2.selectbox("Format", FORMAT_OPTIONS, key="comp_format",
                        format_func=lambda f: "All formats" if f is None else f.value.title())
+    relevance = c3.selectbox("Class", [None] + list(Relevance), key="comp_class",
+                             format_func=lambda r: "All classes" if r is None else RELEVANCE_LABELS[r])
     with session_scope(ctx.session_factory) as session:
-        comps = research.list_competitors(session, niche_id, search=search, book_format=fmt)
+        comps = research.list_competitors(session, niche_id, search=search, book_format=fmt, relevance=relevance)
+        described = not research.niche_profile(research.get_niche(session, niche_id)).is_empty
         rows = [
-            {"ID": c.id, "Title": c.title, "Author": c.author, "ASIN": c.asin,
+            {"ID": c.id, "Class": RELEVANCE_LABELS[c.relevance] if c.relevance else None,
+             "Set by": None if c.relevance_source is None else (
+                 "You" if c.relevance_source == RelevanceSource.OWNER else "App"),
+             "Why": c.relevance_reason,
+             "Title": c.title, "Author": c.author, "ASIN": c.asin,
              "Format": c.book_format.value if c.book_format else None, "Price": _money(c.price_cents, c.currency),
              "Rating": c.rating, "Reviews": c.review_count, "BSR": c.best_sellers_rank,
              "BSR in": BSR_STORE_LABELS[c.bsr_store] if c.best_sellers_rank and c.bsr_store else None,
@@ -533,9 +601,30 @@ def _competitor_list(ctx: AppContext, niche_id: int) -> None:
     if not rows:
         st.caption("No competitors match.")
         return
-    st.dataframe(rows, hide_index=True, width="stretch",
-                 column_config={"Link": st.column_config.LinkColumn("Link", display_text="open")})
-    st.caption("Empty cells are unknown, not zero.")
+    if not described:
+        st.info("Describe your planned book (above) to sort these books into direct, related, indirect and "
+                "unrelated competitors.")
+    editor_key = "comp_classes_" + hashlib.sha256(repr([(r["ID"], r["Class"]) for r in rows]).encode()).hexdigest()[:12]
+    edited = st.data_editor(
+        rows, hide_index=True, width="stretch", key=editor_key, num_rows="fixed",
+        disabled=[k for k in rows[0] if k != "Class"],
+        column_config={
+            "Class": st.column_config.SelectboxColumn(
+                "Class", options=CLASS_CHOICES,
+                help="Change a class here and press Save class changes. Your choice is kept from then on."),
+            "Link": st.column_config.LinkColumn("Link", display_text="open"),
+        },
+    )
+    edited_rows = edited.to_dict(orient="records") if hasattr(edited, "to_dict") else list(edited)
+    before = {r["ID"]: r["Class"] for r in rows}
+    changes = {r["ID"]: r["Class"] for r in edited_rows if r.get("Class") and r["Class"] != before.get(r["ID"])}
+    st.caption("Empty cells are unknown, not zero. Unrelated books are kept and shown, but not counted as "
+               "competition.")
+    if changes and st.button(f"Save class changes ({len(changes)})", type="primary", key="save_classes"):
+        with session_scope(ctx.session_factory) as session:
+            for comp_id, label in changes.items():
+                research.set_competitor_relevance(session, comp_id, CLASS_BY_LABEL[label])
+        _flash(f"Saved {len(changes)} class change(s). They are kept when the app sorts the books again.")
     selected = st.selectbox("Open a competitor", list(choices), format_func=choices.get, key="comp_open")
     if selected is not None:
         _competitor_detail(ctx, selected)
@@ -548,7 +637,8 @@ def _competitor_detail(ctx: AppContext, competitor_id: int) -> None:
             st.warning("That competitor no longer exists.")
             return
         details = {k: getattr(comp, k) for k in ("title", "author", "book_format", "category", "page_count", "notes",
-                                                 "import_note", "list_name")}
+                                                 "import_note", "list_name", "relevance", "relevance_source",
+                                                 "relevance_reason")}
         history = [
             {"Captured": s.captured_at.strftime("%Y-%m-%d"), "Price": _money(s.price_cents, s.currency), "Rating": s.rating,
              "Reviews": s.review_count, "BSR": s.best_sellers_rank,
@@ -559,6 +649,14 @@ def _competitor_detail(ctx: AppContext, competitor_id: int) -> None:
         ]
     if details["import_note"]:
         st.caption(f"From the last import: {details['import_note']}")
+    if details["relevance"]:
+        by_owner = details["relevance_source"] == RelevanceSource.OWNER
+        st.markdown(f"**Class: {RELEVANCE_LABELS[details['relevance']]}** "
+                    + ("(set by you)" if by_owner else f"({details['relevance_reason']})"))
+        if by_owner and st.button("Let the app decide the class again", key=f"auto_class_{competitor_id}"):
+            with session_scope(ctx.session_factory) as session:
+                research.set_competitor_relevance(session, competitor_id, None)
+            _flash("The app sorts this book again from your planned book.")
     st.subheader("Observation history")
     st.dataframe(history, hide_index=True, width="stretch")
     ranked = [h for h in history if h["BSR"] is not None]

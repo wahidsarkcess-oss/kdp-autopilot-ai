@@ -76,6 +76,28 @@ BSR_STORE_LABELS: dict[BsrStore, str] = {
 }
 
 
+class Relevance(str, Enum):
+    """How close a competitor is to the owner's planned book."""
+
+    DIRECT = "DIRECT"  # same kind of book on the same subject
+    RELATED = "RELATED"  # same kind of book, other subject (or other audience)
+    INDIRECT = "INDIRECT"  # same subject, other kind of book
+    UNRELATED = "UNRELATED"  # neither; kept and shown, but not counted as competition
+
+
+RELEVANCE_LABELS: dict[Relevance, str] = {
+    Relevance.DIRECT: "Direct",
+    Relevance.RELATED: "Related",
+    Relevance.INDIRECT: "Indirect",
+    Relevance.UNRELATED: "Unrelated",
+}
+
+
+class RelevanceSource(str, Enum):
+    AUTO = "AUTO"  # set by the app's word rules; worked out again when the niche description changes
+    OWNER = "OWNER"  # set by the owner; never overwritten by the app
+
+
 def default_bsr_store(book_format: "BookFormat | None") -> "BsrStore | None":
     """The store a book's overall rank is usually shown in, judged from its format (None when unknown)."""
     if book_format is None:

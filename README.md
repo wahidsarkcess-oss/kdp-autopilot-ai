@@ -231,6 +231,28 @@ Amazon: you open the page in your own browser and copy the text.
   All** (or drag the handles), tap **Copy**, then press and hold in the paste
   box and tap **Paste**.
 
+### Sorting competitors (direct, related, indirect, unrelated)
+
+Describe your planned book on a niche (**Market Scanner > Your planned
+book**: kind of book, subject, audience and optional extra words). The app
+then sorts every competitor by its title and category:
+
+| Class | Meaning | Example for an animal coloring book for kids |
+| --- | --- | --- |
+| Direct | Same kind of book and same subject | "Cute Animals Coloring Book for Kids" |
+| Related | Same kind of book, other subject, or written plainly for another audience | "Mandala Coloring Book", "Animal Coloring Book for Adults" |
+| Indirect | Same subject, other kind of book | "Farm Animals Sticker Book" |
+| Unrelated | Neither | "NCLEX-RN Review" |
+
+Each book shows the class, the reason ("Same kind of book ('coloring book' in
+its title) and subject ('cat' in its title)") and who set it. Change any class
+in the Competitors table and press **Save class changes**: your choice is kept
+when the app sorts again, until you press **Let the app decide the class
+again** on that book. Unrelated books are kept and shown, never deleted. New
+books are sorted as they are saved or pasted. The word lists are in
+`research/classify.py` (`PRODUCT_TYPES`, `SUBJECT_SYNONYMS`, `AUDIENCES`);
+a kind of book that is not listed is matched by its own words.
+
 ## What Phase 8 delivers
 
 | Area | What is real and tested |
@@ -497,6 +519,7 @@ kdp_autopilot/
   research/schemas.py        Validated competitor, evidence and weights input
   research/csv_import.py     CSV preview and validation
   research/bestseller_paste.py  Pasted best-seller list reader and table checks
+  research/classify.py       Direct, related, indirect or unrelated competitor classes
   research/scoring.py        Opportunity scoring engine
   research/reports.py        Markdown / CSV / JSON reports
   research/providers.py      Adapter interface for authorized data providers
@@ -684,7 +707,7 @@ transaction, after the file is backed up to `data/backups/`. To add a
 migration, append a `Migration` to `MIGRATIONS` in `kdp_autopilot/db/migrations.py`
 with explicit DDL, and add a test that upgrades from the previous version.
 
-Current schema version: **8**. Version 2 adds ASIN, Best Sellers Rank, page
+Current schema version: **13**. Version 2 adds ASIN, Best Sellers Rank, page
 count and publication date to `competitors` (unique ASIN per niche) and the
 `competitor_snapshots`, `niche_evidence` and `opportunity_scores` tables.
 Version 3 links `projects` to the opportunity score they started from and adds
@@ -709,6 +732,10 @@ hashes). Version 9 adds `coloring_listings` (append-only), `coloring_approvals`
 Version 10 adds a `kind` (coloring, puzzle or journal) and `options_json` (the
 word lists) to `coloring_books`, so puzzle books and journals use the same
 tables, and `maker_identifiers` for your own sales links to those books.
+Version 11 adds the list position, list name, rank store and import note to
+competitors. Version 12 adds the niche's Amazon category. Version 13 adds the
+planned book (kind, subject, audience, keywords) to niches and the class,
+who set it and why to competitors.
 Older databases upgrade automatically on first start, after a backup.
 
 ## Safety rules built in from the start
@@ -812,6 +839,8 @@ a v3 to v4 upgrade, and headless UI tests of both new pages. The app was also
 started with `streamlit run` and its health endpoint answered `ok`.
 
 ## Known limitations
+
+- Competitor classes come from English word lists and the book's title and category only (no descriptions are read). Books in German, French, Spanish or Italian stores are matched only on the words you type in your planned book, so check their classes by hand.
 
 - Puzzle books and journals: puzzles are word searches, sudoku (9 x 9) and mazes (square grids); journals are the six page types listed above. Like coloring books, they skip the Originality Guard and Quality Control pages. Word search words are English. Categories in the draft are suggestions; check them on KDP's own category picker. Low-content rules can change: read KDP's help page before you publish a journal.
 

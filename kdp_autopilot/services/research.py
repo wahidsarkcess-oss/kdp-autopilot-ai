@@ -13,8 +13,9 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from kdp_autopilot.db.models import Competitor, CompetitorSnapshot, Niche, NicheEvidence, ResearchSource
-from kdp_autopilot.domain.enums import BookFormat, SourceType
+from kdp_autopilot.domain.enums import RELEVANCE_LABELS, BookFormat, Relevance, RelevanceSource, SourceType
 from kdp_autopilot.research.bestseller_paste import book_key
+from kdp_autopilot.research.classify import NicheProfile, classify
 from kdp_autopilot.research.csv_import import CsvPreview
 from kdp_autopilot.research.marketplaces import DEFAULT_MARKETPLACE, MARKETPLACES, get_marketplace
 from kdp_autopilot.research.schemas import CompetitorInput, EvidenceInput, PublicSourceInput
@@ -68,8 +69,41 @@ def _clean_category(category_name: str | None) -> str | None:
     return category_name
 
 
+_PROFILE_LIMITS = {"product_type": 100, "subject": 200, "audience": 100, "keywords": 500}
+_PROFILE_LABELS = {"product_type": "Kind of book", "subject": "Subject", "audience": "Audience", "keywords": "Keywords"}
+
+
+def _clean_profile(**values: str | None) -> dict[str, str | None]:
+    out: dict[str, str | None] = {}
+    for key, value in values.items():
+        value = " ".join((value or "").split()) or None
+        if value and len(value) > _PROFILE_LIMITS[key]:
+            raise ResearchError(f"{_PROFILE_LABELS[key]} must be {_PROFILE_LIMITS[key]} characters or fewer")
+        out[key] = value
+    return out
+
+
+def niche_profile(niche: Niche) -> NicheProfile:
+    return NicheProfile(product_type=niche.product_type, subject=niche.subject, audience=niche.audience,
+                        keywords=niche.keywords, niche_name=niche.name)
+
+
+def _auto_classify(competitor: Competitor, profile: NicheProfile) -> None:
+    """Work out the class again, unless the owner chose it."""
+    if competitor.relevance_source == RelevanceSource.OWNER:
+        return
+    result = classify(profile, competitor.title, competitor.category)
+    if result is None:
+        competitor.relevance = competitor.relevance_source = competitor.relevance_reason = None
+    else:
+        competitor.relevance = result.relevance
+        competitor.relevance_source = RelevanceSource.AUTO
+        competitor.relevance_reason = result.reason
+
+
 def create_niche(session: Session, name: str, description: str | None = None, *, marketplace: str | None = None,
-                 category_name: str | None = None, actor: str = OWNER) -> Niche:
+                 category_name: str | None = None, product_type: str | None = None, subject: str | None = None,
+                 audience: str | None = None, keywords: str | None = None, actor: str = OWNER) -> Niche:
     name = (name or "").strip()
     if not 2 <= len(name) <= 200:
         raise ResearchError("Niche name must be between 2 and 200 characters")
@@ -79,8 +113,9 @@ def create_niche(session: Session, name: str, description: str | None = None, *,
     description = (description or "").strip() or None
     if description and len(description) > 2000:
         raise ResearchError("Niche description must be 2000 characters or fewer")
+    profile = _clean_profile(product_type=product_type, subject=subject, audience=audience, keywords=keywords)
     niche = Niche(name=name, description=description, marketplace=_clean_market(marketplace),
-                  category_name=_clean_category(category_name))
+                  category_name=_clean_category(category_name), **profile)
     session.add(niche)
     session.flush()
     record_audit(session, "niche_created", actor=actor, entity_type="niche", entity_id=str(niche.id),
@@ -114,6 +149,71 @@ def update_niche_market(session: Session, niche_id: int, *, marketplace: str | N
 
 def niche_marketplace(session: Session, niche_id: int) -> str:
     return get_niche(session, niche_id).marketplace or DEFAULT_MARKETPLACE
+
+
+@dataclass
+class ClassifySummary:
+    counts: dict[Relevance | None, int]
+    kept_by_owner: int
+
+    def line(self) -> str:
+        parts = [f"{self.counts.get(r, 0)} {RELEVANCE_LABELS[r].lower()}" for r in Relevance]
+        if self.counts.get(None):
+            parts.append(f"{self.counts[None]} not sorted")
+        text = ", ".join(parts)
+        if self.kept_by_owner:
+            text += f" ({self.kept_by_owner} set by you, kept as you set them)"
+        return text
+
+
+def classify_niche(session: Session, niche_id: int) -> ClassifySummary:
+    """Sort every competitor in the niche again. Classes the owner chose are kept."""
+    niche = get_niche(session, niche_id)
+    profile = niche_profile(niche)
+    counts: dict[Relevance | None, int] = {}
+    kept = 0
+    for competitor in session.scalars(select(Competitor).where(Competitor.niche_id == niche_id)):
+        if competitor.relevance_source == RelevanceSource.OWNER:
+            kept += 1
+        else:
+            _auto_classify(competitor, profile)
+        counts[competitor.relevance] = counts.get(competitor.relevance, 0) + 1
+    session.flush()
+    return ClassifySummary(counts, kept)
+
+
+def update_niche_profile(session: Session, niche_id: int, *, product_type: str | None, subject: str | None,
+                         audience: str | None, keywords: str | None, actor: str = OWNER) -> ClassifySummary:
+    """Save the description of the owner's planned book and sort the niche's competitors again."""
+    niche = get_niche(session, niche_id)
+    values = _clean_profile(product_type=product_type, subject=subject, audience=audience, keywords=keywords)
+    for key, value in values.items():
+        setattr(niche, key, value)
+    session.flush()
+    record_audit(session, "niche_profile_changed", actor=actor, entity_type="niche", entity_id=str(niche.id),
+                 details=values)
+    return classify_niche(session, niche_id)
+
+
+def set_competitor_relevance(session: Session, competitor_id: int, relevance: Relevance | None, *,
+                             actor: str = OWNER) -> Competitor:
+    """The owner's own class for a book (kept from then on). None hands the choice back to the app."""
+    competitor = session.get(Competitor, competitor_id)
+    if competitor is None:
+        raise ResearchError(f"Competitor {competitor_id} does not exist")
+    if relevance is None:
+        competitor.relevance_source = RelevanceSource.AUTO
+        _auto_classify(competitor, niche_profile(competitor.niche))
+    else:
+        competitor.relevance = Relevance(relevance)
+        competitor.relevance_source = RelevanceSource.OWNER
+        competitor.relevance_reason = "Set by you"
+    session.flush()
+    record_audit(session, "competitor_class_set", actor=actor, entity_type="competitor",
+                 entity_id=str(competitor_id),
+                 details={"relevance": competitor.relevance.value if competitor.relevance else None,
+                          "by": "owner" if relevance is not None else "app"})
+    return competitor
 
 
 # --- sources -------------------------------------------------------------------------
@@ -235,6 +335,7 @@ def save_competitor(
     if existing is None:
         competitor = Competitor(niche_id=niche_id, currency=item.currency, **{f: getattr(item, f) for f in _DETAIL_FIELDS})
         _apply_market(competitor, item, captured_at, source)
+        _auto_classify(competitor, niche_profile(niche))
         session.add(competitor)
         session.add(_snapshot(competitor, item, source, captured_at))
         session.flush()
@@ -250,6 +351,7 @@ def save_competitor(
             if value is not None:
                 setattr(existing, f, value)
         _apply_market(existing, item, captured_at, source)
+        _auto_classify(existing, niche_profile(niche))
     elif item.best_sellers_rank is not None and (
         existing.bsr_observed_at is None or captured_at > _aware(existing.bsr_observed_at)
     ):
@@ -381,6 +483,7 @@ def update_competitor_details(
                               page_count=page_count, notes=notes)
     for f in ("title", "author", "book_format", "category", "page_count", "notes"):
         setattr(competitor, f, getattr(checked, f))
+    _auto_classify(competitor, niche_profile(competitor.niche))
     session.flush()
     record_audit(session, "competitor_edited", actor=actor, entity_type="competitor", entity_id=str(competitor_id))
     return competitor
@@ -404,10 +507,13 @@ def list_competitors(
     *,
     search: str | None = None,
     book_format: BookFormat | None = None,
+    relevance: Relevance | None = None,
 ) -> list[Competitor]:
     stmt = select(Competitor).options(selectinload(Competitor.niche), selectinload(Competitor.research_source))
     if niche_id is not None:
         stmt = stmt.where(Competitor.niche_id == niche_id)
+    if relevance is not None:
+        stmt = stmt.where(Competitor.relevance == relevance)
     if book_format is not None:
         stmt = stmt.where(Competitor.book_format == book_format)
     if search and search.strip():

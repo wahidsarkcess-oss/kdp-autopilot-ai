@@ -255,6 +255,30 @@ def _v12_marketplace_and_category(connection: Connection) -> None:
         connection.execute(text("ALTER TABLE niches ADD COLUMN category_name VARCHAR(300)"))
 
 
+_V13_COLUMNS = (
+    ("niches", "product_type", "VARCHAR(100)"),
+    ("niches", "subject", "VARCHAR(200)"),
+    ("niches", "audience", "VARCHAR(100)"),
+    ("niches", "keywords", "VARCHAR(500)"),
+    ("competitors", "relevance", "VARCHAR(9) CONSTRAINT ck_competitors_relevance "
+                                 "CHECK (relevance IN ('DIRECT', 'RELATED', 'INDIRECT', 'UNRELATED'))"),
+    ("competitors", "relevance_source", "VARCHAR(5) CONSTRAINT ck_competitors_relevance_source "
+                                        "CHECK (relevance_source IN ('AUTO', 'OWNER'))"),
+    ("competitors", "relevance_reason", "VARCHAR(300)"),
+)
+
+
+def _v13_competitor_classes(connection: Connection) -> None:
+    """The owner's planned book on each niche, and each competitor's class (direct, related, indirect, unrelated).
+
+    Existing competitors stay unclassified until the owner describes the niche's book.
+    """
+    for table, column, ddl in _V13_COLUMNS:
+        existing = {c["name"] for c in inspect(connection).get_columns(table)}
+        if column not in existing:
+            connection.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(1, "Phase 1 baseline: settings, audit, AI usage, niches, research, competitors, projects", _baseline),
     Migration(
@@ -302,6 +326,8 @@ MIGRATIONS: tuple[Migration, ...] = (
                   "list name, Best Sellers Rank store and date", _v11_research_history),
     Migration(12, "Research by store: Amazon category name on each niche (Amazon store was already stored)",
               _v12_marketplace_and_category),
+    Migration(13, "Competitor classes: the planned book on each niche and direct, related, indirect or unrelated "
+                  "on each competitor (the owner's choice is never overwritten)", _v13_competitor_classes),
 )
 LATEST_VERSION = MIGRATIONS[-1].version
 
