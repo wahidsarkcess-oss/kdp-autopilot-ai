@@ -252,6 +252,14 @@ AI_DISCLOSURE_LABELS: dict[AIDisclosure, str] = {
     AIDisclosure.AI_GENERATED: "AI-generated (an AI tool created the content, even if I edited it afterwards)",
 }
 
+AI_DISCLOSURE_SHORT: dict[str, str] = {"NONE": "no AI", "AI_ASSISTED": "AI-assisted", "AI_GENERATED": "AI-generated"}
+
+
+def plain_status(value: object) -> str:
+    """'CONTENT_COMPLETE' -> 'Content complete', for showing an enum value to a person."""
+    raw = getattr(value, "value", value)
+    return str(raw).replace("_", " ").capitalize()
+
 
 # --- Phase 5: production studio -------------------------------------------------------
 

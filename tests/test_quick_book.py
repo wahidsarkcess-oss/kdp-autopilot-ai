@@ -276,7 +276,7 @@ def test_full_walk_from_topic_to_book_files(session_factory, settings, started):
         assert version.locked_at is not None
         assert s.get(Project, started).status == PublicationStatus.CONTENT_COMPLETE
         assert qb.progress(s, started).step == qb.STEP_FILES
-        assert "Plan a layout" in qb.default_back_text(s, started)
+        assert "- plan a layout" in qb.default_back_text(s, started)
     with session_scope(session_factory) as s:
         with pytest.raises(qb.QuickBookError, match="author name"):
             qb.make_files(s, root, started, author=" ")
@@ -307,6 +307,40 @@ def test_a_failing_chapter_blocks_approval_with_its_name(session_factory, starte
             qb.approve_text(s, started, confirmed=True)
 
 
+def test_a_too_short_chapter_says_why_and_can_be_asked_for_again(session_factory, started):
+    plan(session_factory, started)
+    result = write_batch(session_factory, started, 2,
+                         lambda t: chapter_body(t[0]) + "\n" + chapter_body(t[1], words=40))
+    assert result.saved == CHAPTER_TITLES[:2]
+    assert len(result.warnings) == 1 and "Length:" in result.warnings[0] and "ask Claude for it again" in result.warnings[0]
+    write_batch(session_factory, started, 2)
+    with session_scope(session_factory) as s:
+        problems = qb.chapter_problems(s, started)
+        assert [p[1] for p in problems] == [CHAPTER_TITLES[1]]
+        ids = [p[0] for p in problems]
+        request = qb.chapters_request(s, started, ids, redo={p[0]: p[2] for p in problems})
+        assert "An earlier draft of this chapter was not usable (Length:" in request.prompt
+        # Without replace, a chapter that already has text is left alone.
+        kept = qb.apply_chapters(s, started, ids, request, chapter_body(CHAPTER_TITLES[1]))
+        assert kept.saved == [] and qb.chapter_problems(s, started)
+        again = qb.apply_chapters(s, started, ids, request, chapter_body(CHAPTER_TITLES[1]), replace=True)
+        assert again.saved == [CHAPTER_TITLES[1]] and not again.warnings
+        assert qb.chapter_problems(s, started) == []
+        qb.approve_text(s, started, confirmed=True)
+
+
+def test_a_chapter_that_was_not_asked_for_is_not_glued_onto_the_one_before(session_factory, started):
+    plan(session_factory, started)
+    result = write_batch(session_factory, started, 1,
+                         lambda t: chapter_body(t[0]) + "\n" + chapter_body(CHAPTER_TITLES[1]))
+    assert result.saved == [CHAPTER_TITLES[0]]
+    with session_scope(session_factory) as s:
+        first = bf.get_project(s, started).manuscript.chapters[0]
+        text = ms.latest_revision(s, first.id).content
+        assert CHAPTER_TITLES[1] not in text
+        assert ms.latest_revision(s, bf.get_project(s, started).manuscript.chapters[1].id) is None
+
+
 def test_ollama_writes_the_plan_and_chapters_without_copying(session_factory, settings, started):
     from kdp_autopilot.ai.ollama import OllamaOptions, OllamaProvider
 
@@ -330,3 +364,18 @@ def test_ollama_writes_the_plan_and_chapters_without_copying(session_factory, se
         assert qb.progress(s, started).step == qb.STEP_APPROVE
         sources = {r.source.value for r in s.query(ChapterRevision).all()}
         assert sources == {"OLLAMA"}
+
+
+def test_plain_status_reads_like_words():
+    from kdp_autopilot.domain.enums import AI_DISCLOSURE_SHORT, AIDisclosure, plain_status
+
+    assert plain_status("CONTENT_COMPLETE") == "Content complete"
+    assert plain_status(AIDisclosure.AI_GENERATED) == "Ai generated"
+    assert AI_DISCLOSURE_SHORT[AIDisclosure.AI_GENERATED.value] == "AI-generated"
+
+
+def test_back_cover_outcomes_read_after_you_will_learn_to():
+    assert qb._as_skill("By the end, the reader can choose five herbs that suit their window.") == (
+        "choose five herbs that suit your window")
+    assert qb._as_skill("The reader will be able to Plan a layout") == "plan a layout"
+    assert qb._as_skill("NCLEX basics for new nurses") == "NCLEX basics for new nurses"

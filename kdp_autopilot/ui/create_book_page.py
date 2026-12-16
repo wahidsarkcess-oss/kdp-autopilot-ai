@@ -11,7 +11,7 @@ import streamlit as st
 
 from kdp_autopilot.ai.base import ProviderError, ProviderKind
 from kdp_autopilot.db.session import session_scope
-from kdp_autopilot.domain.enums import ASSET_KIND_LABELS, PAPER_TYPE_LABELS, BookType, PaperType
+from kdp_autopilot.domain.enums import ASSET_KIND_LABELS, BOOK_TYPE_LABELS, PAPER_TYPE_LABELS, BookType, PaperType
 from kdp_autopilot.services import book_factory as bf
 from kdp_autopilot.services import manuscripts as ms
 from kdp_autopilot.services import production as prod
@@ -170,7 +170,7 @@ def _step_plan(ctx: AppContext, project_id: str) -> None:
     kinds = [None] + list(BookType)
     book_type = cols[1].selectbox("Kind of book", kinds, key="cb_kind",
                                   format_func=lambda k: "Let Claude choose" if k is None
-                                  else k.value.replace("_", " ").capitalize())
+                                  else BOOK_TYPE_LABELS.get(k, k.value))
     notes = st.text_area("Anything Claude should know? (optional)", key="cb_notes", max_chars=1500,
                          placeholder="for example: for complete beginners, UK spelling, include checklists")
     preset = qb.length_preset(length)
@@ -372,7 +372,8 @@ def _step_approve(ctx: AppContext, project_id: str, progress: qb.BookProgress) -
         st.error("These chapters need fixing before you can approve the text:")
         for _, title, details in problems:
             st.markdown(f"- **{title}**: " + "; ".join(details))
-        _go("manuscript-editor", "Fix them in the Manuscript Editor, then come back here")
+        _redo_chapters(ctx, project_id, problems)
+        _go("manuscript-editor", "Or fix them by hand in the Manuscript Editor")
         return
     confirmed = st.checkbox("I have read the book and I'm happy with the text", key="cb_confirm")
     if st.button("Approve the text", type="primary", key="cb_approve", disabled=not confirmed):
@@ -384,6 +385,36 @@ def _step_approve(ctx: AppContext, project_id: str, progress: qb.BookProgress) -
             st.error(str(exc))
         else:
             _flash(f"Text approved as version {no}. Next, make the book files.")
+
+
+def _redo_chapters(ctx: AppContext, project_id: str, problems: list[tuple[int, str, list[str]]]) -> None:
+    """Ask Claude again for chapters that failed a check (most often: the answer was far too short)."""
+    st.markdown("**Ask Claude for these chapters again**")
+    with session_scope(ctx.session_factory) as session:
+        chapters = {c.id: c for c in bf.get_project(session, project_id).manuscript.chapters}
+        target = max((chapters[cid].target_words or 0) for cid, _, _ in problems)
+    redo = {cid: details for cid, _, details in problems}
+    left = len(redo)
+    default = min(qb.chapters_per_answer(target), left)
+    counts = list(range(1, min(5, left) + 1))
+    count = st.selectbox("Chapters per answer", counts, index=counts.index(default), key=f"cb_redo_count_{project_id}",
+                         help="If Claude's chapters keep coming back too short, ask for fewer chapters per answer.")
+    ids = [cid for cid, _, _ in problems][:count]
+    with session_scope(ctx.session_factory) as session:
+        request = qb.chapters_request(session, project_id, ids, redo=redo)
+    st.caption(COPY_HELP + " The new text replaces the old text of these chapters.")
+    st.code(request.prompt, language=None, wrap_lines=True, height=220)
+    answer = st.text_area("Paste Claude's new answer here", key="cb_redo_answer", height=220)
+    if st.button("Save the new text", type="primary", key="cb_redo_save"):
+        try:
+            with session_scope(ctx.session_factory) as session:
+                result = qb.apply_chapters(session, project_id, ids, request, answer, replace=True)
+        except (qb.QuickBookError, bf.FactoryError, ms.ManuscriptError) as exc:
+            st.error(f"Nothing was saved. {exc}")
+            return
+        st.session_state.pop("cb_redo_answer", None)
+        st.session_state["cb_batch"] = result
+        st.rerun()
 
 
 # --- step 5 ----------------------------------------------------------------------------------

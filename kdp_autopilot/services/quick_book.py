@@ -522,18 +522,22 @@ def _title_match(heading: str, title: str) -> float:
     return SequenceMatcher(None, a, b).ratio()
 
 
-def split_chapters(text: str, expected: list[tuple[int, str]]) -> dict[int, str]:
+def split_chapters(text: str, expected: list[tuple[int, str]], others: list[str] | None = None) -> dict[int, str]:
     """Find each expected chapter (id, title) in an answer. Returns {chapter id: chapter text}.
 
     A chapter starts at a top-level ``# heading`` that matches its title
     ("# Chapter 2: Title" and "# 2. Title" match too). When only one chapter
-    was asked for, the whole answer is that chapter.
+    was asked for, the whole answer is that chapter. A heading that matches one
+    of ``others`` (the book's chapters that were not asked for) ends the chapter
+    before it, so an extra chapter in the answer is left out instead of being
+    glued onto the previous one.
     """
     text = clean_answer(text)
     if not text:
         return {}
     lines = text.split("\n")
     starts: list[tuple[int, int]] = []  # (line index, chapter id)
+    stops: list[int] = []  # headings of chapters that were not asked for
     used: set[int] = set()
     for i, line in enumerate(lines):
         match = _HEADING.match(line.strip())
@@ -549,6 +553,8 @@ def split_chapters(text: str, expected: list[tuple[int, str]]) -> dict[int, str]
         if best is not None and score >= 0.72:
             starts.append((i, best))
             used.add(best)
+        elif others and max(_title_match(match.group(1), t) for t in others) >= 0.72:
+            stops.append(i)
     if not starts:
         if len(expected) == 1:
             cid, title = expected[0]
@@ -557,8 +563,9 @@ def split_chapters(text: str, expected: list[tuple[int, str]]) -> dict[int, str]
         return {}
     titles = dict(expected)
     out: dict[int, str] = {}
-    for n, (i, cid) in enumerate(starts):
-        end = starts[n + 1][0] if n + 1 < len(starts) else len(lines)
+    bounds = sorted([i for i, _ in starts] + stops)
+    for i, cid in starts:
+        end = next((b for b in bounds if b > i), len(lines))
         chunk = "\n".join(lines[i:end]).strip()
         chunk_lines = chunk.split("\n")
         chunk_lines[0] = f"# {titles[cid]}"  # use the planned title as the chapter heading
@@ -572,8 +579,13 @@ def next_chapter_ids(session: Session, project_id: str, count: int) -> list[int]
     return ids[:max(1, count)]
 
 
-def chapters_request(session: Session, project_id: str, chapter_ids: list[int]) -> GenerationRequest:
-    """One prompt asking for one or more chapters in a row, each under its own # heading."""
+def chapters_request(session: Session, project_id: str, chapter_ids: list[int],
+                     redo: dict[int, list[str]] | None = None) -> GenerationRequest:
+    """One prompt asking for one or more chapters in a row, each under its own # heading.
+
+    ``redo`` maps chapter ids to the failing checks of an earlier draft, so Claude is told what to fix when a
+    chapter is asked for again (for example because the first answer was far too short).
+    """
     if not chapter_ids:
         raise QuickBookError("Every chapter already has text.")
     project = bf.get_project(session, project_id)
@@ -587,13 +599,16 @@ def chapters_request(session: Session, project_id: str, chapter_ids: list[int]) 
     first = min(c.position for c in chosen)
     earlier = "\n".join(f"- {c.title}" for c in m.chapters if c.position < first) or "- this is the first chapter"
     briefs = []
+    redo = redo or {}
     for c in chosen:
         info = bf.chapter_dict(c)
         points = "\n".join(f"  - {p}" for p in info.get("points") or []) or "  - follow the summary"
         activities = "\n".join(f"  - {a}" for a in info.get("activities") or []) or "  - none required"
         briefs.append(f"Chapter {c.position}: {c.title}\nPurpose: {info.get('purpose') or c.summary}\n"
                       f"Points to cover:\n{points}\nActivities, exercises or examples:\n{activities}\n"
-                      f"Target length: about {c.target_words or 1500:,} words.")
+                      f"Target length: about {c.target_words or 1500:,} words."
+                      + (f"\nAn earlier draft of this chapter was not usable ({'; '.join(redo[c.id])}). Write it again "
+                         f"from the start, in full, at the target length." if redo.get(c.id) else ""))
     headings = "\n".join(f"# {c.title}" for c in chosen)
     many = len(chosen) > 1
     what = (f"chapters {chosen[0].position} to {chosen[-1].position}" if many else f"chapter {chosen[0].position}")
@@ -637,8 +652,12 @@ def _looks_cut_off(text: str) -> bool:
 
 def apply_chapters(session: Session, project_id: str, chapter_ids: list[int], request: GenerationRequest,
                    answer: str, *, provider: ProviderKind = ProviderKind.MANUAL_CLAUDE, model: str | None = None,
-                   actor: str = OWNER) -> ChapterBatchResult:
-    """Save every complete chapter found in one answer, each as its own checked revision."""
+                   actor: str = OWNER, replace: bool = False) -> ChapterBatchResult:
+    """Save every complete chapter found in one answer, each as its own checked revision.
+
+    With ``replace`` a chapter that already has text gets the new text as a new revision (used to ask Claude
+    again for a chapter that failed a check); otherwise chapters that already have text are left alone.
+    """
     if not (answer or "").strip():
         raise QuickBookError("Paste Claude's answer first; the box is empty.")
     project = bf.get_project(session, project_id)
@@ -649,7 +668,7 @@ def apply_chapters(session: Session, project_id: str, chapter_ids: list[int], re
     if ms.is_locked(session, project.manuscript.id):
         raise QuickBookError("This book's text is already approved. Change chapters in the Manuscript Editor.")
     expected = [(cid, chapters[cid].title) for cid in wanted]
-    found = split_chapters(answer, expected)
+    found = split_chapters(answer, expected, others=[c.title for cid, c in chapters.items() if cid not in wanted])
     result = ChapterBatchResult()
     if not found:
         raise QuickBookError("No chapter could be found in the answer. Each chapter must start with its heading "
@@ -664,7 +683,7 @@ def apply_chapters(session: Session, project_id: str, chapter_ids: list[int], re
         if cid == order[-1] and _looks_cut_off(text) and len(text.split()) < (chapters[cid].target_words or 0) * 0.9:
             result.cut_off.append(title)  # the answer stopped partway; ask for this chapter again
             continue
-        if ms.latest_revision(session, cid) is not None:
+        if ms.latest_revision(session, cid) is not None and not replace:
             continue
         record = GenerationRecord(
             project_id=project.id, stage=GenerationStage.CHAPTER, chapter_id=cid, provider=provider.value,
@@ -680,7 +699,9 @@ def apply_chapters(session: Session, project_id: str, chapter_ids: list[int], re
             result.saved.append(title)
             rev = ms.latest_revision(session, cid)
             if rev is not None and rev.validation_status == CheckStatus.FAIL:
-                result.warnings.append(f"'{title}' was saved but fails a check; see step 4.")
+                why = "; ".join(_failing(rev)) or "it fails a check"
+                result.warnings.append(f"'{title}' was saved but needs fixing ({why}). You can ask Claude for it "
+                                       f"again in step 4.")
         else:
             result.refused.append((title, done.error or "refused"))
     session.flush()
@@ -688,6 +709,12 @@ def apply_chapters(session: Session, project_id: str, chapter_ids: list[int], re
 
 
 # --- step 4: approve the text -----------------------------------------------------------------
+
+def _failing(rev) -> list[str]:
+    """The failing checks of one chapter revision, in plain words."""
+    return [f"{x['name']}: {x['detail']}" for x in json.loads(rev.validation_json or "[]")
+            if x["status"] == CheckStatus.FAIL.value]
+
 
 def chapter_problems(session: Session, project_id: str) -> list[tuple[int, str, list[str]]]:
     """Chapters whose latest text fails a structure check: (chapter id, title, failing check details)."""
@@ -697,9 +724,7 @@ def chapter_problems(session: Session, project_id: str) -> list[tuple[int, str, 
         rev = ms.latest_revision(session, c.id)
         if rev is None or rev.validation_status != CheckStatus.FAIL:
             continue
-        details = [f"{x['name']}: {x['detail']}" for x in json.loads(rev.validation_json or "[]")
-                   if x["status"] == CheckStatus.FAIL.value]
-        out.append((c.id, c.title, details))
+        out.append((c.id, c.title, _failing(rev)))
     return out
 
 
@@ -763,8 +788,26 @@ def default_back_text(session: Session, project_id: str) -> str:
         parts.append(idea.premise)
     outcomes = json.loads(m.learning_outcomes_json or "[]")[:4]
     if outcomes:
-        parts.append("Inside, you will learn to:\n" + "\n".join(f"- {o}" for o in outcomes))
+        parts.append("Inside, you will learn to:\n" + "\n".join(f"- {_as_skill(o)}" for o in outcomes))
     return "\n\n".join(parts)[:1800]
+
+
+_OUTCOME_LEAD = re.compile(
+    r"^\s*(by the end( of (this|the) (book|guide))?,?\s*)?((the |a )?(reader|readers|you)\s+)?"
+    r"(will be able to|should be able to|are able to|is able to|can|will)\s+",
+    re.IGNORECASE,
+)
+
+
+def _as_skill(outcome: str) -> str:
+    """'By the end, the reader can pot herbs.' -> 'pot herbs', so it reads after 'you will learn to:'."""
+    lead = _OUTCOME_LEAD.match(outcome.strip())
+    text = _OUTCOME_LEAD.sub("", outcome.strip()).rstrip(" .")
+    if lead and re.search(r"reader", lead.group(0), re.IGNORECASE):
+        text = re.sub(r"\btheir\b", "your", re.sub(r"\bthemselves\b", "yourself", text))
+    if text.lower().startswith("learn to "):
+        text = text[len("learn to "):]
+    return text[:1].lower() + text[1:] if text[:2] != text[:2].upper() else text
 
 
 def make_files(session: Session, files_root: Path, project_id: str, *, author: str, style_key: str = "navy",

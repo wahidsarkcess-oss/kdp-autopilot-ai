@@ -14,6 +14,7 @@ from kdp_autopilot.ai.ollama import OllamaOptions, OllamaProvider
 from kdp_autopilot.db.models import ManuscriptVersion, Project
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.domain.enums import (
+    plain_status,
     AI_DISCLOSURE_LABELS,
     COMPARISON_RIGHTS_LABELS,
     RIGHTS_BASIS_LABELS,
@@ -50,7 +51,7 @@ SEVERITY_BADGE = {
 
 def _project_with_versions(ctx: AppContext, key: str) -> str | None:
     with session_scope(ctx.session_factory) as session:
-        options = [(p.id, f"{p.working_title} · {p.status.value}") for p in bf.list_projects(session)
+        options = [(p.id, f"{p.working_title} · {plain_status(p.status)}") for p in bf.list_projects(session)
                    if p.manuscript and p.manuscript.versions]
     if not options:
         return None
@@ -273,7 +274,7 @@ def _readiness(ctx: AppContext, project_id: str) -> None:
         gate = qc.readiness(session, project_id)
         status = session.get(Project, project_id).status
         reasons = list(gate.reasons)
-    st.markdown(f"**Project status:** `{status.value}`")
+    st.markdown(f"**Project status:** {plain_status(status)}")
     if gate.ready:
         st.success("Ready for publishing approval. Approve it on the Publishing Manager page.")
     else:

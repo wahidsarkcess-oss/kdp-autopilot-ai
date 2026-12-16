@@ -5,11 +5,29 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Primary marketplace: Amazon.com. Zero recurring API cost by
 default.
 
-> **Status: v0.11.0, premium look and Home page.** All eight phases of the build
+> **Status: v0.11.1, tested end to end.** All eight phases of the build
 > specification are built. The app runs on your own computer; nothing is put
 > online. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) to install and use it
 > on Windows and an iPhone, and [SECURITY.md](SECURITY.md) for the security
 > audit.
+
+## Fixes from the full test run (v0.11.1)
+
+Every page was opened and both book makers were taken through to finished files
+in a test run. Three problems in Create a book were fixed:
+
+- When Claude sends a chapter that is too short or fails another check, step 3
+  now says why, and step 4 has an **Ask Claude for these chapters again** box
+  with a ready prompt, so you no longer have to fix it by hand in the
+  Manuscript Editor.
+- If Claude's answer has an extra chapter you didn't ask for, it is left out
+  instead of being stuck onto the end of the chapter before it.
+- The back cover's "Inside, you will learn to:" list no longer repeats "By the
+  end, the reader can" on every line; it now reads "- choose five herbs that
+  suit your window".
+
+Book status and the AI declaration in the approval summary now read as words
+(for example "Content complete" and "AI-generated") instead of codes.
 
 ## Premium look and Home page (v0.11.0)
 
@@ -647,7 +665,7 @@ Older databases upgrade automatically on first start, after a backup.
 
 ## Test results
 
-Phase 8: `python -m pytest` on Python 3.13 with the same packages: **582 passed**. With the best-seller list paste: **613 passed**. With the Create a book page: **637 passed**. With the Coloring book maker: **696 passed** (59 new: the pattern engine, the print files and their checks, the service, a v7 to v8 upgrade and a headless test of the page). With coloring books in the KDP Listing Builder and Publishing Manager: **743 passed** (47 new: the coloring listing draft and checks, approval and its cancellation when anything changes, the KDP steps, checklist, ASIN and package, a v8 to v9 upgrade and headless tests of both pages). With the premium look and Home page (v0.11.0): **753 passed** (10 new: every book's stage and next step, the publishing status after approval, coloring book steps, recent activity in plain words, the sales summary, the grouped menu, escaping of book titles, and headless tests of the Home page and its Continue button; three updated because the Dashboard is now called Home).
+Phase 8: `python -m pytest` on Python 3.13 with the same packages: **582 passed**. With the best-seller list paste: **613 passed**. With the Create a book page: **637 passed**. With the Coloring book maker: **696 passed** (59 new: the pattern engine, the print files and their checks, the service, a v7 to v8 upgrade and a headless test of the page). With coloring books in the KDP Listing Builder and Publishing Manager: **743 passed** (47 new: the coloring listing draft and checks, approval and its cancellation when anything changes, the KDP steps, checklist, ASIN and package, a v8 to v9 upgrade and headless tests of both pages). With the premium look and Home page (v0.11.0): **753 passed** (10 new: every book's stage and next step, the publishing status after approval, coloring book steps, recent activity in plain words, the sales summary, the grouped menu, escaping of book titles, and headless tests of the Home page and its Continue button; three updated because the Dashboard is now called Home). After the full test run (v0.11.1): **758 passed** (5 new: asking Claude again for short chapters, leaving out a chapter that was not asked for, the back-cover list, plain status words, and a headless test of the new step 4 box).
 
 The 525 tests from Phases 1-7 still pass (three were updated: the Dashboard
 test now signs in first, the Settings test expects the new backup button, and

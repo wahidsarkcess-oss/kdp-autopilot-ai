@@ -16,6 +16,8 @@ from pydantic import ValidationError
 from kdp_autopilot.db.models import Project
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.domain.enums import (
+    AI_DISCLOSURE_SHORT,
+    plain_status,
     PUBLICATION_FORMAT_LABELS,
     PUBLICATION_STATUS_LABELS,
     CheckStatus,
@@ -375,6 +377,10 @@ def render_publishing_manager(ctx: AppContext) -> None:
         st.dataframe(events, hide_index=True, width="stretch")
 
 
+def _ai(value: str) -> str:
+    return AI_DISCLOSURE_SHORT.get(str(value), str(value))
+
+
 def _approval_form(ctx: AppContext, project_id: str, snap, signed_in: bool) -> None:
     st.success("Ready for your approval. Approving does not publish anything.")
     items = snap.items
@@ -384,8 +390,8 @@ def _approval_form(ctx: AppContext, project_id: str, snap, signed_in: bool) -> N
         f"- Production build {items['build']['id']} with {len(items['build']['files'])} files\n"
         f"- Cover design {items['cover_design']['id']}\n"
         f"- KDP listing {items['listing']['number']} (description and metadata files)\n"
-        f"- Rights and AI declaration {items['declaration']['id']}: text {items['declaration']['ai_text']}, "
-        f"images {items['declaration']['ai_images']}, translation {items['declaration']['ai_translation']}\n"
+        f"- Rights and AI declaration {items['declaration']['id']}: text {_ai(items['declaration']['ai_text'])}, "
+        f"images {_ai(items['declaration']['ai_images'])}, translation {_ai(items['declaration']['ai_translation'])}\n"
         f"- Quality report {items['quality_report']['id']} and originality report "
         f"{items['originality_report']['id']}")
     if not signed_in:

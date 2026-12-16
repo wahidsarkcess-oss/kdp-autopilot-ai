@@ -124,3 +124,23 @@ def test_bad_plan_answer_shows_a_plain_reason(env):
     widget(at.button, "Save the plan").click().run()
     assert not at.exception, at.exception
     assert any("The plan was not saved" in e.value for e in at.error)
+
+
+def test_short_chapters_can_be_asked_for_again_on_the_approve_step(env):
+    with session_scope(env.session_factory) as s:
+        pid = qb.start_book(s, topic="Small garden ponds", accept_unscored=True).id
+        options = qb.PlanOptions(chapters=4, words_per_chapter=300)
+        qb.apply_plan(s, pid, qb.plan_request(s, pid, options), plan_json(), options=options)
+        ids = qb.next_chapter_ids(s, pid, 4)
+        answer = "\n\n".join(chapter_body(t, words=300 if n else 40) for n, t in enumerate(CHAPTER_TITLES))
+        qb.apply_chapters(s, pid, ids, qb.chapters_request(s, pid, ids), answer)
+    at = AppTest.from_string(SCRIPT, default_timeout=60).run()
+    assert not at.exception, at.exception
+    assert "Read and approve" in at.get("progress")[0].proto.text
+    assert any("need fixing" in e.value for e in at.error)
+    assert "An earlier draft of this chapter was not usable" in at.code[0].value
+    widget(at.text_area, "Paste Claude's new answer here").input(chapter_body(CHAPTER_TITLES[0])).run()
+    widget(at.button, "Save the new text").click().run()
+    ok(at)
+    assert any(f"Saved: '{CHAPTER_TITLES[0]}'" in s.value for s in at.success)
+    assert widget(at.checkbox, "I have read the book and I'm happy with the text")

@@ -113,7 +113,7 @@ def test_quality_control_declaration_run_and_review(env):
     pid, vid = saved_version(env)
     at = page("quality_control").run()
     assert not at.exception, at.exception
-    assert any("CONTENT_COMPLETE" in m.value for m in at.markdown)
+    assert any("Content complete" in m.value for m in at.markdown)
     widget(at.selectbox, "Rights").set_value(RightsBasis.OWN_ORIGINAL)
     widget(at.button, "Save declaration").click().run()
     assert not at.exception, at.exception
@@ -131,7 +131,7 @@ def test_quality_control_declaration_run_and_review(env):
     with session_scope(env.session_factory) as s:
         assert s.query(QualityReport).one().reviewed_at is not None
     assert len(at.get("download_button")) == 3  # Markdown, JSON and (Phase 5) PDF
-    assert any("QUALITY_REVIEW" in m.value for m in at.markdown)
+    assert any("Quality review" in m.value for m in at.markdown)
 
 
 def test_spelling_list_saves(env):

@@ -18,6 +18,7 @@ from kdp_autopilot.ai.base import ProviderUnavailable
 from kdp_autopilot.db.models import BookIdea, GenerationRecord
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.domain.enums import (
+    plain_status,
     BOOK_TYPE_LABELS,
     STAGE_LABELS,
     CheckStatus,
@@ -55,7 +56,7 @@ STATUS_TEXT = {
 def _project_picker(ctx: AppContext, key: str, *, needs_chapters: bool = False) -> str | None:
     with session_scope(ctx.session_factory) as session:
         projects = bf.list_projects(session)
-        options = [(p.id, f"{p.working_title} · {p.status.value}") for p in projects
+        options = [(p.id, f"{p.working_title} · {plain_status(p.status)}") for p in projects
                    if not needs_chapters or (p.manuscript and p.manuscript.chapters)]
     if not options:
         return None
