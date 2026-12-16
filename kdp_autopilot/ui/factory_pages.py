@@ -123,7 +123,7 @@ def render_book_factory(ctx: AppContext) -> None:
         _start_project(ctx)
         project_id = _project_picker(ctx, "factory_project")
         if project_id is None:
-            st.info("Start a book project from a scored niche to begin.")
+            st.info("Start a book project to begin, or use the Create a book page for a guided path.")
             return
         kind = st.radio("AI provider", [ProviderKind.MANUAL_CLAUDE, ProviderKind.OLLAMA], horizontal=True,
                         format_func=lambda k: PROVIDER_LABELS[k], key="factory_provider")
@@ -144,23 +144,33 @@ def _start_project(ctx: AppContext) -> None:
         choices = bf.niche_choices(session)
         has_projects = bool(bf.list_projects(session))
     with st.expander("Start a book project", expanded=not has_projects, icon=":material/add:"):
-        eligible = [c for c in choices if c.eligible]
-        if not eligible:
-            st.info("No niche has a usable score yet. Add competitors and research notes, then score the niche on "
-                    "the Opportunities page. Niches with INSUFFICIENT_DATA can't start a book.")
+        st.caption("New here? The **Create a book** page at the top of the menu walks you through a whole book "
+                   "in a few steps.")
+        if not choices:
+            st.info("Add a niche on the Market Scanner first, or use the Create a book page and type a topic.")
             return
-        names = {c.niche_id: f"{c.name} · {c.overall:.0f}/100 · {c.recommendation.value.replace('_', ' ')}"
-                 for c in eligible}
-        niche_id = st.selectbox("Scored niche", list(names), format_func=names.get, key="factory_niche")
-        choice = next(c for c in eligible if c.niche_id == niche_id)
-        accept = False
-        if choice.recommendation == Recommendation.NOT_RECOMMENDED:
+
+        def label(c) -> str:
+            if c.eligible:
+                return f"{c.name} · {c.overall:.0f}/100 · {c.recommendation.value.replace('_', ' ')}"
+            return f"{c.name} · no market score yet"
+
+        names = {c.niche_id: label(c) for c in choices}
+        niche_id = st.selectbox("Niche", list(names), format_func=names.get, key="factory_niche")
+        choice = next(c for c in choices if c.niche_id == niche_id)
+        accept = accept_unscored = False
+        if not choice.eligible:
+            st.warning("This niche has no usable market score, so the app can't say how well it may sell. "
+                       "You can still write the book.")
+            accept_unscored = st.checkbox("Start without a market score", key="factory_accept_unscored")
+        elif choice.recommendation == Recommendation.NOT_RECOMMENDED:
             st.warning("This niche is scored NOT RECOMMENDED.")
             accept = st.checkbox("I want to start a book in this niche anyway", key="factory_accept_nr")
         if st.button("Start book project", type="primary", key="factory_start"):
             try:
                 with session_scope(ctx.session_factory) as session:
-                    project = bf.create_project(session, niche_id, accept_not_recommended=accept)
+                    project = bf.create_project(session, niche_id, accept_not_recommended=accept,
+                                                accept_unscored=accept_unscored)
                     st.session_state["factory_project"] = project.id
             except bf.FactoryError as exc:
                 st.error(str(exc))

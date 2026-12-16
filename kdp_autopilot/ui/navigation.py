@@ -20,6 +20,8 @@ class Section:
 
 
 SECTIONS: tuple[Section, ...] = (
+    Section("create-book", "Create a book", ":material/auto_stories:", 3,
+            "A guided path from a topic to finished book files, one step at a time.", built=True),
     Section("dashboard", "Dashboard", ":material/dashboard:", 1,
             "Overview of projects, research and system status.", built=True),
     Section("market-scanner", "Market Scanner", ":material/travel_explore:", 2,

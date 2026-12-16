@@ -39,6 +39,12 @@ def _health_summary(report: HealthReport) -> None:
 def render_dashboard(ctx: AppContext) -> None:
     st.title("Dashboard")
     st.caption(f"{APP_NAME} v{__version__} · Phases 1-{CURRENT_PHASE} built · Marketplace: {ctx.settings.marketplace}")
+    nav = st.session_state.get("_nav_pages") or {}
+    if "create-book" in nav:
+        with st.container(border=True):
+            st.markdown("**Want to make a book?** The guided page takes you from a topic to finished book files, "
+                        "one step at a time.")
+            st.page_link(nav["create-book"], label="Create a book", icon=":material/auto_stories:")
 
     with session_scope(ctx.session_factory) as session:
         stats = dashboard_stats(session)

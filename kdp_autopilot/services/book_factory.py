@@ -108,28 +108,36 @@ def niche_choices(session: Session) -> list[NicheChoice]:
 
 
 def create_project(session: Session, niche_id: int, *, accept_not_recommended: bool = False,
-                   actor: str = OWNER) -> Project:
-    """Start a book from a niche whose latest opportunity score is SCORED (not INSUFFICIENT_DATA)."""
+                   accept_unscored: bool = False, actor: str = OWNER) -> Project:
+    """Start a book from a niche.
+
+    Normally the niche's latest opportunity score must be SCORED. The owner may
+    start without a usable score (``accept_unscored``): the score only judges
+    the market, it is not needed to write the book. That choice is audited.
+    """
     niche = session.get(Niche, niche_id)
     if niche is None:
         raise FactoryError(f"Niche {niche_id} does not exist")
     score = latest_score(session, niche_id)
-    if score is None or score.status != ScoreStatus.SCORED:
+    usable = score is not None and score.status == ScoreStatus.SCORED
+    if not usable and not accept_unscored:
         raise FactoryError(
-            f"'{niche.name}' has no usable opportunity score yet. Score it on the Opportunities page first; "
-            "a niche with INSUFFICIENT_DATA cannot start a book."
+            f"'{niche.name}' has no usable opportunity score yet. Score it on the Opportunities page first "
+            "(a niche with INSUFFICIENT_DATA has no score), or confirm that you want to start without one."
         )
-    if score.recommendation == Recommendation.NOT_RECOMMENDED and not accept_not_recommended:
+    if usable and score.recommendation == Recommendation.NOT_RECOMMENDED and not accept_not_recommended:
         raise FactoryError(f"'{niche.name}' is scored NOT RECOMMENDED. Confirm that you want to go ahead anyway.")
     project = Project(working_title=f"Untitled book: {niche.name}"[:500], niche_id=niche_id,
-                      opportunity_score_id=score.id, status=PublicationStatus.RESEARCH_APPROVED)
+                      opportunity_score_id=score.id if usable else None, status=PublicationStatus.RESEARCH_APPROVED)
     session.add(project)
     session.flush()
     session.add(Manuscript(project_id=project.id))
     session.flush()
     record_audit(session, "project_created", actor=actor, entity_type="project", entity_id=project.id,
-                 details={"niche_id": niche_id, "score_id": score.id, "recommendation": score.recommendation.value,
-                          "accepted_not_recommended": score.recommendation == Recommendation.NOT_RECOMMENDED})
+                 details={"niche_id": niche_id, "score_id": score.id if usable else None,
+                          "recommendation": score.recommendation.value if usable else None,
+                          "accepted_not_recommended": usable and score.recommendation == Recommendation.NOT_RECOMMENDED,
+                          "started_without_score": not usable})
     return project
 
 

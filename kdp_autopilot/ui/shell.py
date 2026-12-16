@@ -11,8 +11,8 @@ from kdp_autopilot.backup import heartbeat
 from kdp_autopilot.config import ConfigError
 from kdp_autopilot.db.migrations import MigrationError
 from kdp_autopilot.services.bootstrap import AppContext, bootstrap
-from kdp_autopilot.ui import (analytics_pages, factory_pages, kdp_pages, login, pages, production_pages, quality_pages,
-                              research_pages)
+from kdp_autopilot.ui import (analytics_pages, create_book_page, factory_pages, kdp_pages, login, pages,
+                              production_pages, quality_pages, research_pages)
 from kdp_autopilot.ui.navigation import HEALTH_SECTION, SECTIONS, Section
 
 
@@ -23,6 +23,7 @@ def _get_context() -> AppContext:
 
 def _page_for(section: Section, ctx: AppContext) -> st.Page:
     renderers = {
+        "create-book": create_book_page.render_create_book,
         "dashboard": pages.render_dashboard,
         "settings": pages.render_settings,
         "market-scanner": research_pages.render_market_scanner,
@@ -68,8 +69,10 @@ def run() -> None:
         return
     login.sidebar_account(ctx)
 
+    built = {s.key: _page_for(s, ctx) for s in SECTIONS + (HEALTH_SECTION,)}
+    st.session_state["_nav_pages"] = built  # lets a page link to another page of the menu
     navigation = {
-        "Workspace": [_page_for(s, ctx) for s in SECTIONS if s.key != "settings"],
-        "System": [_page_for(s, ctx) for s in SECTIONS if s.key == "settings"] + [_page_for(HEALTH_SECTION, ctx)],
+        "Workspace": [built[s.key] for s in SECTIONS if s.key != "settings"],
+        "System": [built["settings"], built[HEALTH_SECTION.key]],
     }
     st.navigation(navigation).run()

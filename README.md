@@ -11,6 +11,41 @@ default.
 > on Windows and an iPhone, and [SECURITY.md](SECURITY.md) for the security
 > audit.
 
+## Create a book (start here)
+
+**Create a book** is the first page in the menu. It takes you from a topic to
+finished book files in six steps, with one thing to do in each step:
+
+1. **Choose a topic.** Pick a niche you researched, or type a new topic. A
+   topic without a market score can still become a book: tick the box to
+   write it anyway (the choice is recorded). A market score only judges how
+   well the book may sell; it is not needed to write it.
+2. **Plan the book.** Choose a length (short, standard or long). One prompt
+   asks Claude for the whole plan at once: title, subtitle, reader, every
+   chapter and what each one covers. Copy it into claude.ai, paste the answer
+   back, press **Save the plan**. You can plan again until the first chapter
+   is written.
+3. **Write the chapters.** Each prompt asks for several chapters at once (as
+   many as fit in one Claude answer). Paste the whole answer: the app splits
+   it into chapters, removes Claude's chat lines ("Here are the chapters…",
+   "Would you like me to continue?"), and checks every chapter. A chapter cut
+   off at the end of an answer is not saved and is asked for again in the
+   next prompt.
+4. **Read and approve.** Read each chapter on the page or download the text.
+   Chapters with a problem (for example a leftover placeholder) are listed
+   with a link to the Manuscript Editor. Tick the box and approve.
+5. **Make the book files.** Type the author name, pick one of four cover
+   styles, the paperback size and paper, and check the back cover text.
+   One click makes the interior PDF, the full cover PDF, the Kindle EPUB, the
+   Kindle cover picture and a Word file.
+6. **Get it ready for KDP.** Download the files. The page lists what is
+   still needed before publishing (originality check, quality checks, the
+   KDP listing and your password approval) with links to those pages.
+
+With **Ollama** installed on your computer, steps 2 and 3 can run by
+themselves instead of copy and paste. The other pages (Book Factory,
+Manuscript Editor, Cover Studio) stay for fine control and show the same book.
+
 ## Best-seller list paste (Market Scanner)
 
 The Market Scanner can read a whole Amazon.com best-seller list that you copy
@@ -201,7 +236,7 @@ the files KDP asks for, then checks those files. Nothing is uploaded anywhere.
 | Cost control | `ai/cost.py`: every request passes a spend check. Local providers always pass. A paid provider would need external AI enabled, a cap above $0, a cost estimate within the remaining cap and the owner's confirmation; with the defaults it is always refused. Usage is recorded in `ai_usage`. |
 | Manual Claude workflow | The Book Factory shows each prompt in a copy box. You paste it into Claude yourself, paste the answer back, and the app checks it before using it. Claude Code is never assumed to give free API access. |
 | Ollama | `ai/ollama.py`: model list, connection test, generation with editable model, context length, temperature, top-p, answer length and timeout (saved in the database). Only `localhost` or private-network addresses are accepted, system proxies are bypassed, and a missing server or model gives a clear message instead of a crash. |
-| Book projects | Started from a niche with a usable opportunity score (a NOT RECOMMENDED niche needs an extra confirmation). Each project has a unique ID, its own manuscript and a link to the score it was started from. |
+| Book projects | Started from a niche with a usable opportunity score (a NOT RECOMMENDED niche needs an extra confirmation), or from a niche without one after you tick "Start without a market score" (recorded in the audit log). Each project has a unique ID, its own manuscript and a link to the score it was started from. |
 | Factory stages | Spec stages 1-9: five distinct concepts, title options (or your own), target reader and learning outcomes (editable), table of contents (review, then accept), chapter briefs, then each chapter separately. Stages are unlocked in order, and every prompt and answer is stored. |
 | Answer checks | Answers must match a strict JSON shape (chapters are Markdown). They are refused when they reuse a competitor title (85% similarity), name a competitor author, ask to write in a named author's style, or contain placeholders or AI remarks ("As an AI…", "Here is your chapter"). Refused answers are kept in the request history with the reason. |
 | Chapter checks | Content present, length against the brief's target, chapter heading, no placeholders or AI remarks, complete ending, brief points covered, no repeated paragraphs, and facts needing a source flagged as `[SOURCE NEEDED: …]`. Each is PASS / WARNING / FAIL / NOT_EVALUABLE. |
@@ -210,7 +245,9 @@ the files KDP asks for, then checks those files. Nothing is uploaded anywhere.
 
 ### Using the Book Factory
 
-1. Score a niche on the Opportunities page.
+For a guided path, use **Create a book** instead (see the top of this file).
+
+1. Score a niche on the Opportunities page (optional: you can also start without a score).
 2. Book Factory → Start a book project.
 3. Pick **Manual Claude (copy and paste)** or **Ollama (local)**.
 4. Press Generate for each stage. In manual mode, copy the prompt into a Claude
@@ -505,7 +542,7 @@ first start, after a backup.
 
 ## Test results
 
-Phase 8: `python -m pytest` on Python 3.13 with the same packages: **582 passed**. With the best-seller list paste: **613 passed**.
+Phase 8: `python -m pytest` on Python 3.13 with the same packages: **582 passed**. With the best-seller list paste: **613 passed**. With the Create a book page: **637 passed**.
 
 The 525 tests from Phases 1-7 still pass (three were updated: the Dashboard
 test now signs in first, the Settings test expects the new backup button, and

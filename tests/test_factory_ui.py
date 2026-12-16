@@ -51,7 +51,23 @@ def project(ctx) -> str:
 def test_factory_without_scored_niche_explains_what_to_do(env):
     at = page("book_factory").run()
     assert not at.exception, at.exception
-    assert any("No niche has a usable score" in i.value for i in at.info)
+    assert any("Add a niche on the Market Scanner first" in i.value for i in at.info)
+
+
+def test_unscored_niche_can_start_a_book_after_ticking_the_box(env):
+    from kdp_autopilot.services import research
+
+    with session_scope(env.session_factory) as s:
+        research.create_niche(s, "Pasted list without ranks")
+    at = page("book_factory").run()
+    assert any("no usable market score" in w.value for w in at.warning)
+    widget(at.button, "Start book project").click().run()
+    assert any("confirm that you want to start without one" in e.value for e in at.error)
+    widget(at.checkbox, "Start without a market score").check().run()
+    widget(at.button, "Start book project").click().run()
+    assert not at.exception, at.exception
+    with session_scope(env.session_factory) as s:
+        assert s.query(Project).one().opportunity_score_id is None
 
 
 def test_start_project_from_scored_niche(env):
