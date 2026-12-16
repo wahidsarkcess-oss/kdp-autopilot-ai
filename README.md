@@ -206,18 +206,21 @@ book approved for KDP is kept with its history and cannot be deleted.
 
 ## Best-seller list paste (Market Scanner)
 
-The Market Scanner can read a whole Amazon.com best-seller list that you copy
-and paste, so you can size up a niche in one step. The app still never visits
+The Market Scanner can read a whole Amazon best-seller list that you copy
+and paste, so you can size up a niche in one step. Each niche is researched on
+one Amazon store (Amazon.com, .co.uk, .ca, .com.au, .de, .fr, .es or .it), and
+the list is read in that store's words and currency. The app still never visits
 Amazon: you open the page in your own browser and copy the text.
 
 | Area | What is real and tested |
 | --- | --- |
 | Paste reader | `research/bestseller_paste.py` reads text copied from a Best Sellers page on a PC or in iPhone Safari (`#1`, `#2` ... with title, author, star rating, number of ratings, format and price) and from a search results page (books found by their "by Author" line, kept in page order, sponsored ads left out by default). Delivery lines, buttons, badges, reseller offers and page footers are skipped. The list name and category ("Best Sellers in Nursing") are picked up and suggested as the niche name. |
-| Unknown stays unknown | A field that is not on the page stays empty, never zero. Blocks with no readable title are listed as unread, never guessed. Rounded counts ("12.3K"), prices shown as a range and non-dollar prices are flagged; the last two are left empty. Repeated books are flagged and left out unless you tick them. |
+| Unknown stays unknown | A field that is not on the page stays empty, never zero. Blocks with no readable title are listed as unread, never guessed. Rounded counts ("12.3K"), prices shown as a range and prices in another currency than the niche's store are flagged; the last two are left empty and never converted. Repeated books are flagged and left out unless you tick them. |
 | Check before saving | An editable table: fix titles, authors, stars, ratings, prices and formats, untick rows, and optionally type each book's **Amazon BSR** (from its own page). Rows with a problem are listed and nothing is saved until they are fixed or unticked. |
-| Saving | Books are saved as competitors in a niche you pick or a new one, with one research source (the optional page link is checked to be Amazon.com and stored without tracking parts, never opened) and a dated snapshot each. Pasting the same list again matches books by title, author and format and adds a new observation instead of a duplicate. The pasted text itself is not stored, and nothing from reviews or descriptions is kept. |
+| Saving | Books are saved as competitors in a niche you pick or a new one, with one research source (the optional page link is checked to be on the niche's Amazon store and stored without tracking parts, never opened) and a dated snapshot each. Pasting the same list again matches books by title, author and format and adds a new observation instead of a duplicate. The pasted text itself is not stored, and nothing from reviews or descriptions is kept. |
 | Result | The niche is scored straight away with the scoring engine, with a quick read of the list (median ratings, how many books have under 400 ratings, how many are under 4 stars, price range, formats) and the books in list order. |
-| Rank is not sales | The list position (#1, #2 ...) is stored in the book's note, **not** as its Best Sellers Rank, because the demand bands expect Amazon's overall rank ("#12,345 in Books"). A list alone therefore scores competition and pricing but not reader demand. Type the Amazon BSR for at least 3 books and add one research note (for example on content gaps) for a full score. No sales figures are calculated. |
+| Up to 50 books | The first 50 books are ticked to keep; more can be ticked by hand. |
+| Rank is not sales | The list position (#1, #2 ...) is stored as the book's **List #**, **not** as its Best Sellers Rank, because the demand bands expect Amazon's overall rank ("#12,345 in Books"). A list alone therefore scores competition and pricing but not reader demand. Type the Amazon BSR for at least 3 books and add one research note (for example on content gaps) for a full score. No sales figures are calculated. |
 
 ### Copying a list
 
@@ -377,7 +380,7 @@ the files KDP asks for, then checks those files. Nothing is uploaded anywhere.
 | Area | What is real and tested |
 | --- | --- |
 | Market Scanner | Create niches, then paste a best-seller list (see above), add competitor books one at a time (form) or by CSV import with a preview, row-level errors and a downloadable template. Search, filter, open a book's observation history (with a rank chart), edit its details or delete it. |
-| Amazon.com links | `research/amazon_urls.py` reads the ASIN from a link you paste and stores a clean `https://www.amazon.com/dp/<ASIN>` link. The app **never opens the link**. Other marketplaces, ports, credentials in links and non-http schemes are refused. |
+| Amazon links | `research/amazon_urls.py` reads the ASIN from a link you paste and stores a clean `https://www.amazon.<store>/dp/<ASIN>` link for the niche's store (`research/marketplaces.py`). The app **never opens the link**. Links from another store than the niche's, look-alike hosts, ports, credentials in links and non-http schemes are refused. |
 | Snapshots | Every save records a dated observation (price, rating, review count, Best Sellers Rank) with its source. Saving the same ASIN again in a niche adds an observation instead of a duplicate. An older observation is kept as history only. |
 | Research sources | Each entry is tied to how it was gathered: manual entry, user-provided URL, CSV import or a public source you note down (forum, blog, search page). Research Library lists them all. |
 | Owner research notes | 1-5 ratings with notes for content gaps, production feasibility, long-term relevance and the other factors, each dated, optionally with a public source link. |
@@ -449,8 +452,11 @@ exact, unchangeable text (its content hash is stored with the report).
 
 Only `title` is required. Accepted headers (case and spacing ignored):
 `title`, `author`, `format` (paperback, hardcover, kindle ebook...), `category`,
-`price` (USD), `rating` (0-5), `review_count`, `bsr` / `best_sellers_rank`,
-`page_count`, `publication_date`, `amazon_url`, `asin`, `captured_at`, `notes`.
+`price` (in the niche's store currency), `currency` (optional; a row in another
+currency is refused, never converted), `rating` (0-5), `review_count`,
+`bsr` / `best_sellers_rank`, `bsr_store` (books, kindle or audible),
+`list_position`, `page_count`, `publication_date`, `amazon_url`, `asin`,
+`captured_at`, `notes`.
 Other columns are ignored with a warning. A file with a column for review text,
 descriptions, excerpts or book interiors is refused, because that content must
 not be copied. Limits: 2 MB, 2,000 rows, UTF-8 text. Blank cells stay unknown.
@@ -486,7 +492,8 @@ kdp_autopilot/
   db/migrations.py           Schema versioning, backup-before-upgrade
   db/schema_v1.py            Frozen Phase 1 DDL (baseline for upgrades)
   files.py                   Filename and upload checks, spreadsheet-safe text
-  research/amazon_urls.py    Amazon.com link parsing (never fetches)
+  research/amazon_urls.py    Amazon link parsing (never fetches)
+  research/marketplaces.py   Amazon stores, currencies and local words
   research/schemas.py        Validated competitor, evidence and weights input
   research/csv_import.py     CSV preview and validation
   research/bestseller_paste.py  Pasted best-seller list reader and table checks
@@ -661,7 +668,7 @@ All settings are optional. See `.env.example`.
 | `KDP_DB_PATH` | `<data>/kdp_autopilot.db` | Override the database file |
 | `KDP_LOG_LEVEL` | `INFO` | DEBUG, INFO, WARNING, ERROR, CRITICAL |
 | `KDP_ENVIRONMENT` | `development` | development, test, production |
-| `KDP_MARKETPLACE` | `amazon.com` | Only Amazon.com is supported |
+| `KDP_MARKETPLACE` | `amazon.com` | Publishing marketplace. Research niches pick their own Amazon store |
 | `KDP_EXTERNAL_AI_ENABLED` | `false` | Paid providers stay off unless true |
 | `KDP_MAX_EXTERNAL_API_SPEND_USD` | `0` | Rejected above 0 unless external AI is enabled |
 | `KDP_OLLAMA_BASE_URL` | `http://localhost:11434` | Optional; contacted only when you choose Ollama. Local or private-network addresses only |
@@ -821,7 +828,8 @@ started with `streamlit run` and its health endpoint answered `ok`.
 - One owner only. There is no password recovery by email: reset it with `python -m kdp_autopilot.owner_cli` on the computer running the app.
 - This app never submits, uploads or publishes, and cannot see KDP. Statuses, dates and ASINs are only what you record; it cannot tell whether KDP really published or rejected a book.
 - The listing limits, royalty rates and printing costs are starting values from KDP's published guidance as known when this was written, not checked against KDP's live site. Colour printing costs are the least certain. Check them on KDP and edit the rules where they differ; royalties shown are estimates and nothing predicts sales or ranking.
-- Categories are free text: the app cannot see KDP's category list, so check each one exists in KDP's picker. Only Amazon.com and English are supported.
+- Categories are free text: the app cannot see KDP's category list, so check each one exists in KDP's picker. Book writing, listings and publishing target Amazon.com in English. Research can use eight Amazon stores; pasted lists from the non-English stores were tested with typed samples, not real copied pages.
+- Research prices stay in each store's currency. The price bands in the score are set for US dollars, so prices from other stores are shown but scored only through your own Pricing note.
 - Listing checks are rule-based (word lists, patterns and comparisons with your book and research). They cannot judge whether a description is fair or appealing; you confirm that yourself.
 - The draft description is plain and built from your own premise and chapter titles; expect to rewrite it.
 - Settings are read-only in the UI; change them through environment variables.

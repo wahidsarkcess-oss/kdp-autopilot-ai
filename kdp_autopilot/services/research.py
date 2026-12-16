@@ -16,6 +16,7 @@ from kdp_autopilot.db.models import Competitor, CompetitorSnapshot, Niche, Niche
 from kdp_autopilot.domain.enums import BookFormat, SourceType
 from kdp_autopilot.research.bestseller_paste import book_key
 from kdp_autopilot.research.csv_import import CsvPreview
+from kdp_autopilot.research.marketplaces import DEFAULT_MARKETPLACE, MARKETPLACES, get_marketplace
 from kdp_autopilot.research.schemas import CompetitorInput, EvidenceInput, PublicSourceInput
 from kdp_autopilot.services.audit import record_audit
 
@@ -53,7 +54,22 @@ def get_niche(session: Session, niche_id: int) -> Niche:
     return niche
 
 
-def create_niche(session: Session, name: str, description: str | None = None, *, actor: str = OWNER) -> Niche:
+def _clean_market(marketplace: str | None) -> str:
+    key = (marketplace or DEFAULT_MARKETPLACE).strip().lower().removeprefix("www.")
+    if key not in MARKETPLACES:
+        raise ResearchError(f"Amazon store must be one of {', '.join(MARKETPLACES)}")
+    return key
+
+
+def _clean_category(category_name: str | None) -> str | None:
+    category_name = (category_name or "").strip() or None
+    if category_name and len(category_name) > 300:
+        raise ResearchError("Category must be 300 characters or fewer")
+    return category_name
+
+
+def create_niche(session: Session, name: str, description: str | None = None, *, marketplace: str | None = None,
+                 category_name: str | None = None, actor: str = OWNER) -> Niche:
     name = (name or "").strip()
     if not 2 <= len(name) <= 200:
         raise ResearchError("Niche name must be between 2 and 200 characters")
@@ -63,12 +79,41 @@ def create_niche(session: Session, name: str, description: str | None = None, *,
     description = (description or "").strip() or None
     if description and len(description) > 2000:
         raise ResearchError("Niche description must be 2000 characters or fewer")
-    niche = Niche(name=name, description=description)
+    niche = Niche(name=name, description=description, marketplace=_clean_market(marketplace),
+                  category_name=_clean_category(category_name))
     session.add(niche)
     session.flush()
     record_audit(session, "niche_created", actor=actor, entity_type="niche", entity_id=str(niche.id),
-                 details={"name": name})
+                 details={"name": name, "marketplace": niche.marketplace})
     return niche
+
+
+def update_niche_market(session: Session, niche_id: int, *, marketplace: str | None, category_name: str | None,
+                        actor: str = OWNER) -> Niche:
+    """Change the Amazon store or category a niche is researched in.
+
+    The store can only change while the niche has no books, because saved prices are in the old store's
+    currency and are never converted.
+    """
+    niche = get_niche(session, niche_id)
+    market = _clean_market(marketplace)
+    if market != niche.marketplace:
+        has_books = session.scalar(select(func.count()).select_from(Competitor)
+                                   .where(Competitor.niche_id == niche_id))
+        if has_books:
+            raise ResearchError(
+                f"This niche already has books from {get_marketplace(niche.marketplace).label}, with prices in "
+                f"{get_marketplace(niche.marketplace).currency}. Make a new niche to research another Amazon store")
+    niche.marketplace = market
+    niche.category_name = _clean_category(category_name)
+    session.flush()
+    record_audit(session, "niche_market_changed", actor=actor, entity_type="niche", entity_id=str(niche.id),
+                 details={"marketplace": niche.marketplace, "category": niche.category_name})
+    return niche
+
+
+def niche_marketplace(session: Session, niche_id: int) -> str:
+    return get_niche(session, niche_id).marketplace or DEFAULT_MARKETPLACE
 
 
 # --- sources -------------------------------------------------------------------------
@@ -123,7 +168,7 @@ def _snapshot(competitor: Competitor, item: CompetitorInput, source: ResearchSou
               captured_at: datetime) -> CompetitorSnapshot:
     return CompetitorSnapshot(
         competitor=competitor, research_source=source, captured_at=captured_at, price_cents=item.price_cents,
-        currency="USD", rating=item.rating, review_count=item.review_count,
+        currency=item.currency, rating=item.rating, review_count=item.review_count,
         best_sellers_rank=item.best_sellers_rank, bsr_store=item.bsr_store,
         list_position=item.list_position, list_name=item.list_name if item.list_position is not None else None,
     )
@@ -137,7 +182,7 @@ def _apply_market(competitor: Competitor, item: CompetitorInput, captured_at: da
     # the same list) keeps the last known rank together with the date it was seen. The snapshot still records
     # exactly what this observation had.
     competitor.price_cents = item.price_cents
-    competitor.currency = "USD"
+    competitor.currency = item.currency
     competitor.rating = item.rating
     competitor.review_count = item.review_count
     if item.best_sellers_rank is not None:
@@ -167,7 +212,10 @@ def save_competitor(
     and format (used for pasted lists, which carry no ASIN). Every call stores a
     snapshot, so the research history is kept.
     """
-    get_niche(session, niche_id)
+    niche = get_niche(session, niche_id)
+    if item.marketplace != (niche.marketplace or DEFAULT_MARKETPLACE):
+        raise ResearchError(f"This book was read for {get_marketplace(item.marketplace).label}, but the niche is "
+                            f"researched on {get_marketplace(niche.marketplace).label}")
     captured_at = item.captured_at or (source.captured_at if source is not None else _now())
     if source is None:
         source = create_source(
@@ -185,7 +233,7 @@ def save_competitor(
         existing = find_same_book(session, niche_id, item)
 
     if existing is None:
-        competitor = Competitor(niche_id=niche_id, currency="USD", **{f: getattr(item, f) for f in _DETAIL_FIELDS})
+        competitor = Competitor(niche_id=niche_id, currency=item.currency, **{f: getattr(item, f) for f in _DETAIL_FIELDS})
         _apply_market(competitor, item, captured_at, source)
         session.add(competitor)
         session.add(_snapshot(competitor, item, source, captured_at))

@@ -15,6 +15,7 @@ from datetime import date, datetime
 from typing import Any
 
 from kdp_autopilot.files import sanitize_filename, spreadsheet_safe
+from kdp_autopilot.research.marketplaces import format_money
 from kdp_autopilot.research.scoring import DISCLAIMER, OpportunityResult
 
 
@@ -35,6 +36,7 @@ class ReportCompetitor:
     captured_at: datetime
     source_type: str | None
     snapshot_count: int
+    currency: str = "USD"
 
 
 @dataclass(frozen=True)
@@ -70,8 +72,8 @@ def _unknown(value: Any, fmt: str = "{}") -> str:
     return "unknown" if value is None else fmt.format(value)
 
 
-def _money(cents: int | None) -> str:
-    return "unknown" if cents is None else f"${cents / 100:.2f}"
+def _money(cents: int | None, currency: str = "USD") -> str:
+    return "unknown" if cents is None else format_money(cents, currency)
 
 
 def _md_cell(value: str) -> str:
@@ -133,7 +135,7 @@ def render_markdown(data: NicheReportData) -> str:
         for c in data.competitors:
             lines.append(
                 f"| {_md_cell(c.title)} | {_md_cell(c.author or '')} | {c.asin or ''} | {c.book_format or ''} | "
-                f"{_money(c.price_cents)} | {_unknown(c.rating, '{:.1f}')} | {_unknown(c.review_count, '{:,}')} | "
+                f"{_money(c.price_cents, c.currency)} | {_unknown(c.rating, '{:.1f}')} | {_unknown(c.review_count, '{:,}')} | "
                 f"{_unknown(c.best_sellers_rank, '{:,}')} | {c.captured_at:%Y-%m-%d} |"
             )
         lines.append("")
@@ -160,7 +162,7 @@ def render_markdown(data: NicheReportData) -> str:
 
 
 COMPETITOR_CSV_COLUMNS = (
-    "title", "author", "asin", "format", "category", "price_usd", "rating", "review_count", "best_sellers_rank",
+    "title", "author", "asin", "format", "category", "price", "currency", "rating", "review_count", "best_sellers_rank",
     "page_count", "publication_date", "amazon_url", "captured_at", "source_type", "snapshots",
 )
 
@@ -173,7 +175,7 @@ def render_competitors_csv(competitors: list[ReportCompetitor]) -> str:
     for c in competitors:
         row = [
             c.title, c.author, c.asin, c.book_format, c.category,
-            None if c.price_cents is None else f"{c.price_cents / 100:.2f}",
+            None if c.price_cents is None else f"{c.price_cents / 100:.2f}", c.currency,
             c.rating, c.review_count, c.best_sellers_rank, c.page_count,
             c.publication_date.isoformat() if c.publication_date else None,
             c.amazon_url, c.captured_at.isoformat(), c.source_type, c.snapshot_count,

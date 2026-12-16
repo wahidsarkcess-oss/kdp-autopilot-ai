@@ -85,6 +85,7 @@ class CompetitorObservation:
     best_sellers_rank: int | None = None
     publication_date: date | None = None
     has_source: bool = False
+    currency: str = "USD"  # prices are in the niche's store currency and never converted
 
     @property
     def has_market_data(self) -> bool:
@@ -299,10 +300,25 @@ def _competition(comps, notes, weight) -> FactorResult:
 
 
 def _pricing(comps, notes, weight) -> FactorResult:
-    priced = [c for c in comps if c.price_cents is not None]
+    all_priced = [c for c in comps if c.price_cents is not None]
+    priced = [c for c in all_priced if (c.currency or "USD") == "USD"]
+    other = sorted({c.currency for c in all_priced if (c.currency or "USD") != "USD"})
     owner = [n for n in notes if n.factor == ScoreFactor.PRICING]
     result = FactorResult(ScoreFactor.PRICING, SCORE_FACTOR_LABELS[ScoreFactor.PRICING], weight,
                           None, "", data_points=len(priced) + len(owner))
+    if other and len(priced) < MIN_COMPETITORS:
+        result.evidence.append(
+            f"{len(all_priced) - len(priced)} competitor prices are in {', '.join(other)}. The price bands are set "
+            "for US dollars, so these prices are kept but not scored"
+        )
+        if owner:
+            result.score = owner_score(owner)
+            result.method = f"Average of {len(owner)} owner Pricing note(s), rated 1-5 (price bands are in US dollars)"
+        else:
+            result.method = "Not evaluable: price bands are set for US dollars"
+            result.missing.append("An owner Pricing note (1-5) saying how these prices compare for this store")
+        result.evidence.extend(_owner_lines(owner))
+        return result
     if len(priced) >= MIN_COMPETITORS:
         scores = [price_score(c.price_cents, c.book_format) for c in priced]  # type: ignore[arg-type]
         measured = statistics.fmean(scores)

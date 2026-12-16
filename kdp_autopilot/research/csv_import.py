@@ -18,6 +18,7 @@ import pandas as pd
 from pydantic import ValidationError
 
 from kdp_autopilot.files import UploadError, check_text_upload
+from kdp_autopilot.research.marketplaces import get_marketplace
 from kdp_autopilot.research.schemas import CompetitorInput
 
 MAX_CSV_BYTES = 2 * 1024 * 1024
@@ -29,7 +30,8 @@ COLUMN_ALIASES: dict[str, tuple[str, ...]] = {
     "author": ("author", "authors", "author_name", "by"),
     "book_format": ("format", "book_format", "binding", "edition"),
     "category": ("category", "categories", "genre"),
-    "price_usd": ("price", "price_usd", "list_price", "usd_price"),
+    "price_usd": ("price", "price_usd", "list_price", "usd_price", "price_gbp", "price_cad", "price_aud", "price_eur",
+                  "preis", "prix", "precio", "prezzo"),
     "rating": ("rating", "stars", "average_rating", "star_rating"),
     "review_count": ("review_count", "reviews", "ratings", "number_of_reviews", "rating_count", "ratings_count"),
     "best_sellers_rank": ("best_sellers_rank", "bsr", "sales_rank", "rank", "amazon_best_sellers_rank"),
@@ -43,6 +45,7 @@ COLUMN_ALIASES: dict[str, tuple[str, ...]] = {
     "asin": ("asin", "isbn10_asin"),
     "captured_at": ("captured_at", "capture_date", "date_captured", "captured", "observed_at", "date"),
     "notes": ("notes", "note", "research_notes", "comments"),
+    "currency": ("currency", "currency_code", "price_currency"),
 }
 
 # Any header containing one of these is refused: the spec forbids copying them.
@@ -123,8 +126,11 @@ def map_columns(headers: list[str]) -> tuple[dict[str, str], list[str]]:
     return mapping, ignored
 
 
-def parse_competitor_csv(filename: str, data: bytes) -> CsvPreview:
-    """Validate a competitor CSV. Raises UploadError/CsvImportError if the whole file is unusable."""
+def parse_competitor_csv(filename: str, data: bytes, marketplace: str = "amazon.com") -> CsvPreview:
+    """Validate a competitor CSV for a niche's Amazon store (prices in that store's currency).
+
+    Raises UploadError/CsvImportError if the whole file is unusable.
+    """
     upload = check_text_upload(filename, data, allowed_extensions=("csv",), max_bytes=MAX_CSV_BYTES)
     try:
         frame = pd.read_csv(
@@ -154,13 +160,20 @@ def parse_competitor_csv(filename: str, data: bytes) -> CsvPreview:
 
     labels = {target: header for header, target in mapping.items()}
     seen_asins: dict[str, int] = {}
+    store_currency = get_marketplace(marketplace).currency
     for index, record in enumerate(frame.to_dict(orient="records")):
         row_number = index + 2
         values = {mapping[col]: record[col] for col in mapping}
         if all(not str(v).strip() for v in values.values()):
             continue  # fully blank row
+        currency = str(values.pop("currency", "") or "").strip().upper()
+        if currency and currency != store_currency:
+            preview.errors.append(RowError(
+                row_number, f"Price is in {currency}, but this niche's Amazon store uses {store_currency}. "
+                            "Prices are never converted: import it into a niche on the matching store"))
+            continue
         try:
-            item = CompetitorInput(**values)
+            item = CompetitorInput(marketplace=marketplace, **values)
         except ValidationError as exc:
             preview.errors.append(RowError(row_number, _format_error(exc, labels)))
             continue

@@ -37,10 +37,12 @@ from pydantic import ValidationError
 
 from kdp_autopilot.domain.enums import BSR_STORE_LABELS, BookFormat, BsrStore, parse_bsr_store
 from kdp_autopilot.research.amazon_urls import AmazonUrlError, clean_page_url
-from kdp_autopilot.research.schemas import CompetitorInput
+from kdp_autopilot.research.marketplaces import DEFAULT_MARKETPLACE, Marketplace, format_money, get_marketplace
+from kdp_autopilot.research.schemas import CompetitorInput, clean_price_text
 
 MAX_PASTE_CHARS = 300_000
 MAX_BOOKS = 200
+KEEP_LIMIT = 50  # books ticked to keep by default; more can be ticked by hand
 MAX_TITLE = 500
 MAX_AUTHOR = 300
 
@@ -63,7 +65,11 @@ _ANY_CATEGORY_RANK = re.compile(r"^#\s?[\d,]+\s+in\s", re.IGNORECASE)
 _RATING_IN_LINE = re.compile(r"(?<![\d.])([0-5](?:\.\d)?)\s*out of\s*5(?:\s*stars?)?", re.IGNORECASE)
 _RATING_ALONE = re.compile(r"^([0-5]\.\d)$")
 _COUNT = re.compile(r"^\(?\s*(\d{1,3}(?:,\d{3})+|\d{1,9}|\d+(?:\.\d+)?\s*[KkMm])\s*\)?$")
-_COUNT_AFTER_RATING = re.compile(r"\(?\s*(\d{1,3}(?:,\d{3})+|\d{1,9}|\d+(?:\.\d+)?\s*[KkMm])\s*\)?\s*$")
+_CURRENCY_NAMES = {"USD": "US dollars", "GBP": "pounds", "CAD": "Canadian dollars",
+                   "AUD": "Australian dollars", "EUR": "euros"}
+_LOCAL_COUNT = re.compile(r"^\(?\s*\d{1,3}(?:[.\u00a0 ]\d{3})+\s*\)?$")
+_COUNT_AFTER_RATING = re.compile(
+    r"\(?\s*(\d{1,3}(?:[,.]\d{3})+|\d{1,9}|\d+(?:[.,]\d+)?\s*[KkMm])\s*\)?\s*$")
 
 _PRICE = re.compile(r"(?<![A-Za-z])\$\s?(\d{1,4}(?:,\d{3})*(?:\.\d{1,2})?)")
 _PRICE_RANGE = re.compile(r"\$\s?\d[\d,.]*\s*[-–—]\s*\$\s?\d")
@@ -83,6 +89,21 @@ _LIST_HEADER = re.compile(
     re.IGNORECASE,
 )
 
+# Format names in the other Amazon stores (Germany, France, Spain, Italy).
+_LOCAL_FORMATS_EARLY: tuple[tuple[str, BookFormat], ...] = (
+    ("kindle ausgabe", BookFormat.KINDLE), ("kindle-ausgabe", BookFormat.KINDLE), ("taschenbuch", BookFormat.PAPERBACK),
+    ("broschiert", BookFormat.PAPERBACK), ("gebundene ausgabe", BookFormat.HARDCOVER),
+    ("gebundenes buch", BookFormat.HARDCOVER), ("audible hörbuch", BookFormat.AUDIOBOOK),
+    ("hörbuch", BookFormat.AUDIOBOOK),
+    ("format kindle", BookFormat.KINDLE), ("édition kindle", BookFormat.KINDLE), ("broché", BookFormat.PAPERBACK),
+    ("poche", BookFormat.PAPERBACK), ("relié", BookFormat.HARDCOVER), ("livre audio audible", BookFormat.AUDIOBOOK),
+    ("livre audio", BookFormat.AUDIOBOOK),
+    ("versión kindle", BookFormat.KINDLE), ("tapa blanda", BookFormat.PAPERBACK), ("tapa dura", BookFormat.HARDCOVER),
+    ("audiolibro", BookFormat.AUDIOBOOK),
+    ("formato kindle", BookFormat.KINDLE), ("copertina flessibile", BookFormat.PAPERBACK),
+    ("copertina rigida", BookFormat.HARDCOVER),
+)
+
 # Format names as Amazon shows them, longest first so "Mass Market Paperback" wins over "Paperback".
 _FORMAT_NAMES: tuple[tuple[str, BookFormat], ...] = tuple(sorted((
     ("kindle edition", BookFormat.KINDLE), ("kindle ebook", BookFormat.KINDLE), ("kindle", BookFormat.KINDLE),
@@ -96,7 +117,7 @@ _FORMAT_NAMES: tuple[tuple[str, BookFormat], ...] = tuple(sorted((
     ("flexibound", BookFormat.OTHER), ("loose leaf", BookFormat.OTHER), ("leather bound", BookFormat.OTHER),
     ("imitation leather", BookFormat.OTHER), ("diary", BookFormat.OTHER), ("calendar", BookFormat.OTHER),
     ("cards", BookFormat.OTHER), ("unknown binding", BookFormat.OTHER), ("textbook binding", BookFormat.OTHER),
-), key=lambda pair: -len(pair[0])))
+) + _LOCAL_FORMATS_EARLY, key=lambda pair: -len(pair[0])))
 _FORMAT_LINE = re.compile(
     r"^(" + "|".join(re.escape(name) for name, _ in _FORMAT_NAMES) + r")\b\s*(.*)$", re.IGNORECASE
 )
@@ -133,6 +154,101 @@ _JUNK_EXACT = frozenset(s.lower() for s in (
 _SPONSORED_PREFIX = re.compile(r"^Sponsored(?: Ad)?\s*[-\u2013\u2014:]\s*(\S.*)$", re.IGNORECASE)
 _STAR_GLYPHS = re.compile(r"^[\s★☆✩✪✫✬✭✮✯⭐½]+$")
 
+# --- words and money of the other Amazon stores -------------------------------------------
+# Only what the owner's copied text needs. Untested against live pages in every store: anything
+# that is not read stays empty for the owner to type, and nothing is guessed.
+
+_LIST_WORDS = {
+    "en": r"Best Sellers|New Releases|Movers (?:&|and) Shakers|Most Wished For|Gift Ideas",
+    "de": r"Bestseller|Neuerscheinungen|Aufsteiger",
+    "fr": r"Meilleures ventes|Nouveautés|Les plus offerts",
+    "es": r"Los más vendidos|Novedades más vendidas|Productos más deseados",
+    "it": r"Bestseller|Novità",
+}
+_LIST_JOIN = {"en": r"in", "de": r"in", "fr": r"(?:en|dans)", "es": r"en", "it": r"in"}
+_OUT_OF_FIVE = {
+    "en": r"out of\s*5(?:\s*stars?)?",
+    "de": r"von\s*5(?:\s*Sternen)?",
+    "fr": r"sur\s*5(?:\s*étoiles)?",
+    "es": r"de\s*5(?:\s*estrellas)?",
+    "it": r"su\s*5(?:\s*stelle)?",
+}
+_AUTHOR_WORD = {"en": "by", "de": "von", "fr": "de", "es": "de", "it": "di"}
+_BSR_STORES = (r"Books|Kindle Store|Audible Books(?: & Originals)?|Bücher|Kindle-Shop|Audible Hörbücher[^\s(]*"
+               r"|Livres audio Audible|Livres|Boutique Kindle|Libros|Tienda Kindle|Audiolibros|Libri|Audiolibri")
+_ALL_MONEY = (("CDN$", "CAD"), ("CA$", "CAD"), ("C$", "CAD"), ("AU$", "AUD"), ("A$", "AUD"), ("NZ$", None),
+              ("MX$", None), ("HK$", None), ("S$", None), ("R$", None), ("US$", "USD"), ("£", "GBP"), ("€", "EUR"),
+              ("₹", None), ("¥", None))
+
+
+@dataclass(frozen=True)
+class _Rules:
+    """How one Amazon store writes the parts of a book on a list."""
+
+    market: Marketplace
+    price: re.Pattern
+    price_range: re.Pattern
+    foreign_money: re.Pattern
+    rating_in_line: re.Pattern
+    rating_alone: re.Pattern
+    overall_bsr: re.Pattern
+    any_category_rank: re.Pattern
+    list_header: re.Pattern
+    author_by: re.Pattern
+
+    @property
+    def decimal_comma(self) -> bool:
+        return self.market.decimal_comma
+
+
+def _build_rules(market: Marketplace) -> _Rules:
+    number = r"\d{1,4}(?:[.\s]\d{3})*(?:,\d{1,2})?" if market.decimal_comma else r"\d{1,4}(?:,\d{3})*(?:\.\d{1,2})?"
+    own_marks = [m for m in market.symbols]
+    marks = "|".join(re.escape(m) for m in sorted(own_marks, key=len, reverse=True))
+    if market.decimal_comma:  # "12,99 €", "12,99€" or "EUR 12,99"
+        price = rf"(?:(?<![\d.,])({number})\s?(?:{marks})|EUR\s?({number}))"
+    else:  # "$12.99", "£7.99", "CDN$ 14.50"
+        price = rf"(?<![A-Za-z])(?:{marks})\s?({number})"
+    foreign = [re.escape(mark) for mark, code in _ALL_MONEY if code != market.currency and mark not in own_marks]
+    if market.currency != "USD":
+        foreign.append(r"(?<![A-Z])\$(?=\s?\d)" if "$" not in own_marks else r"US\$")
+    if market.currency == "USD":
+        foreign += [r"EUR\s?\d", r"GBP\s?\d", r"INR\s?\d"]
+    elif market.currency == "EUR":
+        foreign += [r"GBP\s?\d", r"USD\s?\d"]
+    else:
+        foreign += [r"EUR\s?\d"]
+    lang = market.language
+    digit = r"[0-5](?:,\d)?" if market.decimal_comma else r"[0-5](?:\.\d)?"
+    rank_prefix = r"(?:#\s?|Nr\.\s?|n[º°o.]\s?|n\.\s?)?"
+    return _Rules(
+        market=market,
+        price=re.compile(price),
+        price_range=re.compile(rf"(?:{marks}|EUR)?\s?\d[\d,.]*\s?(?:{marks})?\s*[-–—]\s*(?:{marks})?\s?\d"
+                               if market.decimal_comma else rf"(?:{marks})\s?\d[\d,.]*\s*[-–—]\s*(?:{marks})\s?\d"),
+        foreign_money=re.compile("(" + "|".join(foreign) + ")"),
+        rating_in_line=re.compile(rf"(?<![\d.,])({digit})\s*{_OUT_OF_FIVE[lang]}", re.IGNORECASE),
+        rating_alone=re.compile(r"^([0-5],\d)$" if market.decimal_comma else r"^([0-5]\.\d)$"),
+        overall_bsr=re.compile(
+            rf"(?:#\s?|Nr\.\s?|n[º°o.]\s?|n\.\s?|:\s?)([\d.,\u00a0 ]{{1,13}}?)\s+(?:Paid\s+|Free\s+)?"
+            rf"(?:in|en)\s+({_BSR_STORES})\b"
+        ),
+        any_category_rank=re.compile(rf"^{rank_prefix}[\d.,]+\s+(?:in|en)\s", re.IGNORECASE),
+        list_header=re.compile(rf"^({_LIST_WORDS[lang]})\s+{_LIST_JOIN[lang]}\s+(\S.{{0,200}})$", re.IGNORECASE),
+        author_by=re.compile(rf"^(?:by|{_AUTHOR_WORD[lang]})\s+(\S.*)$", re.IGNORECASE),
+    )
+
+
+_RULES = {domain: None for domain in ()}  # filled on first use
+
+
+def _rules(marketplace: str | None = None) -> _Rules:
+    market = get_marketplace(marketplace)
+    cached = _RULES.get(market.domain)
+    if cached is None:
+        cached = _RULES[market.domain] = _build_rules(market)
+    return cached
+
 
 @dataclass
 class PastedBook:
@@ -153,10 +269,11 @@ class PastedBook:
     sponsored: bool = False
     duplicate_of: int | None = None  # position of an earlier row with the same title and author
     problems: list[str] = field(default_factory=list)
+    beyond_limit: bool = False  # after the first KEEP_LIMIT books that would be kept
 
     @property
     def keep_by_default(self) -> bool:
-        return not self.sponsored and self.duplicate_of is None
+        return not self.sponsored and self.duplicate_of is None and not self.beyond_limit
 
 
 @dataclass(frozen=True)
@@ -174,6 +291,7 @@ class PastePreview:
     warnings: list[str] = field(default_factory=list)
     list_name: str | None = None  # e.g. "Best Sellers in Self-Help"
     category: str | None = None  # e.g. "Self-Help"
+    marketplace: str = DEFAULT_MARKETPLACE
 
     @property
     def ok(self) -> bool:
@@ -202,7 +320,8 @@ def clean_lines(text: str) -> list[str]:
     return lines
 
 
-def _is_junk(line: str) -> bool:
+def _is_junk(line: str, rules: _Rules | None = None) -> bool:
+    rules = rules or _rules()
     low = line.lower().strip(" .:")
     if low in _JUNK_EXACT or _STAR_GLYPHS.match(line):
         return True
@@ -210,20 +329,22 @@ def _is_junk(line: str) -> bool:
         return True
     if line.startswith("in ") and len(line) < 120:
         return True  # "in Nursing Test Preparation" under a badge (lower-case "in", unlike a title)
-    if _ANY_CATEGORY_RANK.match(line):
+    if _ANY_CATEGORY_RANK.match(line) or rules.any_category_rank.match(line):
         return True  # "#3 in Nursing Test Preparation" (a category rank on a product page)
     return False
 
 
-def parse_count(text: str) -> tuple[int | None, bool]:
-    """'152,345' -> (152345, False); '12.3K' -> (12300, True). Unreadable -> (None, False)."""
-    raw = text.strip().strip("()").strip().replace(" ", "")
+def parse_count(text: str, decimal_comma: bool = False) -> tuple[int | None, bool]:
+    """'152,345' -> (152345, False); '12.3K' -> (12300, True); '1.234' in a euro store -> 1234."""
+    raw = text.strip().strip("()").strip().replace(" ", "").replace("\u00a0", "")
+    if decimal_comma and re.fullmatch(r"\d{1,3}(?:\.\d{3})+", raw):
+        return int(raw.replace(".", "")), False
     if not raw:
         return None, False
     suffix = raw[-1].lower()
     if suffix in ("k", "m"):
         try:
-            number = Decimal(raw[:-1])
+            number = Decimal(raw[:-1].replace(",", ".") if decimal_comma else raw[:-1])
         except InvalidOperation:
             return None, False
         multiplier = 1_000 if suffix == "k" else 1_000_000
@@ -234,33 +355,38 @@ def parse_count(text: str) -> tuple[int | None, bool]:
     return int(digits), False
 
 
-def _parse_price(line: str) -> Decimal | None:
-    match = _PRICE.search(line)
+def _parse_price(line: str, rules: _Rules | None = None) -> Decimal | None:
+    rules = rules or _rules()
+    match = rules.price.search(line)
     if not match:
         return None
+    amount = next(g for g in match.groups() if g)
     try:
-        value = Decimal(match.group(1).replace(",", ""))
-    except InvalidOperation:
+        value = Decimal(clean_price_text(amount, rules.decimal_comma))
+    except (InvalidOperation, TypeError):
         return None
     return value.quantize(Decimal("0.01"))
 
 
-def _format_of(line: str) -> tuple[BookFormat, str, str] | None:
+def _format_of(line: str, rules: _Rules | None = None) -> tuple[BookFormat, str, str] | None:
     """Return (format, shown name, rest of the line) when the line starts with a format name."""
+    rules = rules or _rules()
     match = _FORMAT_LINE.match(line)
     if not match:
         return None
     name = match.group(1)
     rest = match.group(2).strip()
     # "Kindle" followed by ordinary words is a title such as "Kindle Paperwhite Guide", not a format.
-    if rest and not rest.startswith(("$", "(", "-", "|", ":")) and not _FOREIGN_MONEY.match(rest):
+    if (rest and not rest.startswith(("$", "(", "-", "|", ":") + rules.market.symbols)
+            and not rules.foreign_money.match(rest) and not rules.price.match(rest)):
         return None
     fmt = next(f for n, f in _FORMAT_NAMES if n == name.lower())
     return fmt, name, rest.lstrip("-|: ").strip()
 
 
-def _clean_author(text: str) -> str | None:
-    text = _AUTHOR_BY.sub(r"\1", text.strip())
+def _clean_author(text: str, rules: _Rules | None = None) -> str | None:
+    rules = rules or _rules()
+    text = rules.author_by.sub(r"\1", text.strip())
     date_match = _AUTHOR_DATE.match(text)
     if date_match:
         text = date_match.group(1)
@@ -295,8 +421,9 @@ def book_key(title: str, author: str | None) -> tuple[str, str]:
 # --- block reading --------------------------------------------------------------------
 
 def _read_block(lines: list[str], *, position: int, list_rank: int | None, sponsored: bool,
-                first_title: str | None = None) -> PastedBook | UnreadBlock:
+                first_title: str | None = None, rules: _Rules | None = None) -> PastedBook | UnreadBlock:
     """Read one book from the lines that belong to it."""
+    rules = rules or _rules()
     label = f"#{list_rank}" if list_rank is not None else f"Book {position}"
     title: str | None = first_title
     author: str | None = None
@@ -314,61 +441,62 @@ def _read_block(lines: list[str], *, position: int, list_rank: int | None, spons
     price_range = False
 
     for line in lines:
-        bsr = _OVERALL_BSR.search(line)
+        bsr = _OVERALL_BSR.search(line) or rules.overall_bsr.search(line)
         if bsr:
-            if overall_bsr is None:
-                overall_bsr = int(bsr.group(1).replace(",", ""))
+            digits = re.sub(r"\D", "", bsr.group(1))
+            if overall_bsr is None and digits:
+                overall_bsr = int(digits)
                 bsr_store = _store_from_text(bsr.group(2))
             continue
         if line.lower() == "sponsored" or line.lower().startswith("sponsored "):
             sponsored = True
             continue
-        if _is_junk(line):
+        if _is_junk(line, rules):
             continue
 
-        rating_match = _RATING_IN_LINE.search(line)
+        rating_match = rules.rating_in_line.search(line)
         if rating_match:
             if rating is None:
-                rating = float(rating_match.group(1))
+                rating = float(rating_match.group(1).replace(",", "."))
                 tail = line[rating_match.end():].strip()
                 tail = re.sub(r"^stars?\b", "", tail, flags=re.IGNORECASE).strip()
                 if tail:
                     tail_match = _COUNT_AFTER_RATING.search(tail)
                     if tail_match:
-                        count, rounded = parse_count(tail_match.group(1))
+                        count, rounded = parse_count(tail_match.group(1), rules.decimal_comma)
             structured = True
             continue
-        if title is not None and rating is None and _RATING_ALONE.match(line):
-            rating = float(line)
+        if title is not None and rating is None and rules.rating_alone.match(line):
+            rating = float(line.replace(",", "."))
             structured = True
             continue
-        if rating is not None and count is None and _COUNT.match(line):
-            count, rounded = parse_count(line)
+        if rating is not None and count is None and (_COUNT.match(line) or _LOCAL_COUNT.match(line)):
+            count, rounded = parse_count(line, rules.decimal_comma)
             continue
 
-        if _FOREIGN_MONEY.search(line):
+        if rules.foreign_money.search(line) and not rules.price.search(line):
             foreign_money = True
             structured = True
             continue
 
-        fmt_match = _format_of(line)
+        fmt_match = _format_of(line, rules)
         if fmt_match:
             if fmt is None:
                 fmt, fmt_text, rest = fmt_match
                 if rest and price is None:
-                    if _PRICE_RANGE.search(rest):
+                    if rules.price_range.search(rest):
                         price_range = True
                     else:
-                        price = _parse_price(rest)
+                        price = _parse_price(rest, rules)
             structured = True
             continue
 
-        if "$" in line and _PRICE.search(line):
+        if rules.price.search(line):
             if price is None and not price_range:
-                if _PRICE_RANGE.search(line):
+                if rules.price_range.search(line):
                     price_range = True
                 else:
-                    price = _parse_price(line)
+                    price = _parse_price(line, rules)
             structured = True
             continue
 
@@ -386,14 +514,15 @@ def _read_block(lines: list[str], *, position: int, list_rank: int | None, spons
                 title = line  # keep the longer, untruncated copy
             continue
         if author is None:
-            author = _clean_author(line)
+            author = _clean_author(line, rules)
             continue
 
     if title is None:
         first = lines[0] if lines else ""
         return UnreadBlock(label, first[:120], "No title found in this part of the text")
 
-    author_line = _AUTHOR_BY.match(title) or _AUTHOR_DATE.match(title)
+    author_line = _AUTHOR_BY.match(title) or _AUTHOR_DATE.match(title) or (
+        rules.market.language == "de" and rules.author_by.match(title))
     if author_line:
         return UnreadBlock(label, title[:120], "Found an author line but no title before it")
 
@@ -414,7 +543,8 @@ def _read_block(lines: list[str], *, position: int, list_rank: int | None, spons
     if rounded:
         problems.append("Number of ratings is rounded as Amazon showed it (for example 12.3K)")
     if foreign_money and price is None:
-        problems.append("Price is not in US dollars, so it was left out (use Amazon.com)")
+        problems.append(f"Price is not in {_CURRENCY_NAMES.get(rules.market.currency, rules.market.currency)}, so it was left out (check that the niche's "
+                        f"Amazon store is {rules.market.label})")
     if price_range:
         problems.append("Price was shown as a range, so it was left out")
         price = None
@@ -430,28 +560,33 @@ def _read_block(lines: list[str], *, position: int, list_rank: int | None, spons
 
 def _store_from_text(name: str) -> BsrStore:
     name = name.lower()
-    if name.startswith("kindle"):
+    if "kindle" in name:  # Kindle Store, Kindle-Shop, Boutique Kindle, Tienda Kindle
         return BsrStore.KINDLE_STORE
-    if name.startswith("audible"):
+    if "audible" in name or name.startswith("audiolib"):  # Audible Books, Hörbücher, Livres audio, Audiolibros
         return BsrStore.AUDIBLE
-    return BsrStore.BOOKS
+    return BsrStore.BOOKS  # Books, Bücher, Livres, Libros, Libri
 
 
-def _header_info(lines: list[str]) -> tuple[str | None, str | None]:
+def _header_info(lines: list[str], rules: _Rules | None = None) -> tuple[str | None, str | None]:
+    rules = rules or _rules()
     for line in lines:
-        match = _LIST_HEADER.match(line)
+        match = _LIST_HEADER.match(line) or rules.list_header.match(line)
         if match:
             category = match.group(2).strip(" .:")
-            return f"{match.group(1).title() if match.group(1).islower() else match.group(1)} in {category}", category
+            joiner = line[match.end(1):match.start(2)].strip()
+            return (f"{match.group(1).title() if match.group(1).islower() else match.group(1)} {joiner} {category}",
+                    category)
     return None, None
 
 
-def _bestseller_blocks(lines: list[str]) -> tuple[list[tuple[int, str | None, list[str]]], list[str]]:
+def _bestseller_blocks(lines: list[str], rules: _Rules | None = None
+                       ) -> tuple[list[tuple[int, str | None, list[str]]], list[str]]:
     """Split at rank markers. Returns ([(rank, title on marker line, lines)], header lines)."""
+    rules = rules or _rules()
     blocks: list[tuple[int, str | None, list[str]]] = []
     header: list[str] = []
     for line in lines:
-        if _OVERALL_BSR.search(line):
+        if _OVERALL_BSR.search(line) or rules.overall_bsr.search(line):
             if blocks:
                 blocks[-1][2].append(line)
             continue
@@ -470,20 +605,23 @@ def _bestseller_blocks(lines: list[str]) -> tuple[list[tuple[int, str | None, li
     return blocks, header
 
 
-def _is_author_anchor(line: str) -> bool:
-    return bool(_AUTHOR_BY.match(line) or _AUTHOR_DATE.match(line))
+def _is_author_anchor(line: str, rules: _Rules | None = None) -> bool:
+    rules = rules or _rules()
+    return bool(_AUTHOR_BY.match(line) or _AUTHOR_DATE.match(line)
+                or (rules.market.language == "de" and rules.author_by.match(line)))
 
 
-def _search_blocks(lines: list[str]) -> list[tuple[list[str], bool]]:
+def _search_blocks(lines: list[str], rules: _Rules | None = None) -> list[tuple[list[str], bool]]:
     """Split a search page at each title that is followed by a 'by Author' line."""
+    rules = rules or _rules()
     starts: list[int] = []
     for i, line in enumerate(lines):
-        if not _is_author_anchor(line) or i == 0:
+        if not _is_author_anchor(line, rules) or i == 0:
             continue
         j = i - 1
-        while j >= 0 and _is_junk(lines[j]):
+        while j >= 0 and _is_junk(lines[j], rules):
             j -= 1
-        if j < 0 or _is_author_anchor(lines[j]) or (starts and j <= starts[-1]):
+        if j < 0 or _is_author_anchor(lines[j], rules) or (starts and j <= starts[-1]):
             continue
         starts.append(j)
     blocks = []
@@ -508,8 +646,9 @@ def _mark_duplicates(books: list[PastedBook]) -> None:
 
 # --- public entry point ---------------------------------------------------------------
 
-def parse_bestseller_paste(text: str) -> PastePreview:
-    """Read pasted Amazon.com list text. Raises PasteError when nothing usable is found."""
+def parse_bestseller_paste(text: str, marketplace: str = DEFAULT_MARKETPLACE) -> PastePreview:
+    """Read pasted Amazon list text for the niche's store. Raises PasteError when nothing usable is found."""
+    rules = _rules(marketplace)
     if text is None or not text.strip():
         raise PasteError("Nothing was pasted")
     if len(text) > MAX_PASTE_CHARS:
@@ -518,12 +657,13 @@ def parse_bestseller_paste(text: str) -> PastePreview:
             "Paste one list page at a time"
         )
     lines = clean_lines(text)
-    blocks, header = _bestseller_blocks(lines)
-    list_name, category = _header_info(header if blocks else lines[:40])
+    blocks, header = _bestseller_blocks(lines, rules)
+    list_name, category = _header_info(header if blocks else lines[:40], rules)
 
     preview: PastePreview
     if blocks:
-        preview = PastePreview(mode=MODE_BESTSELLER, list_name=list_name, category=category)
+        preview = PastePreview(mode=MODE_BESTSELLER, list_name=list_name, category=category,
+                               marketplace=rules.market.domain)
         ranks = [rank for rank, _, _ in blocks]
         if len(set(ranks)) != len(ranks):
             preview.warnings.append(
@@ -531,22 +671,23 @@ def parse_bestseller_paste(text: str) -> PastePreview:
             )
         for position, (rank, first_title, block_lines) in enumerate(blocks, start=1):
             item = _read_block(block_lines, position=position, list_rank=rank, sponsored=False,
-                               first_title=first_title)
+                               first_title=first_title, rules=rules)
             (preview.books if isinstance(item, PastedBook) else preview.unread).append(item)
     else:
-        search = _search_blocks(lines)
+        search = _search_blocks(lines, rules)
         if not search:
             raise PasteError(
                 "No books were found in the pasted text. Copy the whole list, including the #1, #2 numbers "
                 "on a Best Sellers page or the 'by Author' lines on a search page"
             )
-        preview = PastePreview(mode=MODE_SEARCH, list_name=list_name, category=category)
+        preview = PastePreview(mode=MODE_SEARCH, list_name=list_name, category=category,
+                               marketplace=rules.market.domain)
         preview.warnings.append(
             "This looks like a search results page, not a Best Sellers list. Books keep their order on the page, "
             "but that order is not a sales rank"
         )
         for position, (block_lines, sponsored) in enumerate(search, start=1):
-            item = _read_block(block_lines, position=position, list_rank=None, sponsored=sponsored)
+            item = _read_block(block_lines, position=position, list_rank=None, sponsored=sponsored, rules=rules)
             (preview.books if isinstance(item, PastedBook) else preview.unread).append(item)
         if any(b.sponsored for b in preview.books):
             preview.warnings.append("Sponsored results (paid ads) are left out unless you tick them")
@@ -558,6 +699,16 @@ def parse_bestseller_paste(text: str) -> PastePreview:
     for n, book in enumerate(preview.books, start=1):
         book.position = n
     _mark_duplicates(preview.books)
+    kept = 0
+    for book in preview.books:
+        if book.keep_by_default:
+            kept += 1
+            if kept > KEEP_LIMIT:
+                book.beyond_limit = True
+    if kept > KEEP_LIMIT:
+        preview.warnings.append(
+            f"{kept} books were read. The first {KEEP_LIMIT} are ticked to keep; tick more by hand if you want them"
+        )
     if not preview.books:
         raise PasteError(
             "Book markers were found, but no title could be read for any of them. Try copying the list again, "
@@ -593,6 +744,10 @@ class ListSummary:
     price_high: Decimal | None
     price_median: Decimal | None
     formats: dict[str, int]
+    currency: str = "USD"
+
+    def _price(self, value: Decimal) -> str:
+        return format_money(int((value * 100).to_integral_value()), self.currency) or ""
 
     def lines(self) -> list[str]:
         out = [f"{self.books} books read from the list."]
@@ -607,21 +762,24 @@ class ListSummary:
             out.append(f"{self.weak_rated} of {self.rated} rated books are under {WEAK_STARS:.1f} stars "
                        "(readers may want something better).")
         if self.price_median is not None:
-            out.append(f"Prices from ${self.price_low} to ${self.price_high}, median ${self.price_median}.")
+            out.append(f"Prices from {self._price(self.price_low)} to {self._price(self.price_high)}, "
+                       f"median {self._price(self.price_median)}.")
         if self.formats:
             out.append("Formats: " + ", ".join(f"{name} {n}" for name, n in self.formats.items()) + ".")
         return out
 
 
-def summarize_books(books: list[PastedBook]) -> ListSummary:
-    return _summarize([(b.rating, b.rating_count, b.price_usd, b.book_format) for b in books])
+def summarize_books(books: list[PastedBook], currency: str = "USD") -> ListSummary:
+    return _summarize([(b.rating, b.rating_count, b.price_usd, b.book_format) for b in books], currency)
 
 
 def summarize_inputs(items: list[CompetitorInput]) -> ListSummary:
-    return _summarize([(i.rating, i.review_count, i.price_usd, i.book_format) for i in items])
+    return _summarize([(i.rating, i.review_count, i.price_usd, i.book_format) for i in items],
+                      items[0].currency if items else "USD")
 
 
-def _summarize(values: list[tuple[float | None, int | None, Decimal | None, BookFormat | None]]) -> ListSummary:
+def _summarize(values: list[tuple[float | None, int | None, Decimal | None, BookFormat | None]],
+               currency: str = "USD") -> ListSummary:
     counts = [c for _, c, _, _ in values if c is not None]
     ratings = [r for r, _, _, _ in values if r is not None]
     prices = sorted(p for _, _, p, _ in values if p is not None)
@@ -639,7 +797,7 @@ def _summarize(values: list[tuple[float | None, int | None, Decimal | None, Book
         beatable=sum(1 for c in counts if c < BEATABLE_RATINGS),
         weak_rated=sum(1 for r in ratings if r < WEAK_STARS), rated=len(ratings),
         price_low=prices[0] if prices else None, price_high=prices[-1] if prices else None,
-        price_median=median_price, formats=formats,
+        price_median=median_price, formats=formats, currency=currency,
     )
 
 
@@ -653,7 +811,7 @@ COL_TITLE = "Title"
 COL_AUTHOR = "Author"
 COL_STARS = "Stars"
 COL_RATINGS = "Ratings"
-COL_PRICE = "Price $"
+COL_PRICE = "Price"
 COL_FORMAT = "Format"
 COL_BSR = "Amazon BSR"
 COL_BSR_STORE = "BSR in"
@@ -754,6 +912,7 @@ def rows_to_inputs(
         price = _cell(row.get(COL_PRICE))
         try:
             item = CompetitorInput(
+                marketplace=preview.marketplace,
                 title=_cell(row.get(COL_TITLE)) or "",
                 author=_cell(row.get(COL_AUTHOR)),
                 book_format=_cell(row.get(COL_FORMAT)),
@@ -783,10 +942,10 @@ def rows_to_inputs(
     return valid, problems, left_out
 
 
-def clean_source_url(raw: str | None) -> str | None:
-    """Check an optional Amazon.com list address. It is stored, never opened. Tracking parts are dropped."""
+def clean_source_url(raw: str | None, marketplace: str = DEFAULT_MARKETPLACE) -> str | None:
+    """Check an optional Amazon list address for the niche's store. Stored, never opened. Tracking parts dropped."""
     try:
-        return clean_page_url(raw)
+        return clean_page_url(raw, marketplace)
     except AmazonUrlError as exc:
         raise PasteError(str(exc)) from None
 
@@ -796,6 +955,7 @@ __all__ = [
     "COL_BSR_STORE",
     "BSR_STORE_CHOICES",
     "COL_KEEP",
+    "KEEP_LIMIT",
     "FORMAT_CHOICES",
     "RowProblem",
     "clean_source_url",

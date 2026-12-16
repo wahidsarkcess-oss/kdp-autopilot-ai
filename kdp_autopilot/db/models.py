@@ -150,6 +150,8 @@ class Niche(TimestampMixin, Base):
     name: Mapped[str] = mapped_column(String(200), unique=True, nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
     marketplace: Mapped[str] = mapped_column(String(50), default="amazon.com", nullable=False)
+    # The Amazon category the niche is researched in, as the owner names it (for example "Coloring Books for Grown-Ups").
+    category_name: Mapped[str | None] = mapped_column(String(300))
 
     research_sources: Mapped[list[ResearchSource]] = relationship(back_populates="niche")
     competitors: Mapped[list[Competitor]] = relationship(back_populates="niche")

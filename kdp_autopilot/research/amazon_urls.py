@@ -1,8 +1,8 @@
-"""Local parsing of owner-supplied Amazon.com book URLs.
+"""Local parsing of owner-supplied Amazon book URLs.
 
-The URL is never requested. We only check that it points at Amazon.com (the
-supported US marketplace), pull out the ASIN, and build a clean canonical
-link without tracking parameters.
+The URL is never requested. We only check that it points at the Amazon store
+the niche is researched in (Amazon.com unless the niche says otherwise), pull
+out the ASIN, and build a clean canonical link without tracking parameters.
 """
 
 from __future__ import annotations
@@ -10,6 +10,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from urllib.parse import urlsplit, urlunsplit
+
+from kdp_autopilot.research.marketplaces import DEFAULT_MARKETPLACE, get_marketplace, marketplace_for_host
 
 ALLOWED_HOSTS = frozenset({"amazon.com", "www.amazon.com", "smile.amazon.com", "m.amazon.com"})
 ASIN_RE = re.compile(r"^[A-Z0-9]{10}$")
@@ -34,9 +36,22 @@ class AmazonBookUrl:
     canonical_url: str
 
 
-def canonical_url(asin: str) -> str:
-    """Clean product link for an ASIN (built locally, never requested)."""
-    return f"https://www.amazon.com/dp/{normalize_asin(asin)}"
+def canonical_url(asin: str, marketplace: str = DEFAULT_MARKETPLACE) -> str:
+    """Clean product link for an ASIN in a store (built locally, never requested)."""
+    return f"https://www.{get_marketplace(marketplace).domain}/dp/{normalize_asin(asin)}"
+
+
+def _check_host(host: str, marketplace: str, what: str) -> None:
+    market = get_marketplace(marketplace)
+    if host in market.hosts:
+        return
+    other = marketplace_for_host(host)
+    if other is not None:
+        raise AmazonUrlError(f"This {what} is from {other.domain}, but this niche is researched on {market.label}. "
+                             f"Use a link from {market.domain}, or change the niche's Amazon store")
+    if "amazon." in host:
+        raise AmazonUrlError(f"{host} is not one of the Amazon stores this app reads")
+    raise AmazonUrlError(f"Not an Amazon link: {host or 'no host'}")
 
 
 def normalize_asin(value: str) -> str:
@@ -46,8 +61,8 @@ def normalize_asin(value: str) -> str:
     return asin
 
 
-def parse_amazon_url(raw: str) -> AmazonBookUrl:
-    """Validate an Amazon.com product URL and extract its ASIN. Never fetches it."""
+def parse_amazon_url(raw: str, marketplace: str = DEFAULT_MARKETPLACE) -> AmazonBookUrl:
+    """Validate an Amazon product URL for the niche's store and extract its ASIN. Never fetches it."""
     text = (raw or "").strip()
     if not text:
         raise AmazonUrlError("URL is empty")
@@ -63,19 +78,16 @@ def parse_amazon_url(raw: str) -> AmazonBookUrl:
     if parts.username or parts.password or parts.port:
         raise AmazonUrlError("URL must not contain a user name, password or port")
     host = (parts.hostname or "").lower()
-    if host not in ALLOWED_HOSTS:
-        if "amazon." in host:
-            raise AmazonUrlError(f"Only Amazon.com (US) is supported; got {host}")
-        raise AmazonUrlError(f"Not an Amazon.com URL: {host or 'no host'}")
+    _check_host(host, marketplace, "link")
     for pattern in _PATH_PATTERNS:
         match = pattern.search(parts.path + ("?" if parts.query else ""))
         if match:
             asin = normalize_asin(match.group(1))
-            return AmazonBookUrl(asin=asin, canonical_url=canonical_url(asin))
+            return AmazonBookUrl(asin=asin, canonical_url=canonical_url(asin, marketplace))
     raise AmazonUrlError("No book ID (ASIN) found. Use the book's product page link, which contains /dp/ followed by 10 characters")
 
 
-def clean_page_url(raw: str | None) -> str | None:
+def clean_page_url(raw: str | None, marketplace: str = DEFAULT_MARKETPLACE) -> str | None:
     """Check an optional Amazon.com page address (for example a Best Sellers list) and drop tracking parts.
 
     Used to record where a pasted list came from. The address is stored, never requested.
@@ -88,8 +100,9 @@ def clean_page_url(raw: str | None) -> str | None:
     if "://" not in text:
         text = "https://" + text
     parts = urlsplit(text)
-    if parts.scheme.lower() not in ("http", "https") or (parts.hostname or "").lower() not in ALLOWED_HOSTS:
-        raise AmazonUrlError("The page link must be an Amazon.com address (for example a www.amazon.com page)")
+    if parts.scheme.lower() not in ("http", "https"):
+        raise AmazonUrlError("The page link must start with http:// or https://")
+    _check_host((parts.hostname or "").lower(), marketplace, "page link")
     if parts.username or parts.password:
         raise AmazonUrlError("The page link must not contain a user name or password")
     return urlunsplit(("https", parts.hostname.lower(), parts.path or "/", "", ""))

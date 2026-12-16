@@ -95,7 +95,7 @@ def test_add_book_rejects_other_marketplaces(env):
     widget(at.text_input, "Amazon.com book link (optional)").input(f"https://www.amazon.co.uk/dp/{fake_asin(8)}")
     widget(at.text_input, "Title *").input("Synthetic")
     widget(at.button, "Save book").click().run()
-    assert any("Only Amazon.com" in e.value for e in at.error)
+    assert any("This link is from amazon.co.uk" in e.value for e in at.error)
     assert count(env, Competitor) == 0
 
 
@@ -215,3 +215,35 @@ def test_empty_library_and_opportunities_are_honest(env):
         at = page(name).run()
         assert not at.exception, at.exception
         assert any(text in i.value for i in at.info)
+
+
+def test_niche_store_sets_the_link_price_and_list_currency(env):
+    with session_scope(env.session_factory) as s:
+        niche_id = research.create_niche(s, "Synthetic Pflege", marketplace="amazon.de").id
+    at = page("market_scanner").run()
+    assert not at.exception, at.exception
+    assert any("Amazon.de (Germany) (EUR)" in m.value for m in at.caption)
+    widget(at.text_input, "Amazon.de book link (optional)").input(f"https://www.amazon.de/dp/{fake_asin(9)}")
+    widget(at.text_input, "Title *").input("Synthetisches Buch")
+    widget(at.number_input, "Price (EUR)").set_value(12.99)
+    widget(at.button, "Save book").click().run()
+    assert not at.exception, at.exception
+    assert not at.error, [e.value for e in at.error]
+    with session_scope(env.session_factory) as s:
+        comp = s.query(Competitor).one()
+        assert comp.niche_id == niche_id and comp.currency == "EUR" and comp.price_cents == 1299
+        assert comp.amazon_url == f"https://www.amazon.de/dp/{fake_asin(9)}"
+    listing = page("market_scanner").run()
+    assert not listing.exception, listing.exception
+
+
+def test_new_niche_form_saves_store_and_category(env):
+    at = page("market_scanner").run()
+    widget(at.text_input, "Niche name").input("Synthetic UK niche")
+    widget(at.selectbox, "Amazon store").select("amazon.co.uk")
+    widget(at.text_input, "Amazon category (optional)").input("Books > Medical > Nursing")
+    next(b for b in at.button if b.label == "Create niche").click().run()
+    assert not at.exception, at.exception
+    with session_scope(env.session_factory) as s:
+        niche = research.list_niches(s)[0]
+        assert (niche.marketplace, niche.category_name) == ("amazon.co.uk", "Books > Medical > Nursing")

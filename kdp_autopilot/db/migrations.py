@@ -248,6 +248,13 @@ def _v11_research_history(connection: Connection) -> None:
     ))
 
 
+def _v12_marketplace_and_category(connection: Connection) -> None:
+    """Each niche names the Amazon store and category it is researched in. Existing niches stay on Amazon.com."""
+    columns = {row[1] for row in connection.execute(text("PRAGMA table_info(niches)"))}
+    if "category_name" not in columns:
+        connection.execute(text("ALTER TABLE niches ADD COLUMN category_name VARCHAR(300)"))
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(1, "Phase 1 baseline: settings, audit, AI usage, niches, research, competitors, projects", _baseline),
     Migration(
@@ -293,6 +300,8 @@ MIGRATIONS: tuple[Migration, ...] = (
               _v10_puzzle_and_journal_books),
     Migration(11, "Research history: owner notes kept apart from list notes, best-seller list position and "
                   "list name, Best Sellers Rank store and date", _v11_research_history),
+    Migration(12, "Research by store: Amazon category name on each niche (Amazon store was already stored)",
+              _v12_marketplace_and_category),
 )
 LATEST_VERSION = MIGRATIONS[-1].version
 

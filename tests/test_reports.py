@@ -57,7 +57,7 @@ def test_competitor_csv_round_trips_through_the_importer_and_blocks_formulas(ses
     assert len(rows) == 5
     formula_row = next(r for r in rows if "HYPERLINK" in r["title"])
     assert formula_row["title"].startswith("'=")
-    assert formula_row["price_usd"] == "" and formula_row["best_sellers_rank"] == ""
+    assert formula_row["price"] == "" and formula_row["best_sellers_rank"] == ""
     preview = parse_competitor_csv("export.csv", text.encode())
     assert len(preview.valid_rows) == 5 and not preview.errors
 

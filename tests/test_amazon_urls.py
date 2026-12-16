@@ -18,9 +18,9 @@ def test_parses_asin_and_strips_tracking(url):
 
 
 @pytest.mark.parametrize("url, message", [
-    ("https://www.amazon.co.uk/dp/B0TEST0001", "Only Amazon.com"),
-    ("https://evil.example/amazon.com/dp/B0TEST0001", "Not an Amazon.com URL"),
-    ("https://www.amazon.com.evil.example/dp/B0TEST0001", "Only Amazon.com"),
+    ("https://www.amazon.co.uk/dp/B0TEST0001", "This link is from amazon.co.uk"),
+    ("https://evil.example/amazon.com/dp/B0TEST0001", "Not an Amazon link"),
+    ("https://www.amazon.com.evil.example/dp/B0TEST0001", "not one of the Amazon stores"),
     ("https://user:pw@www.amazon.com/dp/B0TEST0001", "user name"),
     ("https://www.amazon.com:8443/dp/B0TEST0001", "port"),
     ("ftp://www.amazon.com/dp/B0TEST0001", "http"),
@@ -44,3 +44,13 @@ def test_asin_helpers():
     assert canonical_url("b0test0002") == "https://www.amazon.com/dp/B0TEST0002"
     with pytest.raises(AmazonUrlError):
         normalize_asin("B0-TEST-01")
+
+
+def test_each_store_reads_its_own_links():
+    parsed = parse_amazon_url("https://www.amazon.de/Pflege/dp/B0TEST0001/ref=x?tag=y", "amazon.de")
+    assert parsed.canonical_url == "https://www.amazon.de/dp/B0TEST0001"
+    assert parse_amazon_url("https://www.amazon.co.uk/dp/B0TEST0002", "amazon.co.uk").asin == "B0TEST0002"
+    with pytest.raises(AmazonUrlError, match="researched on Amazon.de"):
+        parse_amazon_url("https://www.amazon.com/dp/B0TEST0001", "amazon.de")
+    with pytest.raises(AmazonUrlError, match="not one of the Amazon stores"):
+        parse_amazon_url("https://www.amazon.de.evil.example/dp/B0TEST0001", "amazon.de")

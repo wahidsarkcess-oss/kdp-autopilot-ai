@@ -66,8 +66,21 @@ def test_url_sets_asin_and_canonical_link():
 def test_url_and_asin_must_agree():
     with pytest.raises(ValidationError, match="does not match"):
         CompetitorInput(title="Synthetic", amazon_url="https://www.amazon.com/dp/B0TEST0003", asin="B0TEST0009")
-    with pytest.raises(ValidationError, match="Only Amazon.com"):
+    with pytest.raises(ValidationError, match="This link is from amazon.de"):
         CompetitorInput(title="Synthetic", amazon_url="https://www.amazon.de/dp/B0TEST0003")
+
+
+def test_store_prices_and_links():
+    de = CompetitorInput(marketplace="amazon.de", title="Synthetic", price_usd="12,99 €",
+                         amazon_url="https://www.amazon.de/dp/B0TEST0003")
+    assert str(de.price_usd) == "12.99" and de.currency == "EUR"
+    assert de.amazon_url == "https://www.amazon.de/dp/B0TEST0003"
+    uk = CompetitorInput(marketplace="amazon.co.uk", title="Synthetic", price_usd="£7.99")
+    assert str(uk.price_usd) == "7.99" and uk.currency == "GBP"
+    ca = CompetitorInput(marketplace="amazon.ca", title="Synthetic", price_usd="CDN$ 14.50")
+    assert str(ca.price_usd) == "14.50" and ca.currency == "CAD"
+    with pytest.raises(ValidationError):
+        CompetitorInput(marketplace="amazon.xyz", title="Synthetic")
 
 
 def test_notes_are_capped_to_keep_out_copied_text():

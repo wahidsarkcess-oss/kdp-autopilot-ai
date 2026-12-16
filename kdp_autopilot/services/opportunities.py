@@ -60,7 +60,7 @@ def gather_inputs(session: Session, niche_id: int) -> tuple[list[CompetitorObser
         CompetitorObservation(
             title=c.title, captured_at=_aware(c.captured_at), book_format=c.book_format, price_cents=c.price_cents,
             rating=c.rating, review_count=c.review_count, best_sellers_rank=c.best_sellers_rank,
-            publication_date=c.publication_date,
+            publication_date=c.publication_date, currency=c.currency or "USD",
             has_source=bool(c.amazon_url or (c.research_source is not None and c.research_source.url)),
         )
         for c in competitors
@@ -128,7 +128,7 @@ def build_report_data(session: Session, niche_id: int, *, now: datetime | None =
             best_sellers_rank=c.best_sellers_rank, page_count=c.page_count, publication_date=c.publication_date,
             amazon_url=c.amazon_url, captured_at=_aware(c.captured_at),
             source_type=c.research_source.source_type.value if c.research_source else None,
-            snapshot_count=len(c.snapshots),
+            snapshot_count=len(c.snapshots), currency=c.currency or "USD",
         )
         for c in list_competitors(session, niche_id)
     ]

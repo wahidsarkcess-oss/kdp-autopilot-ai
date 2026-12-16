@@ -11,10 +11,11 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
 
 from kdp_autopilot.domain.enums import BookFormat, BsrStore, ScoreFactor, default_bsr_store, parse_bsr_store
 from kdp_autopilot.research.amazon_urls import AmazonUrlError, canonical_url, normalize_asin, parse_amazon_url
+from kdp_autopilot.research.marketplaces import DEFAULT_MARKETPLACE, MARKETPLACES, get_marketplace
 
 MAX_NOTES = 2000
 MAX_PRICE_USD = Decimal("1000")
@@ -54,6 +55,22 @@ def _clean_number_text(value: Any) -> Any:
         value = re.sub(r"^(US|USD)\s*", "", value, flags=re.IGNORECASE)
         return value or None
     return value
+
+
+_MONEY_MARKS = re.compile(r"(CDN\$|CA\$|C\$|AU\$|A\$|US\$|USD|GBP|CAD|AUD|EUR|[$£€])", re.IGNORECASE)
+
+
+def clean_price_text(value: Any, decimal_comma: bool = False) -> Any:
+    """Read a price as the store writes it: "$12.99", "£7.99", "CDN$ 14.50" or "12,99 €"."""
+    value = _blank_to_none(value)
+    if not isinstance(value, str):
+        return value
+    text = _MONEY_MARKS.sub("", value).replace("\u00a0", " ").strip()
+    if decimal_comma and re.fullmatch(r"\d{1,3}(?:[.\s]\d{3})*,\d{1,2}|\d+,\d{1,2}", text):
+        text = re.sub(r"[.\s]", "", text).replace(",", ".")
+    else:
+        text = text.replace(",", "")
+    return text or None
 
 
 def _utc(value: datetime) -> datetime:
@@ -101,10 +118,14 @@ class CompetitorInput(BaseModel):
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
+    # The Amazon store the niche is researched in. Set first, so the price and link checks can use it.
+    marketplace: str = DEFAULT_MARKETPLACE
     title: str = Field(min_length=1, max_length=500)
     author: str | None = Field(default=None, max_length=300)
     book_format: BookFormat | None = None
     category: str | None = Field(default=None, max_length=300)
+    # The price in the store's own currency (USD on Amazon.com, GBP on Amazon.co.uk ...). Never converted.
+    # The name stays price_usd for files and code written before other stores were supported.
     price_usd: Decimal | None = Field(default=None, ge=0, le=MAX_PRICE_USD)
     rating: float | None = Field(default=None, ge=0, le=5)
     review_count: int | None = Field(default=None, ge=0)
@@ -122,6 +143,17 @@ class CompetitorInput(BaseModel):
     list_name: str | None = Field(default=None, max_length=300)
     # The store the Best Sellers Rank belongs to. Filled from the format when a rank is given without one.
     bsr_store: BsrStore | None = None
+
+    @field_validator("marketplace", mode="before")
+    @classmethod
+    def _market(cls, value: Any) -> Any:
+        value = _blank_to_none(value)
+        if value is None:
+            return DEFAULT_MARKETPLACE
+        key = str(value).strip().lower().removeprefix("www.")
+        if key not in MARKETPLACES:
+            raise ValueError(f"marketplace must be one of {', '.join(MARKETPLACES)}")
+        return key
 
     @field_validator("title", "author", "category", "notes", "import_note", "list_name", "amazon_url", "asin",
                      mode="before")
@@ -146,14 +178,14 @@ class CompetitorInput(BaseModel):
 
     @field_validator("price_usd", mode="before")
     @classmethod
-    def _price(cls, value: Any) -> Any:
-        value = _clean_number_text(value)
+    def _price(cls, value: Any, info: ValidationInfo) -> Any:
+        value = clean_price_text(value, get_marketplace(info.data.get("marketplace")).decimal_comma)
         if value is None:
             return None
         try:
             return Decimal(str(value))
         except InvalidOperation:
-            raise ValueError("price must be a number such as 12.99") from None
+            raise ValueError("price must be a number such as 12.99 (or 12,99 in euro stores)") from None
 
     @field_validator("price_usd")
     @classmethod
@@ -225,7 +257,7 @@ class CompetitorInput(BaseModel):
         url_asin = None
         if self.amazon_url:
             try:
-                parsed = parse_amazon_url(self.amazon_url)
+                parsed = parse_amazon_url(self.amazon_url, self.marketplace)
             except AmazonUrlError as exc:
                 raise ValueError(f"amazon_url: {exc}") from None
             url_asin = parsed.asin
@@ -240,7 +272,7 @@ class CompetitorInput(BaseModel):
         elif url_asin:
             self.asin = url_asin
         if self.asin and not self.amazon_url:
-            self.amazon_url = canonical_url(self.asin)
+            self.amazon_url = canonical_url(self.asin, self.marketplace)
         if self.best_sellers_rank is None:
             self.bsr_store = None  # a store means nothing without a rank
         elif self.bsr_store is None:
@@ -250,6 +282,10 @@ class CompetitorInput(BaseModel):
     @property
     def price_cents(self) -> int | None:
         return None if self.price_usd is None else int(self.price_usd * 100)
+
+    @property
+    def currency(self) -> str:
+        return get_marketplace(self.marketplace).currency
 
 
 class EvidenceInput(BaseModel):

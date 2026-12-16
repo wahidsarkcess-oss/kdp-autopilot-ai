@@ -570,7 +570,7 @@ def test_page_saves_into_the_selected_niche_and_rejects_foreign_links(env):
     link = next(t for t in at.text_input if t.label.startswith("Link to the Amazon page"))
     link.input("https://www.example.com/list").run()
     _save_button(at).click().run()
-    assert any("Amazon.com address" in e.value for e in at.error)
+    assert any("Not an Amazon link" in e.value for e in at.error)
     with session_scope(env.session_factory) as s:
         assert s.query(Competitor).count() == 0
     link.input("").run()

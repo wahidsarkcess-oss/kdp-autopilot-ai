@@ -25,6 +25,7 @@ from kdp_autopilot.domain.enums import (
 from kdp_autopilot.files import UploadError
 from kdp_autopilot.research import bestseller_paste as paste
 from kdp_autopilot.research.csv_import import COLUMN_ALIASES, CsvImportError, parse_competitor_csv
+from kdp_autopilot.research.marketplaces import DEFAULT_MARKETPLACE, MARKETPLACES, format_money, get_marketplace
 from kdp_autopilot.production.report_pdf import render_report_pdf
 from kdp_autopilot.research.reports import (
     render_competitors_csv,
@@ -87,8 +88,23 @@ def _as_datetime(value: date | None) -> datetime | None:
     return datetime.combine(value, time(12, 0), tzinfo=timezone.utc)
 
 
-def _money(cents: int | None) -> str | None:
-    return None if cents is None else f"${cents / 100:.2f}"
+def _money(cents: int | None, currency: str | None = "USD") -> str | None:
+    return format_money(cents, currency)
+
+
+MARKETPLACE_OPTIONS = list(MARKETPLACES)
+
+
+def _store_label(domain: str) -> str:
+    market = get_marketplace(domain)
+    return f"{market.label} ({market.currency})"
+
+
+def _niche_store(ctx: AppContext, niche_id: int | None) -> str:
+    if niche_id is None:
+        return DEFAULT_MARKETPLACE
+    with session_scope(ctx.session_factory) as session:
+        return research.niche_marketplace(session, niche_id)
 
 
 def _niche_picker(ctx: AppContext, key: str, *, allow_all: bool = False) -> int | None:
@@ -108,11 +124,17 @@ def _create_niche_form(ctx: AppContext, *, expanded: bool) -> None:
     with st.expander("Create a niche", expanded=expanded, icon=":material/add:"):
         with st.form("create_niche", clear_on_submit=True):
             name = st.text_input("Niche name", max_chars=200, placeholder="e.g. NCLEX practice workbooks")
+            c1, c2 = st.columns(2)
+            store = c1.selectbox("Amazon store", MARKETPLACE_OPTIONS, format_func=_store_label,
+                                 help="The Amazon site you research this niche on. Prices are kept in its currency.")
+            category_name = c2.text_input("Amazon category (optional)", max_chars=300,
+                                          placeholder="e.g. Books > Medical Books > Nursing")
             description = st.text_area("Description (optional)", max_chars=2000)
             if st.form_submit_button("Create niche", type="primary"):
                 try:
                     with session_scope(ctx.session_factory) as session:
-                        niche = research.create_niche(session, name, description)
+                        niche = research.create_niche(session, name, description, marketplace=store,
+                                                      category_name=category_name)
                         created = niche.name
                 except research.ResearchError as exc:
                     st.error(str(exc))
@@ -136,6 +158,7 @@ def render_market_scanner(ctx: AppContext) -> None:
         _bestseller_paste(ctx, None)
         return
     niche_id = _niche_picker(ctx, "scanner_niche")
+    _niche_market_settings(ctx, niche_id)
     paste_tab, add_tab, csv_tab, list_tab = st.tabs(
         ["Paste best-seller list", "Add a book", "Import CSV", "Competitors"]
     )
@@ -149,18 +172,45 @@ def render_market_scanner(ctx: AppContext) -> None:
         _competitor_list(ctx, niche_id)
 
 
+def _niche_market_settings(ctx: AppContext, niche_id: int | None) -> None:
+    if niche_id is None:
+        return
+    with session_scope(ctx.session_factory) as session:
+        niche = research.get_niche(session, niche_id)
+        store, category_name = niche.marketplace or DEFAULT_MARKETPLACE, niche.category_name
+        has_books = bool(niche.competitors)
+    st.caption(f"Researched on **{_store_label(store)}**"
+               + (f", category **{category_name}**" if category_name else "") + ".")
+    with st.expander("Store and category", icon=":material/storefront:"):
+        with st.form(f"niche_market_{niche_id}"):
+            new_store = st.selectbox("Amazon store", MARKETPLACE_OPTIONS, index=MARKETPLACE_OPTIONS.index(store),
+                                     format_func=_store_label, disabled=has_books,
+                                     help="Can only change while the niche has no books, because saved prices "
+                                          "are never converted between currencies.")
+            new_category = st.text_input("Amazon category", value=category_name or "", max_chars=300)
+            if st.form_submit_button("Update store and category"):
+                try:
+                    with session_scope(ctx.session_factory) as session:
+                        research.update_niche_market(session, niche_id, marketplace=new_store,
+                                                     category_name=new_category)
+                except research.ResearchError as exc:
+                    st.error(str(exc))
+                else:
+                    _flash("Saved the store and category.")
+
+
 PASTE_HOW_TO = """
 **On a PC or laptop**
-1. Open an Amazon.com **Best Sellers** page for a category (for example Books > Medical Books > Nursing) in your browser.
+1. Open an Amazon **Best Sellers** page (on the store this niche is researched on) for a category (for example Books > Medical Books > Nursing) in your browser.
 2. Click just above **#1** and drag down to the last book you want (or press Ctrl+A to select the whole page).
 3. Press **Ctrl+C** to copy, come back here, click the box below and press **Ctrl+V**.
 
 **On an iPhone (Safari)**
-1. Open the Amazon.com Best Sellers page for the category in Safari.
+1. Open the Amazon Best Sellers page for the category in Safari.
 2. Press and hold on the **#1** line until it highlights, tap **Select All** (or drag the handles down the list), then tap **Copy**.
 3. Come back here, press and hold in the box below and tap **Paste**.
 
-A search results page works too, but its order is not a sales rank. Paste one page at a time (50 books).
+A search results page works too, but its order is not a sales rank. Paste one page at a time (up to 50 books).
 Only titles, authors, star ratings, numbers of ratings, formats and prices are read. The pasted text is not saved,
 and the app never visits Amazon.
 """
@@ -171,10 +221,15 @@ def _bestseller_paste(ctx: AppContext, niche_id: int | None) -> None:
         st.markdown(PASTE_HOW_TO)
     text = st.text_area("Paste the list here", height=200, key="paste_text",
                         placeholder="#1\nBook title\nAuthor\n4.7 out of 5 stars\n1,234\nPaperback\n$14.99\n#2 ...")
+    niche_store = _niche_store(ctx, niche_id)
+    store = st.selectbox("Amazon store the list is from", MARKETPLACE_OPTIONS,
+                         index=MARKETPLACE_OPTIONS.index(niche_store), format_func=_store_label,
+                         key=f"paste_store_{niche_id}")
     if not text or not text.strip():
         return
+    market = get_marketplace(store)
     try:
-        preview = paste.parse_bestseller_paste(text)
+        preview = paste.parse_bestseller_paste(text, store)
     except paste.PasteError as exc:
         st.error(str(exc))
         return
@@ -210,8 +265,8 @@ def _bestseller_paste(ctx: AppContext, niche_id: int | None) -> None:
             paste.COL_STARS: st.column_config.NumberColumn(paste.COL_STARS, min_value=0.0, max_value=5.0,
                                                            step=0.1, format="%.1f"),
             paste.COL_RATINGS: st.column_config.NumberColumn(paste.COL_RATINGS, min_value=0, step=1),
-            paste.COL_PRICE: st.column_config.NumberColumn(paste.COL_PRICE, min_value=0.0, max_value=1000.0,
-                                                           step=0.01, format="%.2f"),
+            paste.COL_PRICE: st.column_config.NumberColumn(f"{paste.COL_PRICE} ({market.currency})", min_value=0.0,
+                                                           max_value=1000.0, step=0.01, format="%.2f"),
             paste.COL_FORMAT: st.column_config.SelectboxColumn(paste.COL_FORMAT, options=paste.FORMAT_CHOICES),
             paste.COL_BSR: st.column_config.NumberColumn(
                 paste.COL_BSR, min_value=1, step=1,
@@ -239,6 +294,9 @@ def _bestseller_paste(ctx: AppContext, niche_id: int | None) -> None:
                           format_func=lambda v: f"Niche '{niches[niche_id]}'" if v == "selected" else "A new niche")
     else:
         target = "new"
+    if target == "selected" and store != niche_store:
+        st.warning(f"This niche is researched on {get_marketplace(niche_store).label}, "
+                   f"but the list is read as {market.label}. Pick the niche's store above, or save into a new niche.")
     new_name = ""
     if target == "new":
         new_name = c1.text_input("New niche name", value=suggested, max_chars=200, key=f"paste_niche_{digest}")
@@ -261,7 +319,7 @@ def _bestseller_paste(ctx: AppContext, niche_id: int | None) -> None:
 
     captured_at = _as_datetime(captured)
     try:
-        clean_url = paste.clean_source_url(source_url)
+        clean_url = paste.clean_source_url(source_url, store)
     except paste.PasteError as exc:
         st.error(f"Not saved. {exc}")
         return
@@ -279,7 +337,8 @@ def _bestseller_paste(ctx: AppContext, niche_id: int | None) -> None:
                 niche = research.get_niche(session, reuse[0])  # this list was saved before; add to the same niche
             elif target == "new":
                 niche = research.create_niche(
-                    session, new_name, f"Created from a pasted Amazon list ({preview.list_name or 'no list name'})."
+                    session, new_name, f"Created from a pasted Amazon list ({preview.list_name or 'no list name'}).",
+                    marketplace=store, category_name=preview.category,
                 )
             else:
                 niche = research.get_niche(session, niche_id)
@@ -309,7 +368,7 @@ def _bestseller_paste(ctx: AppContext, niche_id: int | None) -> None:
         "books": [
             {"List #": paste.as_whole(rank_of.get(row)), "Title": item.title,
              "Author": item.author, "Stars": item.rating, "Ratings": item.review_count,
-             "Price": None if item.price_usd is None else f"${item.price_usd}",
+             "Price": None if item.price_usd is None else market.format_price(int(item.price_usd * 100)),
              "Format": item.book_format.value.title() if item.book_format else None}
             for row, item in ranked
         ],
@@ -338,19 +397,21 @@ def _show_paste_result(saved: dict) -> None:
 
 
 def _add_competitor_form(ctx: AppContext, niche_id: int) -> None:
+    niche_store = _niche_store(ctx, niche_id)
+    market = get_marketplace(niche_store)
     st.markdown(
-        "Paste the book's Amazon.com link (it is only read for the book ID, never opened), "
+        f"Paste the book's {market.name} link (it is only read for the book ID, never opened), "
         "then type in what you see on the page. Leave anything you did not check empty."
     )
     with st.form("add_competitor", clear_on_submit=True):
-        url = st.text_input("Amazon.com book link (optional)", max_chars=2000)
+        url = st.text_input(f"{market.name} book link (optional)", max_chars=2000)
         title = st.text_input("Title *", max_chars=500)
         c1, c2 = st.columns(2)
         author = c1.text_input("Author", max_chars=300)
         book_format = c2.selectbox("Format", FORMAT_OPTIONS, format_func=lambda f: "Unknown" if f is None else f.value.title())
         category = st.text_input("Category", max_chars=300)
         c3, c4, c5 = st.columns(3)
-        price = c3.number_input("Price (USD)", min_value=0.0, max_value=1000.0, value=None, step=0.01, format="%.2f")
+        price = c3.number_input(f"Price ({market.currency})", min_value=0.0, max_value=1000.0, value=None, step=0.01, format="%.2f")
         rating = c4.number_input("Rating (0-5)", min_value=0.0, max_value=5.0, value=None, step=0.1, format="%.1f")
         reviews = c5.number_input("Number of ratings/reviews", min_value=0, value=None, step=1)
         c6, c9, c7, c8 = st.columns(4)
@@ -367,7 +428,7 @@ def _add_competitor_form(ctx: AppContext, niche_id: int) -> None:
         return
     try:
         item = CompetitorInput(
-            title=title, author=author, book_format=book_format, category=category,
+            marketplace=niche_store, title=title, author=author, book_format=book_format, category=category,
             price_usd=None if price is None else f"{price:.2f}", rating=rating, review_count=reviews,
             best_sellers_rank=bsr, bsr_store=store, page_count=pages, publication_date=published, amazon_url=url,
             captured_at=_as_datetime(captured), notes=notes,
@@ -375,9 +436,13 @@ def _add_competitor_form(ctx: AppContext, niche_id: int) -> None:
     except ValidationError as exc:
         st.error(f"Not saved. {_validation_message(exc)}")
         return
-    with session_scope(ctx.session_factory) as session:
-        result = research.save_competitor(session, niche_id, item)
-        name = result.competitor.title
+    try:
+        with session_scope(ctx.session_factory) as session:
+            result = research.save_competitor(session, niche_id, item)
+            name = result.competitor.title
+    except research.ResearchError as exc:
+        st.error(f"Not saved. {exc}")
+        return
     if result.created:
         st.success(f"Saved '{name}'.")
     elif result.became_latest:
@@ -409,7 +474,7 @@ def _csv_import(ctx: AppContext, niche_id: int) -> None:
         return
     data = upload.getvalue()
     try:
-        preview = parse_competitor_csv(upload.name, data)
+        preview = parse_competitor_csv(upload.name, data, _niche_store(ctx, niche_id))
     except (UploadError, CsvImportError) as exc:
         st.error(f"File refused. {exc}")
         return
@@ -423,7 +488,7 @@ def _csv_import(ctx: AppContext, niche_id: int) -> None:
         st.dataframe([{"Row": e.row, "Problem": e.message} for e in preview.errors], hide_index=True, width="stretch")
     if preview.valid_rows:
         st.dataframe(
-            [{"Row": r, "Title": i.title, "ASIN": i.asin, "Price": None if i.price_usd is None else f"${i.price_usd}",
+            [{"Row": r, "Title": i.title, "ASIN": i.asin, "Price": None if i.price_usd is None else _money(int(i.price_usd * 100), i.currency),
               "Rating": i.rating, "Reviews": i.review_count, "BSR": i.best_sellers_rank}
              for r, i in preview.valid_rows],
             hide_index=True, width="stretch",
@@ -456,7 +521,7 @@ def _competitor_list(ctx: AppContext, niche_id: int) -> None:
         comps = research.list_competitors(session, niche_id, search=search, book_format=fmt)
         rows = [
             {"ID": c.id, "Title": c.title, "Author": c.author, "ASIN": c.asin,
-             "Format": c.book_format.value if c.book_format else None, "Price": _money(c.price_cents),
+             "Format": c.book_format.value if c.book_format else None, "Price": _money(c.price_cents, c.currency),
              "Rating": c.rating, "Reviews": c.review_count, "BSR": c.best_sellers_rank,
              "BSR in": BSR_STORE_LABELS[c.bsr_store] if c.best_sellers_rank and c.bsr_store else None,
              "List #": c.list_position,
@@ -485,7 +550,7 @@ def _competitor_detail(ctx: AppContext, competitor_id: int) -> None:
         details = {k: getattr(comp, k) for k in ("title", "author", "book_format", "category", "page_count", "notes",
                                                  "import_note", "list_name")}
         history = [
-            {"Captured": s.captured_at.strftime("%Y-%m-%d"), "Price": _money(s.price_cents), "Rating": s.rating,
+            {"Captured": s.captured_at.strftime("%Y-%m-%d"), "Price": _money(s.price_cents, s.currency), "Rating": s.rating,
              "Reviews": s.review_count, "BSR": s.best_sellers_rank,
              "BSR in": BSR_STORE_LABELS[s.bsr_store] if s.best_sellers_rank and s.bsr_store else None,
              "List #": s.list_position,
