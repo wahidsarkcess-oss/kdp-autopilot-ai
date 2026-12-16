@@ -169,6 +169,13 @@ def _v8_coloring_books(connection: Connection) -> None:
     models.ColoringBook.__table__.create(connection)
 
 
+def _v9_coloring_publishing(connection: Connection) -> None:
+    # Order matters: approvals reference listings; events reference approvals.
+    for model in (models.ColoringListing, models.ColoringApproval, models.ColoringPublication,
+                  models.ColoringEvent):
+        model.__table__.create(connection)
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(1, "Phase 1 baseline: settings, audit, AI usage, niches, research, competitors, projects", _baseline),
     Migration(
@@ -208,6 +215,8 @@ MIGRATIONS: tuple[Migration, ...] = (
         _phase7_business_analytics,
     ),
     Migration(8, "Coloring books: pattern coloring books and their last build", _v8_coloring_books),
+    Migration(9, "Coloring books on KDP: listings, owner approvals, publishing status, ASINs and history",
+              _v9_coloring_publishing),
 )
 LATEST_VERSION = MIGRATIONS[-1].version
 

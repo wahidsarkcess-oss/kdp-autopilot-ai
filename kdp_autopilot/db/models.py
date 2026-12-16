@@ -22,6 +22,9 @@ their description TXT and metadata JSON files), publication approvals tied to
 exact versions and file hashes, publication status events and publications
 (ASIN per format); quality reports record the listing version they checked.
 
+Coloring books (v8) and their KDP listing, approval and publishing records (v9)
+are described next to their models below.
+
 Phase 7 (schema v7): sales report imports and their lines (estimated
 royalties, KENP pages read, units ordered), the owner's identifier-to-book
 links, KENP per-page rates, royalty payments (paid, kept apart from
@@ -1114,6 +1117,101 @@ class ColoringBook(TimestampMixin, Base):
     built_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+# --- Coloring books on KDP (schema v9) ---------------------------------------------------
+
+class ColoringListing(Base):
+    """One saved KDP listing for a coloring book and its two files (description TXT, metadata JSON).
+
+    Rows are never changed. They are removed only together with their book,
+    and only while that book has never been approved.
+    """
+
+    __tablename__ = "coloring_listings"
+    __table_args__ = (UniqueConstraint("book_id", "listing_no"),
+                      CheckConstraint("length(content_hash) = 64", name="coloring_listing_hash_length"))
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    book_id: Mapped[str] = mapped_column(ForeignKey("coloring_books.id", ondelete="RESTRICT"), nullable=False,
+                                         index=True)
+    listing_no: Mapped[int] = mapped_column(Integer, nullable=False)
+    book_state_hash: Mapped[str] = mapped_column(String(64), nullable=False)  # details and files it was made for
+    data_json: Mapped[str] = mapped_column(Text, nullable=False)
+    snapshot_json: Mapped[str] = mapped_column(Text, nullable=False)
+    rules_json: Mapped[str] = mapped_column(Text, nullable=False)
+    checks_json: Mapped[str] = mapped_column(Text, nullable=False)
+    overall_status: Mapped[str] = mapped_column(String(20), nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    description_rel_path: Mapped[str] = mapped_column(String(400), nullable=False)
+    description_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    metadata_rel_path: Mapped[str] = mapped_column(String(400), nullable=False)
+    metadata_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    created_by: Mapped[str] = mapped_column(String(100), nullable=False)
+
+
+class ColoringApproval(Base):
+    """The owner's publication approval of a coloring book, tied to its listing and file hashes.
+
+    Like publication approvals: never deleted, and only the invalidation can be recorded later.
+    """
+
+    __tablename__ = "coloring_approvals"
+    __table_args__ = (
+        CheckConstraint("length(fingerprint) = 64", name="coloring_fingerprint_length"),
+        CheckConstraint("invalidated_at IS NULL OR invalidation_reason IS NOT NULL",
+                        name="coloring_invalidation_has_reason"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    book_id: Mapped[str] = mapped_column(ForeignKey("coloring_books.id", ondelete="RESTRICT"), nullable=False,
+                                         index=True)
+    listing_id: Mapped[int] = mapped_column(ForeignKey("coloring_listings.id", ondelete="RESTRICT"), nullable=False)
+    approved_items_json: Mapped[str] = mapped_column(Text, nullable=False)
+    fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    approved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    approved_by: Mapped[str] = mapped_column(String(100), nullable=False)
+    owner_session_id: Mapped[int] = mapped_column(ForeignKey("owner_sessions.id", ondelete="RESTRICT"),
+                                                  nullable=False)
+    note: Mapped[str | None] = mapped_column(Text)
+    invalidated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    invalidation_reason: Mapped[str | None] = mapped_column(Text)
+
+
+class ColoringPublication(TimestampMixin, Base):
+    """Where a coloring book stands on KDP, as the owner reports it: status, ASIN and dates."""
+
+    __tablename__ = "coloring_publications"
+    __table_args__ = (CheckConstraint("asin IS NULL OR length(asin) = 10", name="coloring_asin_length"),
+                      Index("uq_coloring_publications_asin", "asin", unique=True))
+
+    book_id: Mapped[str] = mapped_column(ForeignKey("coloring_books.id", ondelete="RESTRICT"), primary_key=True)
+    status: Mapped[PublicationStatus] = mapped_column(_enum(PublicationStatus, "coloring_publication_status"),
+                                                      default=PublicationStatus.DRAFT, nullable=False)
+    marketplace: Mapped[str] = mapped_column(String(50), default="amazon.com", nullable=False)
+    asin: Mapped[str | None] = mapped_column(String(10))
+    submitted_on: Mapped[date | None] = mapped_column(Date)
+    published_on: Mapped[date | None] = mapped_column(Date)
+    notes: Mapped[str | None] = mapped_column(Text)
+
+
+class ColoringEvent(Base):
+    """One publishing status change of a coloring book. Append-only."""
+
+    __tablename__ = "coloring_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    book_id: Mapped[str] = mapped_column(ForeignKey("coloring_books.id", ondelete="RESTRICT"), nullable=False,
+                                         index=True)
+    from_status: Mapped[PublicationStatus] = mapped_column(_enum(PublicationStatus, "coloring_event_from"),
+                                                           nullable=False)
+    to_status: Mapped[PublicationStatus] = mapped_column(_enum(PublicationStatus, "coloring_event_to"),
+                                                         nullable=False)
+    approval_id: Mapped[int | None] = mapped_column(ForeignKey("coloring_approvals.id", ondelete="RESTRICT"))
+    actor: Mapped[str] = mapped_column(String(100), nullable=False)
+    note: Mapped[str | None] = mapped_column(Text)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
 # Immutability triggers. Attached to the tables so they are created both for a
 # fresh database (create_all) and by the v3 migration (Table.create).
 IMMUTABILITY_TRIGGERS: dict[str, tuple[str, ...]] = {
@@ -1160,6 +1258,29 @@ IMMUTABILITY_TRIGGERS: dict[str, tuple[str, ...]] = {
         "OR NEW.listing_version_id IS NOT OLD.listing_version_id OR NEW.declaration_id IS NOT OLD.declaration_id "
         "OR NEW.quality_report_id IS NOT OLD.quality_report_id "
         "OR NEW.originality_report_id IS NOT OLD.originality_report_id "
+        "OR NEW.approved_items_json IS NOT OLD.approved_items_json OR NEW.fingerprint IS NOT OLD.fingerprint "
+        "OR NEW.approved_at IS NOT OLD.approved_at OR NEW.approved_by IS NOT OLD.approved_by "
+        "OR NEW.owner_session_id IS NOT OLD.owner_session_id OR NEW.note IS NOT OLD.note "
+        "BEGIN SELECT RAISE(ABORT, 'what was approved cannot be changed'); END",
+    ),
+    "coloring_listings": (
+        "CREATE TRIGGER trg_coloring_listings_no_update BEFORE UPDATE ON coloring_listings "
+        "BEGIN SELECT RAISE(ABORT, 'coloring listings are append-only'); END",
+    ),
+    "coloring_events": (
+        "CREATE TRIGGER trg_coloring_events_no_update BEFORE UPDATE ON coloring_events "
+        "BEGIN SELECT RAISE(ABORT, 'coloring publishing events are append-only'); END",
+        "CREATE TRIGGER trg_coloring_events_no_delete BEFORE DELETE ON coloring_events "
+        "BEGIN SELECT RAISE(ABORT, 'coloring publishing events are append-only'); END",
+    ),
+    "coloring_approvals": (
+        "CREATE TRIGGER trg_coloring_approvals_no_delete BEFORE DELETE ON coloring_approvals "
+        "BEGIN SELECT RAISE(ABORT, 'coloring book approvals cannot be deleted'); END",
+        "CREATE TRIGGER trg_coloring_approvals_invalidated BEFORE UPDATE ON coloring_approvals "
+        "WHEN OLD.invalidated_at IS NOT NULL "
+        "BEGIN SELECT RAISE(ABORT, 'an invalidated approval cannot be changed'); END",
+        "CREATE TRIGGER trg_coloring_approvals_frozen BEFORE UPDATE ON coloring_approvals "
+        "WHEN NEW.book_id IS NOT OLD.book_id OR NEW.listing_id IS NOT OLD.listing_id "
         "OR NEW.approved_items_json IS NOT OLD.approved_items_json OR NEW.fingerprint IS NOT OLD.fingerprint "
         "OR NEW.approved_at IS NOT OLD.approved_at OR NEW.approved_by IS NOT OLD.approved_by "
         "OR NEW.owner_session_id IS NOT OLD.owner_session_id OR NEW.note IS NOT OLD.note "

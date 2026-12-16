@@ -293,6 +293,13 @@ def set_cover(session: Session, book: ColoringBook, *, style: str | None = None,
 
 
 def delete_book(session: Session, book: ColoringBook, files_root: Path, *, actor: str = OWNER) -> None:
+    """Delete a book with its files and its unapproved KDP listings. A book approved for KDP is kept."""
+    from kdp_autopilot.services import coloring_publishing as cp  # imported here: it builds on this module
+
+    problem = cp.deletion_problem(session, book.id)
+    if problem:
+        raise ColoringError(problem)
+    cp.delete_records(session, book.id, files_root)
     folder = _book_dir(files_root, book.id)
     record_audit(session, "coloring.book_deleted", actor=actor, entity_type="coloring_book", entity_id=book.id,
                  details={"title": book.title})

@@ -73,10 +73,29 @@ or account is needed, and it works on any computer.
    paperback cover PDF (back, spine and front, with bleed) and a front cover
    picture, then checks them: page size, page count, designs inside the
    margins, one design per right-hand page with a blank back, fonts embedded,
-   cover size for the page count, and cover picture resolution. Download the
-   files and publish on KDP yourself: create a paperback, upload the interior
-   PDF as the manuscript and the cover PDF as the cover, and look through
-   KDP's previewer first. The app never uploads anything.
+   cover size for the page count, and cover picture resolution.
+5. **Listing.** Open **KDP Listing Builder** and choose **Coloring book** under
+   "Which book?". The app drafts the description (design count, styles,
+   detail level, size, paper), keywords, categories and a paperback price
+   from the real page count. Tick the rights and AI checklists, read the
+   description and press **Check and save listing**. The checks are made for
+   coloring books: the title must match the cover, the description's design
+   and page numbers must match the book, no Kindle or "printable" claims, no
+   trademarks, KDP's keyword and category rules, and a price above the
+   printing cost. The text originality checks for written books are skipped.
+6. **Approve and publish.** Open **Publishing Manager**, choose **Coloring
+   book**, sign in as the owner and re-enter your password to approve. Download
+   the approved package (interior PDF, cover PDF, front cover picture,
+   description, listing details and the KDP steps), tick the checklist and
+   record what happened on KDP: submitted, published with its ASIN, or
+   rejected. A coloring book is a paperback only. The steps say to leave KDP's
+   low-content box unticked (KDP's help says coloring books are generally not
+   low-content, which also keeps the free ISBN) and how to answer KDP's AI
+   questions: the designs come from the app's own pattern code, not an AI
+   image tool, but you give the answer yourself. If you redraw a page, change
+   the cover or details, make the files again, save a new listing, or a file
+   changes on disk, the approval is cancelled and you approve again. The app
+   never uploads anything to KDP.
 
 The interior starts with a title page, a copyright page with coloring tips, a
 "This book belongs to" page with circles to test colors, and a blank page.
@@ -85,8 +104,10 @@ bleed through never spoil the next design. If the book is shorter than the
 paper's minimum page count, blank pages are added at the end. The designs are
 vector lines, so they print sharp at any size.
 
-Files are kept in `data/coloring/<book>/` (included in full backups) with
-their SHA-256; a file changed or lost on disk is refused at download.
+Files are kept in `data/coloring/<book>/` and listings in
+`data/coloring_listing/<book>/` (both included in full backups) with their
+SHA-256; a file changed or lost on disk is refused at download. A coloring
+book approved for KDP is kept with its history and cannot be deleted.
 
 ## Best-seller list paste (Market Scanner)
 
@@ -444,7 +465,10 @@ kdp_autopilot/
   coloring/patterns.py       The pattern engine: mandala, geometric, doodle and quilt designs
   coloring/book.py           Coloring book interior PDF, colored cover art, file checks
   services/coloring.py       Coloring books: designs, redraws, cover choice, build, stored files
+  listing/coloring.py        Coloring book listing: draft, checks for a paperback-only coloring book
+  services/coloring_publishing.py  Coloring books on KDP: listings, owner approval, status, ASIN, package
   ui/coloring_page.py        Coloring book page
+  ui/coloring_kdp_pages.py   Coloring book sections of the Listing Builder and Publishing Manager
   ui/login.py                Sign-in gate, first-time setup, sign-out
   backup.py                  Full backups, checks, restore with roll-back, heartbeat
   backup_cli.py              Backup command line (create, list, verify, restore)
@@ -569,7 +593,10 @@ used. Version 7 adds `sales_imports` (no deletes; only a withdrawal can be
 recorded), `sales_records` (append-only), `sales_identifiers`, `kenp_rates`,
 `royalty_payments` and `expenses`. Version 8 adds `coloring_books` (each
 design stored as a pattern style and seed, plus the last build and its file
-hashes). Older databases upgrade automatically on first start, after a backup.
+hashes). Version 9 adds `coloring_listings` (append-only), `coloring_approvals`
+(no deletes; approved fields can never change), `coloring_publications`
+(unique ASIN) and `coloring_events` (append-only) for coloring books on KDP.
+Older databases upgrade automatically on first start, after a backup.
 
 ## Safety rules built in from the start
 
@@ -590,7 +617,7 @@ hashes). Older databases upgrade automatically on first start, after a backup.
 
 ## Test results
 
-Phase 8: `python -m pytest` on Python 3.13 with the same packages: **582 passed**. With the best-seller list paste: **613 passed**. With the Create a book page: **637 passed**. With the Coloring book maker: **696 passed** (59 new: the pattern engine, the print files and their checks, the service, a v7 to v8 upgrade and a headless test of the page).
+Phase 8: `python -m pytest` on Python 3.13 with the same packages: **582 passed**. With the best-seller list paste: **613 passed**. With the Create a book page: **637 passed**. With the Coloring book maker: **696 passed** (59 new: the pattern engine, the print files and their checks, the service, a v7 to v8 upgrade and a headless test of the page). With coloring books in the KDP Listing Builder and Publishing Manager: **743 passed** (47 new: the coloring listing draft and checks, approval and its cancellation when anything changes, the KDP steps, checklist, ASIN and package, a v8 to v9 upgrade and headless tests of both pages).
 
 The 525 tests from Phases 1-7 still pass (three were updated: the Dashboard
 test now signs in first, the Settings test expects the new backup button, and
@@ -673,7 +700,7 @@ started with `streamlit run` and its health endpoint answered `ok`.
 
 ## Known limitations
 
-- Coloring books: the patterns are geometric (mandalas, tiles, doodles, quilt blocks). The app cannot draw animals, people or scenes. A few designs have some very small shapes where lines meet; redraw a page if it looks too busy. Coloring books are not yet covered by the Originality Guard, Quality Control, KDP Listing Builder or Publishing Manager pages, which work on text books; write the listing on KDP yourself.
+- Coloring books: the patterns are geometric (mandalas, tiles, doodles, quilt blocks). The app cannot draw animals, people or scenes. A few designs have some very small shapes where lines meet; redraw a page if it looks too busy. Coloring books go through the KDP Listing Builder and Publishing Manager, but not the Originality Guard or Quality Control pages, which check text. A coloring book's ASIN is not linked to its sales in Sales Analytics yet. Coloring categories in the draft are suggestions; check them on KDP's own category picker.
 
 - Use on the home network is plain HTTP: anyone else on the same Wi-Fi could read what is sent, including the password as you sign in. There is no HTTPS setup; use it only on your own trusted network. Use away from home is not set up (see docs/DEPLOYMENT.md for the options, which need your decision).
 - Refreshing the browser page signs you out, because the sign-in lives in the open page only.

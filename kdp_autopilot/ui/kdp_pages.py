@@ -29,6 +29,7 @@ from kdp_autopilot.services import listing as lst
 from kdp_autopilot.services import owner_auth as auth
 from kdp_autopilot.services import publishing as pub
 from kdp_autopilot.services.bootstrap import AppContext
+from kdp_autopilot.ui import coloring_kdp_pages as ckp
 from kdp_autopilot.ui.pages import STATUS_BADGE
 from kdp_autopilot.ui.research_pages import _flash, _show_flash, _validation_message
 
@@ -37,7 +38,7 @@ NO_PUBLISH = ("This app never submits or publishes anything and never connects t
               "files and enter the details on KDP's website yourself.")
 
 
-def _projects(ctx: AppContext, key: str, *, approved_only: bool) -> str | None:
+def _project_options(ctx: AppContext, *, approved_only: bool) -> list[tuple[str, str]]:
     with session_scope(ctx.session_factory) as session:
         options = []
         for p in bf.list_projects(session):
@@ -45,6 +46,15 @@ def _projects(ctx: AppContext, key: str, *, approved_only: bool) -> str | None:
                 if not (p.manuscript and p.manuscript.versions and any(v.locked_at for v in p.manuscript.versions)):
                     continue
             options.append((p.id, f"{p.working_title} · {PUBLICATION_STATUS_LABELS[p.status]}"))
+    return options
+
+
+def _has_projects(ctx: AppContext, *, approved_only: bool) -> bool:
+    return bool(_project_options(ctx, approved_only=approved_only))
+
+
+def _projects(ctx: AppContext, key: str, *, approved_only: bool) -> str | None:
+    options = _project_options(ctx, approved_only=approved_only)
     if not options:
         return None
     names = dict(options)
@@ -67,6 +77,10 @@ def render_listing_builder(ctx: AppContext) -> None:
     _show_flash()
     st.caption("Build the details you will enter on KDP: description, keywords, categories, reading age, prices "
                "and the rights and AI checklists. Every save is checked and kept as a version. " + NO_PUBLISH)
+    if ckp.book_kind(ctx, "lb_kind", has_written=_has_projects(ctx, approved_only=True)) == ckp.COLORING:
+        ckp.render_coloring_listing(ctx)
+        _rules_editor(ctx)
+        return
     project_id = _projects(ctx, "lb_project", approved_only=True)
     if project_id is None:
         st.info("No book has an approved manuscript version yet. Approve one in the Manuscript Editor first.")
@@ -305,6 +319,9 @@ def render_publishing_manager(ctx: AppContext) -> None:
     _show_flash()
     st.caption("Approve a book for publication, follow the checklist, and record what happened on KDP. " + NO_PUBLISH)
     signed_in = owner_panel(ctx)
+    if ckp.book_kind(ctx, "pm_kind", has_written=_has_projects(ctx, approved_only=False)) == ckp.COLORING:
+        ckp.render_coloring_publishing(ctx, signed_in)
+        return
     project_id = _projects(ctx, "pm_project", approved_only=False)
     if project_id is None:
         st.info("No book projects yet.")

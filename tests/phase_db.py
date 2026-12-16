@@ -19,8 +19,19 @@ def _drop_tables(con: sqlite3.Connection, tables: tuple[str, ...]) -> None:
         con.execute(f"DROP TABLE IF EXISTS {table}")
 
 
+V9_TABLES = ("coloring_events", "coloring_publications", "coloring_approvals", "coloring_listings")
+
+
+def make_like_v8(con: sqlite3.Connection) -> None:
+    """Remove the coloring book listing, approval and publishing tables and the v9 version row."""
+    _drop_tables(con, V9_TABLES)
+    con.execute("DELETE FROM schema_version WHERE version = 9")
+    con.commit()
+
+
 def make_like_v7(con: sqlite3.Connection) -> None:
-    """Remove the coloring books table and the v8 version row."""
+    """Remove the coloring book tables and the v8 and v9 version rows."""
+    make_like_v8(con)
     _drop_tables(con, ("coloring_books",))
     con.execute("DELETE FROM schema_version WHERE version = 8")
     con.commit()

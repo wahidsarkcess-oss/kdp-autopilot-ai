@@ -140,10 +140,14 @@ def _book_view(ctx: AppContext, book_id: str, trims: dict[str, str]) -> None:
     with st.expander("Delete this coloring book"):
         sure = st.checkbox("Yes, delete this book and its files", key=f"cl_del_ok_{book_id}")
         if st.button("Delete book", key=f"cl_del_{book_id}", disabled=not sure):
-            with session_scope(ctx.session_factory) as session:
-                cs.delete_book(session, cs.get_book(session, book_id), ctx.settings.resolved_data_dir)
-            st.session_state.pop("cl_book", None)
-            _say("Coloring book deleted.")
+            try:
+                with session_scope(ctx.session_factory) as session:
+                    cs.delete_book(session, cs.get_book(session, book_id), ctx.settings.resolved_data_dir)
+            except cs.ColoringError as exc:
+                st.error(str(exc))
+            else:
+                st.session_state.pop("cl_book", None)
+                _say("Coloring book deleted.")
 
 
 def _details(ctx: AppContext, book_id: str, info: dict, styles: tuple[str, ...], count: int,
@@ -260,5 +264,6 @@ def _files(ctx: AppContext, book_id: str, info: dict) -> None:
                 st.error(str(exc))
     for kind, label, name, data, media in downloads:
         st.download_button(f"Download {label}", data=data, file_name=name, mime=media, key=f"cl_dl_{book_id}_{kind}")
-    st.info("To publish: on KDP, create a paperback, upload the interior PDF as the manuscript and the cover PDF as "
-            "the cover, then check KDP's previewer before you publish. The app never uploads anything for you.")
+    st.info("Next: open **KDP Listing Builder** and choose **Coloring book** to write the description, keywords "
+            "and price. Then approve it in **Publishing Manager** and download the package with the KDP steps. "
+            "The app never uploads anything for you.")

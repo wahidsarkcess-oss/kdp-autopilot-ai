@@ -31,6 +31,7 @@ from sqlalchemy.orm import Session
 
 from kdp_autopilot import __version__
 from kdp_autopilot.db.models import (
+    ColoringPublication,
     Competitor,
     Project,
     Publication,
@@ -499,6 +500,8 @@ def record_asin(session: Session, project_id: str, book_format: PublicationForma
         raise PublishingError(f"ASIN {value} is already recorded for another book or format.")
     if session.scalar(select(Competitor).where(Competitor.asin == value).limit(1)) is not None:
         raise PublishingError(f"ASIN {value} belongs to a competitor book in your research, not to this book.")
+    if session.scalar(select(ColoringPublication).where(ColoringPublication.asin == value).limit(1)) is not None:
+        raise PublishingError(f"ASIN {value} is already recorded for one of your coloring books.")
     pub = _publication(session, project_id, book_format)
     old = pub.asin
     pub.asin = value
