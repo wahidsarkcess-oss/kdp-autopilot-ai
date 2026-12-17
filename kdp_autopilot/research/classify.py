@@ -136,11 +136,12 @@ def _group_for(text: str, groups: dict[str, tuple[str, ...]]) -> str | None:
     """The built-in group the owner's words name (for example 'colouring books' -> 'coloring book')."""
     words = _words(text)
     joined = f" {' '.join(words)} "
-    best, best_len = None, 0
+    best, best_key = None, (0, False)
     for name, phrases in groups.items():
         for phrase in (name,) + phrases:
-            if _phrase_in(phrase, words, joined) and len(phrase) > best_len:
-                best, best_len = name, len(phrase)
+            key = (len(phrase), phrase == name)  # "dinosaur" names the dinosaur group, not the animal group
+            if key > best_key and _phrase_in(phrase, words, joined):
+                best, best_key = name, key
     return best
 
 
@@ -269,3 +270,15 @@ def classify(profile: NicheProfile, title: str, category: str | None = None) -> 
 
 
 __all__ = ["AUDIENCES", "Classification", "NicheProfile", "PRODUCT_TYPES", "SUBJECT_SYNONYMS", "classify"]
+
+
+def product_group(product_type: str | None) -> str | None:
+    """The built-in kind of book the owner's words name, or None."""
+    return _group_for(product_type, PRODUCT_TYPES) if _clean(product_type) else None
+
+
+def mentions(text: str | None, phrases: tuple[str, ...]) -> bool:
+    """True when any phrase appears in the text (same word rules as the classifier)."""
+    words = _words(text or "")
+    joined = f" {' '.join(words)} "
+    return any(_phrase_in(p, words, joined) for p in phrases)

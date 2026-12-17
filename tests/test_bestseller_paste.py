@@ -486,8 +486,9 @@ def test_list_alone_scores_competition_and_pricing_but_not_demand(session_factor
 
 
 def test_typed_overall_ranks_and_a_note_give_a_full_score(session_factory):
+    # book 3 is the Kindle edition, whose rank is in the Kindle Store, so three print books get ranks
     preview, items, _ = _inputs(DESKTOP, {
-        1: {paste.COL_BSR: 3000}, 2: {paste.COL_BSR: 15000}, 3: {paste.COL_BSR: 40000},
+        1: {paste.COL_BSR: 3000}, 2: {paste.COL_BSR: 15000}, 4: {paste.COL_BSR: 40000},
     })
     with session_scope(session_factory) as s:
         niche_id = research.create_niche(s, "Synthetic nursing").id
@@ -499,6 +500,21 @@ def test_typed_overall_ranks_and_a_note_give_a_full_score(session_factory):
     assert result.status == ScoreStatus.SCORED
     assert result.factor(ScoreFactor.READER_DEMAND).evaluated
     assert result.overall_score is not None
+
+
+def test_kindle_and_print_ranks_are_never_mixed(session_factory):
+    preview, items, _ = _inputs(DESKTOP, {
+        1: {paste.COL_BSR: 3000}, 2: {paste.COL_BSR: 15000}, 3: {paste.COL_BSR: 40000},
+    })
+    with session_scope(session_factory) as s:
+        niche_id = research.create_niche(s, "Synthetic mixed stores").id
+        research.import_pasted_list(s, niche_id, items, list_name=preview.list_name, source_url=None,
+                                    captured_at=datetime.now(timezone.utc))
+        _, result = opportunities.run_scoring(s, niche_id)
+    demand = result.factor(ScoreFactor.READER_DEMAND)
+    assert not demand.evaluated and result.status == ScoreStatus.INSUFFICIENT_DATA
+    assert any("in Books for at least 3" in m for m in demand.missing)
+    assert any("Kindle Store" in e and "not mixed" in e for e in demand.evidence)
 
 
 # --- the page --------------------------------------------------------------------------

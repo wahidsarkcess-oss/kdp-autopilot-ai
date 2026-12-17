@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from kdp_autopilot.db.models import Competitor, NicheEvidence, OpportunityScore, UserSetting
 from kdp_autopilot.domain.enums import ScoreFactor
 from kdp_autopilot.logging_setup import get_logger
+from kdp_autopilot.research.feasibility import feasibility_hints
 from kdp_autopilot.research.schemas import ScoringWeights
 from kdp_autopilot.research.scoring import (
     CompetitorObservation,
@@ -54,17 +55,32 @@ def save_weights(session: Session, weights: ScoringWeights, *, actor: str = OWNE
                  entity_id=WEIGHTS_KEY, details=json.loads(value))
 
 
+def review_gain(competitor: Competitor) -> tuple[int | None, int | None]:
+    """(ratings gained, days) between the two latest observations that both have a ratings count."""
+    counted = sorted((s for s in competitor.snapshots if s.review_count is not None),
+                     key=lambda s: (_aware(s.captured_at), s.id or 0))
+    if len(counted) < 2:
+        return None, None
+    before, after = counted[-2], counted[-1]
+    days = (_aware(after.captured_at) - _aware(before.captured_at)).days
+    if days < 1:
+        return None, None
+    return after.review_count - before.review_count, days  # type: ignore[operator]
+
+
 def gather_inputs(session: Session, niche_id: int) -> tuple[list[CompetitorObservation], list[EvidenceItem]]:
     competitors = session.scalars(select(Competitor).where(Competitor.niche_id == niche_id))
-    observations = [
-        CompetitorObservation(
+    observations = []
+    for c in competitors:
+        gain, days = review_gain(c)
+        observations.append(CompetitorObservation(
             title=c.title, captured_at=_aware(c.captured_at), book_format=c.book_format, price_cents=c.price_cents,
             rating=c.rating, review_count=c.review_count, best_sellers_rank=c.best_sellers_rank,
             publication_date=c.publication_date, currency=c.currency or "USD",
             has_source=bool(c.amazon_url or (c.research_source is not None and c.research_source.url)),
-        )
-        for c in competitors
-    ]
+            relevance=c.relevance, bsr_store=c.bsr_store if c.best_sellers_rank is not None else None,
+            list_position=c.list_position, review_gain=gain, gain_days=days,
+        ))
     notes = session.scalars(select(NicheEvidence).where(NicheEvidence.niche_id == niche_id))
     evidence = [
         EvidenceItem(factor=n.factor, rating=n.rating, note=n.note, observed_at=_aware(n.observed_at),
@@ -78,10 +94,11 @@ def run_scoring(
     session: Session, niche_id: int, *, now: datetime | None = None, actor: str = OWNER
 ) -> tuple[OpportunityScore, OpportunityResult]:
     """Score a niche with the saved weights and store the result."""
-    get_niche(session, niche_id)
+    niche = get_niche(session, niche_id)
     weights = load_weights(session)
     observations, evidence = gather_inputs(session, niche_id)
-    result = score_opportunity(observations, evidence, weights, now=now)
+    result = score_opportunity(observations, evidence, weights, now=now,
+                               feasibility_hints=feasibility_hints(niche.product_type, niche.subject))
     row = OpportunityScore(
         niche_id=niche_id, scored_at=result.scored_at, status=result.status, overall_score=result.overall_score,
         confidence=result.confidence, recommendation=result.recommendation, freshness=result.freshness,

@@ -757,9 +757,23 @@ def _show_result(result: OpportunityResult) -> None:
     c3.metric("Freshness", result.freshness.value,
               help=None if result.newest_age_days is None else f"Newest evidence is {result.newest_age_days} days old")
     c4.metric("Weight scored", f"{result.weight_coverage:.0%}")
+    if result.competition_level or result.market_relevance is not None or result.scored_books is not None:
+        d1, d2, d3 = st.columns(3)
+        d1.metric("Competition level", result.competition_level or "NOT SCORED",
+                  help="From the competition factor: low is easier to enter, high is harder")
+        d2.metric("Direct or related", "Not sorted" if result.market_relevance is None
+                  else f"{result.market_relevance:.0%}",
+                  help="Share of the sorted books that compete with your planned book")
+        d3.metric("Books measured", "0" if not result.scored_books else f"{result.scored_books:g}",
+                  help="Direct competitors count 1, related ones 0.5; indirect and unrelated are not scored")
     st.markdown(f"Recommendation: {REC_TEXT[result.recommendation]}  \nScored {result.scored_at:%Y-%m-%d %H:%M} UTC")
     for reason in result.reasons:
         st.markdown(f"- {reason}")
+    if result.demand_indicators:
+        with st.expander(f"Demand indicators ({len(result.demand_indicators)})", expanded=True):
+            st.caption("Signals that readers are buying in this niche. None of them is a sales figure.")
+            for line in result.demand_indicators:
+                st.markdown(f"- {line}")
     st.dataframe(
         [{"Factor": f.label, "Weight": f"{f.weight}%",
           "Score": None if f.score is None else round(f.score, 1),

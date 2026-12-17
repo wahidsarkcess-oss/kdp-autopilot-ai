@@ -496,9 +496,32 @@ The score is weighted over the factors that could be scored.
 anything lower is NOT RECOMMENDED; an unscored niche is GATHER MORE DATA.
 Evidence older than 90 days gives low confidence.
 
+Since engine 3.0, competition, demand and pricing are measured on the books
+that compete with your planned book: direct competitors count fully, related
+ones at half weight, and indirect or unrelated books are shown but not scored.
+Until you describe your planned book, every book counts. Best Sellers Ranks
+from the Books store and the Kindle Store are never mixed: the store with most
+ranks is scored and the other is shown apart. When most sorted books are direct
+competitors the list is crowded (competition 5 points harder); when few are,
+it is open (5 points easier). When under 40% of the books are direct or related,
+confidence drops one level, because the list is mostly other kinds of books.
+
+Beside the score the page shows the **competition level** (low, medium or
+high, from the competition factor), the share of direct or related books, and
+**demand indicators**: how many books have a rank, how many rank inside the top
+10,000, list positions, average stars and, when a book was observed in two
+sessions, the median ratings gained a month. Ratings growth shows readers are
+active; it is never turned into a sales figure, and it is not scored. Production
+feasibility gets a hint about what the app's own makers can produce (for
+example, the coloring maker draws patterns, not animals), but only your own
+Production feasibility notes are scored. There is still no eighth factor: market
+relevance and direct competitor share feed the existing factors, so saved
+weights keep working.
+
 Scores are internal decision-support estimates, not Amazon ranking or sales
 predictions. The rank and review bands are fixed heuristics in
-`research/scoring.py` (engine version 2.0).
+`research/scoring.py` (engine version 3.0). Scores saved by engine 2.0 still
+open as they were saved.
 
 ## Project layout
 
@@ -520,6 +543,7 @@ kdp_autopilot/
   research/csv_import.py     CSV preview and validation
   research/bestseller_paste.py  Pasted best-seller list reader and table checks
   research/classify.py       Direct, related, indirect or unrelated competitor classes
+  research/feasibility.py    What the app's own makers can produce for a planned book
   research/scoring.py        Opportunity scoring engine
   research/reports.py        Markdown / CSV / JSON reports
   research/providers.py      Adapter interface for authorized data providers

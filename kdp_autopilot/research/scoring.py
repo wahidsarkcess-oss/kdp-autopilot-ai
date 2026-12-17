@@ -6,6 +6,12 @@ information it is missing. Missing data is never treated as zero: the
 overall score is the weighted average of the factors that could be scored,
 and the share of weight they cover is reported.
 
+Engine 3.0 scores competition, demand and pricing on the books that compete
+with the owner's planned book: direct competitors count fully, related ones
+at half weight, and indirect or unrelated books are shown but not scored.
+Books that are not sorted yet all count, as in engine 2.0. Best Sellers Ranks
+from different Amazon stores (Books, Kindle Store) are never mixed.
+
 The result is INSUFFICIENT_DATA (with no overall score) when:
 * fewer than ``MIN_COMPETITORS`` competitors have any market data, or
 * estimated reader demand cannot be scored, or
@@ -27,21 +33,34 @@ from typing import Any
 
 from kdp_autopilot.domain.enums import (
     SCORE_FACTOR_LABELS,
+    BSR_STORE_LABELS,
     BookFormat,
+    BsrStore,
     Confidence,
     Freshness,
     Recommendation,
+    Relevance,
     ScoreFactor,
     ScoreStatus,
 )
 from kdp_autopilot.research.schemas import ScoringWeights
 
-ENGINE_VERSION = "2.0"
+ENGINE_VERSION = "3.0"
 MIN_COMPETITORS = 3
 MIN_WEIGHT_COVERAGE = 0.70
 FRESH_DAYS = 30
 STALE_DAYS = 90
 OWNER_BLEND = 0.30  # share of an owner judgment when blended with measured data
+# How much each class counts when competition, demand and pricing are measured.
+RELEVANCE_WEIGHTS: dict[Relevance | None, float] = {
+    Relevance.DIRECT: 1.0, Relevance.RELATED: 0.5, None: 0.5, Relevance.INDIRECT: 0.0, Relevance.UNRELATED: 0.0,
+}
+LOW_MARKET_RELEVANCE = 0.40  # below this share of direct + related books, the list is mostly other books
+CROWDED_DIRECT_SHARE = 0.60  # most of the list is the same book as yours
+OPEN_DIRECT_SHARE = 0.25
+CONCENTRATION_ADJUST = 5.0
+# Competition score bands for the plain competition level (higher score = easier).
+COMPETITION_LEVELS: tuple[tuple[float, str], ...] = ((65, "LOW"), (40, "MEDIUM"))
 
 DISCLAIMER = (
     "Internal decision-support estimate based only on the evidence recorded in this app. "
@@ -86,6 +105,11 @@ class CompetitorObservation:
     publication_date: date | None = None
     has_source: bool = False
     currency: str = "USD"  # prices are in the niche's store currency and never converted
+    relevance: Relevance | None = None  # None: not sorted yet
+    bsr_store: BsrStore | None = None  # None: older data, store not recorded
+    list_position: int | None = None
+    review_gain: int | None = None  # ratings gained since the previous session (never a sales figure)
+    gain_days: int | None = None
 
     @property
     def has_market_data(self) -> bool:
@@ -137,6 +161,11 @@ class OpportunityResult:
     scored_at: datetime
     engine_version: str = ENGINE_VERSION
     disclaimer: str = DISCLAIMER
+    competition_level: str | None = None  # LOW, MEDIUM or HIGH; None when competition was not scored
+    demand_indicators: list[str] = field(default_factory=list)
+    market_relevance: float | None = None  # share of sorted books that are direct or related
+    direct_share: float | None = None  # share of sorted books that are direct
+    scored_books: float | None = None  # weighted number of books measured (direct 1, related 0.5)
 
     def factor(self, factor: ScoreFactor) -> FactorResult:
         return next(f for f in self.factors if f.factor == factor)
@@ -174,8 +203,13 @@ class OpportunityResult:
             weight_coverage=data["weight_coverage"],
             competitor_count=data["competitor_count"],
             scored_at=when(data["scored_at"]),
-            engine_version=data.get("engine_version", ENGINE_VERSION),
+            engine_version=data.get("engine_version", "2.0"),
             disclaimer=data.get("disclaimer", DISCLAIMER),
+            competition_level=data.get("competition_level"),
+            demand_indicators=list(data.get("demand_indicators") or []),
+            market_relevance=data.get("market_relevance"),
+            direct_share=data.get("direct_share"),
+            scored_books=data.get("scored_books"),
         )
 
 
@@ -239,68 +273,175 @@ def _blend(measured: float, owner: float | None) -> float:
     return round(measured * (1 - OWNER_BLEND) + owner * OWNER_BLEND, 1)
 
 
+def weighted_median(pairs: Sequence[tuple[float, float]]) -> float:
+    """Median of values with weights (the plain median when all weights are equal)."""
+    items = sorted((v, w) for v, w in pairs if w > 0)
+    if not items:
+        raise ValueError("no weighted values")
+    if len({w for _, w in items}) == 1:
+        return float(statistics.median(v for v, _ in items))
+    total = sum(w for _, w in items)
+    running = 0.0
+    for i, (value, weight) in enumerate(items):
+        running += weight
+        if running > total / 2:
+            return float(value)
+        if abs(running - total / 2) < 1e-9:
+            return (value + items[i + 1][0]) / 2
+    return float(items[-1][0])
+
+
+@dataclass
+class _Field:
+    """The books that count for one measure, with their weights."""
+
+    values: list[tuple[float, float]]  # (value, weight)
+    books: list[CompetitorObservation]
+
+    @property
+    def weight(self) -> float:
+        return round(sum(w for _, w in self.values), 2)
+
+    def __len__(self) -> int:
+        return len(self.values)
+
+
+def _sorted(comps) -> bool:
+    return any(c.relevance is not None for c in comps)
+
+
+def _weight(c: CompetitorObservation, sorted_list: bool) -> float:
+    return RELEVANCE_WEIGHTS[c.relevance] if sorted_list else 1.0
+
+
+def _measure(comps, attr: str, *, keep=lambda c: True) -> _Field:
+    sorted_list = _sorted(comps)
+    books = [c for c in comps if getattr(c, attr) is not None and keep(c) and _weight(c, sorted_list) > 0]
+    return _Field([(getattr(c, attr), _weight(c, sorted_list)) for c in books], books)
+
+
+def _class_note(field_: _Field, comps) -> str:
+    if not _sorted(comps):
+        return f"{len(field_)} competitors"
+    direct = sum(1 for c in field_.books if c.relevance == Relevance.DIRECT)
+    related = len(field_) - direct
+    return f"{direct} direct and {related} related competitors (related count half)"
+
+
 def _age_days(when: datetime, now: datetime) -> int:
     return max(0, (now - when).days)
 
 
 # --- factors ------------------------------------------------------------------------
 
+_STORE_ORDER = {BsrStore.BOOKS: 0, None: 1, BsrStore.KINDLE_STORE: 2, BsrStore.AUDIBLE: 3}
+
+
+def _store_name(store: BsrStore | None) -> str:
+    return BSR_STORE_LABELS[store] if store else "a store that was not recorded"
+
+
+def _rank_store(comps) -> tuple[BsrStore | None, list[tuple[BsrStore | None, _Field]]]:
+    """The store whose ranks are scored (the one with most ranks) and the ranks of every store."""
+    stores = sorted({c.bsr_store for c in comps if c.best_sellers_rank is not None}, key=_STORE_ORDER.get)
+    groups = [(store, _measure(comps, "best_sellers_rank", keep=lambda c, s=store: c.bsr_store == s))
+              for store in stores]
+    groups = [(store, f) for store, f in groups if len(f)]
+    if not groups:
+        return None, []
+    chosen = max(groups, key=lambda g: (len(g[1]), -_STORE_ORDER[g[0]]))[0]
+    return chosen, groups
+
+
 def _demand(comps, notes, weight) -> FactorResult:
-    ranks = [c.best_sellers_rank for c in comps if c.best_sellers_rank is not None]
+    store, groups = _rank_store(comps)
+    ranks = dict(groups).get(store) or _Field([], [])
     owner = [n for n in notes if n.factor == ScoreFactor.READER_DEMAND]
     result = FactorResult(ScoreFactor.READER_DEMAND, SCORE_FACTOR_LABELS[ScoreFactor.READER_DEMAND], weight,
                           None, "", data_points=len(ranks) + len(owner))
+    labelled = len(groups) > 1 or (groups and store is not None)
+    where = f" in {_store_name(store)}" if labelled else ""
     if len(ranks) >= MIN_COMPETITORS:
-        median = statistics.median(ranks)
+        median = weighted_median(ranks.values)
         measured = bsr_score(median)
+        values = [v for v, _ in ranks.values]
         result.score = _blend(measured, owner_score(owner))
-        result.method = "Median Best Sellers Rank of competitors (relative signal only)" + (
+        result.method = "Median Best Sellers Rank of competing books (relative signal only)" + (
             ", blended 70/30 with owner notes" if owner else "")
         result.evidence.append(
-            f"Median Best Sellers Rank {median:,.0f} across {len(ranks)} competitors "
-            f"(best {min(ranks):,}, worst {max(ranks):,}); band score {measured:.0f}"
+            f"Median Best Sellers Rank{where} {median:,.0f} across {_class_note(ranks, comps)} "
+            f"(best {min(values):,.0f}, worst {max(values):,.0f}); band score {measured:.0f}"
         )
     else:
         result.missing.append(
-            f"Best Sellers Rank for at least {MIN_COMPETITORS} competitors (have {len(ranks)})"
+            f"Best Sellers Rank{where} for at least {MIN_COMPETITORS} competing books (have {len(ranks)})"
         )
         result.method = "Not evaluable: demand needs measured rank data; owner notes alone are not enough"
+    for other, field_ in groups:
+        if other != store:
+            values = [v for v, _ in field_.values]
+            result.evidence.append(
+                f"{len(field_)} rank(s) in {_store_name(other)} (median {statistics.median(values):,.0f}) are "
+                "kept apart: ranks from different Amazon stores are different scales and are not mixed")
     result.evidence.extend(_owner_lines(owner))
     return result
 
 
+def _shares(comps) -> tuple[float | None, float | None, int]:
+    """(market relevance, direct share, sorted books) of a sorted list."""
+    sorted_books = [c for c in comps if c.relevance is not None]
+    if not sorted_books:
+        return None, None, 0
+    n = len(sorted_books)
+    direct = sum(1 for c in sorted_books if c.relevance == Relevance.DIRECT)
+    related = sum(1 for c in sorted_books if c.relevance == Relevance.RELATED)
+    return round((direct + related) / n, 4), round(direct / n, 4), n
+
+
 def _competition(comps, notes, weight) -> FactorResult:
-    counts = [c.review_count for c in comps if c.review_count is not None]
-    ratings = [c.rating for c in comps if c.rating is not None]
+    counts = _measure(comps, "review_count")
+    ratings = _measure(comps, "rating")
     owner = [n for n in notes if n.factor == ScoreFactor.COMPETITION]
     result = FactorResult(ScoreFactor.COMPETITION, SCORE_FACTOR_LABELS[ScoreFactor.COMPETITION], weight,
                           None, "", data_points=len(counts) + len(owner))
     if len(counts) >= MIN_COMPETITORS:
-        median = statistics.median(counts)
+        median = weighted_median(counts.values)
         measured = review_score(median)
         result.evidence.append(
-            f"Median review count {median:,.0f} across {len(counts)} competitors "
-            f"(highest {max(counts):,}); band score {measured:.0f}"
+            f"Median review count {median:,.0f} across {_class_note(counts, comps)} "
+            f"(highest {max(v for v, _ in counts.values):,.0f}); band score {measured:.0f}"
         )
         if len(ratings) >= MIN_COMPETITORS:
-            weak = sum(1 for r in ratings if r < WEAK_RATING) / len(ratings)
+            weak = sum(w for v, w in ratings.values if v < WEAK_RATING) / ratings.weight
             bonus = round(weak * 10, 1)
             measured = min(100.0, measured + bonus)
             result.evidence.append(
-                f"{weak:.0%} of {len(ratings)} rated competitors are below {WEAK_RATING} stars (+{bonus:g})"
+                f"{weak:.0%} of {len(ratings)} rated competing books are below {WEAK_RATING} stars (+{bonus:g})"
             )
+        _, direct_share, n_sorted = _shares(comps)
+        if direct_share is not None and n_sorted >= MIN_COMPETITORS:
+            if direct_share >= CROWDED_DIRECT_SHARE:
+                measured = max(0.0, measured - CONCENTRATION_ADJUST)
+                result.evidence.append(f"{direct_share:.0%} of the {n_sorted} sorted books are direct competitors, "
+                                       f"so the list is crowded with books like yours (-{CONCENTRATION_ADJUST:g})")
+            elif direct_share < OPEN_DIRECT_SHARE:
+                measured = min(100.0, measured + CONCENTRATION_ADJUST)
+                result.evidence.append(f"Only {direct_share:.0%} of the {n_sorted} sorted books are direct "
+                                       f"competitors (+{CONCENTRATION_ADJUST:g})")
         result.score = _blend(measured, owner_score(owner))
-        result.method = "Median competitor review count, plus weakly rated competitors" + (
+        result.method = "Median review count of competing books, weakly rated books and direct share" + (
             ", blended 70/30 with owner notes" if owner else "")
     else:
-        result.missing.append(f"Review counts for at least {MIN_COMPETITORS} competitors (have {len(counts)})")
+        result.missing.append(
+            f"Review counts for at least {MIN_COMPETITORS} competing books (have {len(counts)})")
         result.method = "Not evaluable: needs competitor review counts"
     result.evidence.extend(_owner_lines(owner))
     return result
 
 
 def _pricing(comps, notes, weight) -> FactorResult:
-    all_priced = [c for c in comps if c.price_cents is not None]
+    sorted_list = _sorted(comps)
+    all_priced = [c for c in comps if c.price_cents is not None and _weight(c, sorted_list) > 0]
     priced = [c for c in all_priced if (c.currency or "USD") == "USD"]
     other = sorted({c.currency for c in all_priced if (c.currency or "USD") != "USD"})
     owner = [n for n in notes if n.factor == ScoreFactor.PRICING]
@@ -320,8 +461,8 @@ def _pricing(comps, notes, weight) -> FactorResult:
         result.evidence.extend(_owner_lines(owner))
         return result
     if len(priced) >= MIN_COMPETITORS:
-        scores = [price_score(c.price_cents, c.book_format) for c in priced]  # type: ignore[arg-type]
-        measured = statistics.fmean(scores)
+        pairs = [(price_score(c.price_cents, c.book_format), _weight(c, sorted_list)) for c in priced]  # type: ignore[arg-type]
+        measured = sum(v * w for v, w in pairs) / sum(w for _, w in pairs)
         prices = sorted(c.price_cents for c in priced)  # type: ignore[type-var]
         result.score = _blend(measured, owner_score(owner))
         result.method = "Competitor list prices against format-specific bands" + (
@@ -330,6 +471,13 @@ def _pricing(comps, notes, weight) -> FactorResult:
             f"{len(priced)} competitor prices from ${prices[0] / 100:.2f} to ${prices[-1] / 100:.2f}, "
             f"median ${statistics.median(prices) / 100:.2f}; band score {measured:.0f}"
         )
+        by_format: dict[str, list[int]] = {}
+        for c in priced:
+            by_format.setdefault(c.book_format.value.title() if c.book_format else "Unknown format", []).append(
+                c.price_cents)  # type: ignore[arg-type]
+        if len(by_format) > 1:
+            result.evidence.append("By format: " + "; ".join(
+                f"{name} ${min(v) / 100:.2f} to ${max(v) / 100:.2f} ({len(v)})" for name, v in sorted(by_format.items())))
         unknown = sum(1 for c in priced if c.book_format is None)
         if unknown:
             result.evidence.append(f"{unknown} priced competitors have no format; print price bands were used")
@@ -340,7 +488,8 @@ def _pricing(comps, notes, weight) -> FactorResult:
     return result
 
 
-def _owner_factor(factor: ScoreFactor, comps, notes, weight, hint: str) -> FactorResult:
+def _owner_factor(factor: ScoreFactor, comps, notes, weight, hint: str,
+                  context: Sequence[str] = ()) -> FactorResult:
     owner = [n for n in notes if n.factor == factor]
     result = FactorResult(factor, SCORE_FACTOR_LABELS[factor], weight, owner_score(owner), "",
                           data_points=len(owner))
@@ -350,6 +499,7 @@ def _owner_factor(factor: ScoreFactor, comps, notes, weight, hint: str) -> Facto
     else:
         result.method = "Not evaluable: needs owner research notes"
         result.missing.append(hint)
+    result.evidence.extend(f"Context (not scored): {line}" for line in context)
     if factor == ScoreFactor.CONTENT_GAPS:
         ratings = [c.rating for c in comps if c.rating is not None]
         if len(ratings) >= MIN_COMPETITORS:
@@ -404,6 +554,44 @@ def _freshness(comps, notes, now) -> tuple[Freshness, datetime | None, datetime 
     return label, newest, oldest, age
 
 
+def _competition_level(factor: FactorResult) -> str | None:
+    if factor.score is None:
+        return None
+    for bound, level in COMPETITION_LEVELS:
+        if factor.score >= bound:
+            return level
+    return "HIGH"
+
+
+def _demand_indicators(comps, now) -> list[str]:
+    """Plain signals shown beside the score. None of them is a sales figure, and none is scored here."""
+    lines: list[str] = []
+    sorted_list = _sorted(comps)
+    counted = [c for c in comps if _weight(c, sorted_list) > 0]
+    store, groups = _rank_store(comps)
+    if groups:
+        field_ = dict(groups)[store]
+        lines.append(f"Best Sellers Rank known for {len(field_)} of {len(counted)} competing books"
+                     + (f" ({_store_name(store)})" if store else ""))
+        top = sum(1 for v, _ in field_.values if v <= 10_000)
+        if top:
+            lines.append(f"{top} competing book(s) rank inside the top 10,000")
+    positions = [c.list_position for c in counted if c.list_position is not None]
+    if positions:
+        lines.append(f"{len(positions)} competing book(s) are on the pasted list, the highest at #{min(positions)}")
+    gains = [(c.review_gain, c.gain_days) for c in counted if c.review_gain is not None and c.gain_days]
+    if len(gains) >= MIN_COMPETITORS:
+        per_month = statistics.median(g / d * 30 for g, d in gains)
+        lines.append(f"Competing books gained a median of {per_month:,.0f} ratings a month between your two latest "
+                     f"sessions ({len(gains)} books). Ratings show readers are active, not how many books sell")
+    elif gains:
+        lines.append(f"Ratings growth is known for {len(gains)} book(s); {MIN_COMPETITORS} are needed to show a median")
+    ratings = [c.rating for c in counted if c.rating is not None]
+    if len(ratings) >= MIN_COMPETITORS:
+        lines.append(f"Average stars {statistics.fmean(ratings):.1f} across {len(ratings)} competing books")
+    return lines
+
+
 def _confidence(coverage: float, n_comps: int, freshness: Freshness) -> Confidence:
     if freshness in (Freshness.STALE, Freshness.UNKNOWN):
         return Confidence.LOW
@@ -423,6 +611,7 @@ def score_opportunity(
     evidence: Sequence[EvidenceItem],
     weights: ScoringWeights | None = None,
     now: datetime | None = None,
+    feasibility_hints: Sequence[str] = (),
 ) -> OpportunityResult:
     """Score one niche from its recorded competitors and owner notes."""
     weights = weights or ScoringWeights()
@@ -439,22 +628,44 @@ def score_opportunity(
         _pricing(comps, notes, w[ScoreFactor.PRICING]),
         _evidence_quality(comps, notes, w[ScoreFactor.EVIDENCE_QUALITY], now),
         _owner_factor(ScoreFactor.PRODUCTION_FEASIBILITY, comps, notes, w[ScoreFactor.PRODUCTION_FEASIBILITY],
-                      "Owner notes on production feasibility (can you produce this well, at what effort)"),
+                      "Owner notes on production feasibility (can you produce this well, at what effort)",
+                      feasibility_hints),
         _owner_factor(ScoreFactor.LONG_TERM_RELEVANCE, comps, notes, w[ScoreFactor.LONG_TERM_RELEVANCE],
                       "Owner notes on long-term relevance (evergreen or short-lived topic)"),
     ]
 
     scored = [f for f in factors if f.evaluated and f.weight > 0]
     coverage = round(sum(f.weight for f in scored) / 100, 4)
-    with_data = sum(1 for c in comps if c.has_market_data)
+    sorted_list = _sorted(comps)
+    competing = [c for c in comps if _weight(c, sorted_list) > 0]
+    with_data = sum(1 for c in competing if c.has_market_data)
+    relevance, direct_share, n_sorted = _shares(comps)
+    extras = dict(
+        competition_level=_competition_level(factors[1]),
+        demand_indicators=_demand_indicators(comps, now),
+        market_relevance=relevance, direct_share=direct_share,
+        scored_books=round(sum(_weight(c, sorted_list) for c in competing), 2),
+    )
+    notes_on_list: list[str] = []
+    if not sorted_list and comps:
+        notes_on_list.append("Books are not sorted into direct and related competitors yet, so every book counts. "
+                             "Describe your planned book in the Market Scanner to sort them")
+    elif relevance is not None and relevance < LOW_MARKET_RELEVANCE and n_sorted >= MIN_COMPETITORS:
+        notes_on_list.append(f"Only {relevance:.0%} of the {n_sorted} books are direct or related competitors, so "
+                             "this list is mostly other kinds of books. A closer list would give a better reading")
+    if sorted_list:
+        left_out = len(comps) - len(competing)
+        if left_out:
+            notes_on_list.append(f"{left_out} indirect or unrelated book(s) are shown but not scored")
     freshness, newest, oldest, age = _freshness(comps, notes, now)
     missing = [m for f in factors if f.weight > 0 for m in f.missing]
     demand = factors[0]
 
     insufficient: list[str] = []
     if with_data < MIN_COMPETITORS:
+        what = "direct or related competitor(s)" if sorted_list else "competitor(s)"
         insufficient.append(
-            f"Only {with_data} competitor(s) have market data; at least {MIN_COMPETITORS} are needed"
+            f"Only {with_data} {what} have market data; at least {MIN_COMPETITORS} are needed"
         )
     if demand.weight > 0 and not demand.evaluated:
         insufficient.append("Estimated reader demand could not be scored")
@@ -467,14 +678,16 @@ def score_opportunity(
         return OpportunityResult(
             status=ScoreStatus.INSUFFICIENT_DATA, overall_score=None, confidence=Confidence.LOW,
             recommendation=Recommendation.GATHER_MORE_DATA,
-            reasons=insufficient + ["Add the missing information below, then score again"],
+            reasons=insufficient + notes_on_list + ["Add the missing information below, then score again"],
             factors=factors, missing_information=missing, freshness=freshness, newest_evidence_at=newest,
             oldest_evidence_at=oldest, newest_age_days=age, weight_coverage=coverage,
-            competitor_count=len(comps), scored_at=now,
+            competitor_count=len(comps), scored_at=now, **extras,
         )
 
     overall = round(sum(f.score * f.weight for f in scored) / sum(f.weight for f in scored), 1)  # type: ignore[operator]
-    confidence = _confidence(coverage, len(comps), freshness)
+    confidence = _confidence(coverage, len(competing), freshness)
+    if relevance is not None and relevance < LOW_MARKET_RELEVANCE and confidence != Confidence.LOW:
+        confidence = Confidence.MEDIUM if confidence == Confidence.HIGH else Confidence.LOW
     if overall >= 70 and confidence != Confidence.LOW:
         rec = Recommendation.PURSUE
     elif overall >= 50:
@@ -492,6 +705,9 @@ def score_opportunity(
     unscored = [f.label.lower() for f in factors if not f.evaluated and f.weight > 0]
     if unscored:
         reasons.append(f"Not scored ({1 - coverage:.0%} of weight): " + ", ".join(unscored))
+    if extras["competition_level"]:
+        reasons.append(f"Competition level: {extras['competition_level'].lower()}")
+    reasons.extend(notes_on_list)
     if overall >= 70 and confidence == Confidence.LOW:
         reasons.append("The score is high but confidence is low, so check the evidence before committing")
     if freshness == Freshness.STALE:
@@ -503,5 +719,5 @@ def score_opportunity(
         status=ScoreStatus.SCORED, overall_score=overall, confidence=confidence, recommendation=rec,
         reasons=reasons, factors=factors, missing_information=missing, freshness=freshness,
         newest_evidence_at=newest, oldest_evidence_at=oldest, newest_age_days=age, weight_coverage=coverage,
-        competitor_count=len(comps), scored_at=now,
+        competitor_count=len(comps), scored_at=now, **extras,
     )
