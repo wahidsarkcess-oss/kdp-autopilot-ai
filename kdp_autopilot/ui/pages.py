@@ -174,9 +174,9 @@ def _research_card(ctx: AppContext) -> None:
     with st.container(border=True, key="card_research"):
         st.markdown("#### :material/travel_explore: Research")
         if not card.niches:
-            st.caption("No niches researched yet. Paste an Amazon best-seller list in the Market Scanner to size "
-                       "up a niche before you make a book.")
-            _open_page("market-scanner", "Open the Market Scanner", key="home_research")
+            st.caption("No niches researched yet. Paste an Amazon best-seller list to size up a niche before you "
+                       "make a book; Research a niche walks you through it in 8 steps.")
+            _open_page("research-a-niche", "Research a niche", key="home_research")
             return
         a, b, c = st.columns(3)
         a.metric("Niches", card.niches)
@@ -185,6 +185,7 @@ def _research_card(ctx: AppContext) -> None:
         if card.best_niche:
             st.caption(f"Best scored niche so far: {card.best_niche}.")
         _open_page("research-dashboard", "Open the Research Dashboard", key="home_research")
+        _open_page("research-a-niche", "Research a niche", key="home_research_flow", icon=":material/route:")
 
 
 def render_dashboard(ctx: AppContext) -> None:

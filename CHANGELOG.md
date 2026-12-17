@@ -1,0 +1,323 @@
+# Changelog
+
+What changed in each version of KDP Autopilot AI. The README is the guide to
+using the app; this file keeps the history.
+
+## v0.13.0: smarter best-seller research
+
+Built in seven phases, each tested before the next.
+
+- **A. Fixes and a free port.** Pasting the same list again no longer wipes
+  Best Sellers Ranks and notes you typed. The list position (#1, #2 ...) is
+  kept apart from Amazon's Best Sellers Rank, with the store each rank comes
+  from and the date it was seen. `start.bat` and `start-home-wifi.bat` pick a
+  free port when 8501 is busy (schema v11).
+- **B. Amazon store and category.** A niche is researched on one of eight
+  Amazon stores (.com, .co.uk, .ca, .com.au, .de, .fr, .es, .it) with its
+  currency; pasted lists, CSV files, links and reports follow that store, and
+  prices are never converted (schema v12).
+- **C. Competitor classes.** Describe the book you plan (kind of book,
+  subject, audience, extra words) and every competitor is sorted into direct,
+  related, indirect or unrelated, with the reason shown. You can change any
+  class; your choice is kept. Unrelated books are kept, never discarded
+  (schema v13).
+- **D. Scoring engine 3.0.** Direct competitors count fully, related ones half,
+  indirect and unrelated ones not at all. Kindle and print ranks are never
+  mixed. New: competition level (low, medium, high), demand indicators (never
+  sales figures), lower confidence when most of a list does not compete, and
+  hints about what the app's own makers can produce. No eighth score factor
+  was added: market relevance feeds the existing factors. INSUFFICIENT DATA
+  is still shown whenever there is too little to score.
+- **E. Research Dashboard and history.** Plotly charts of one niche (classes,
+  stars against ratings, best ranks, prices, progress) and a History tab that
+  compares two research sessions: what moved, what is new, what dropped off.
+  A Research card on Home.
+- **F. Research a niche.** A guided page in 8 steps (objective, store and
+  category, import, review, sort, fill missing ranks and prices, analysis,
+  report), with progress saved per niche. Reports add the category, planned
+  book, classes, list positions, rank stores, demand indicators and changes
+  since the last session; the CSV adds `bsr_store`, `list_position` and
+  `competitor_class`.
+- **G. Polish.** The README is now a shorter guide, with this file for the
+  history.
+
+Tests: 779 at v0.12.0, then 786, 803, 823, 837, 845 and 855 after phases A to
+F, and 856 after G. Not tried on a Windows computer or a real iPhone.
+
+## v0.12.0: puzzle books, journals and made-book sales
+
+Puzzle book maker (word search, sudoku, mazes), journal and planner maker, and
+sales of coloring, puzzle and journal books in Sales Analytics and on Home.
+The README's "Puzzle books, journals and planners" section describes them.
+
+## Fixes from the full test run (v0.11.1)
+
+Every page was opened and both book makers were taken through to finished files
+in a test run. Three problems in Create a book were fixed:
+
+- When Claude sends a chapter that is too short or fails another check, step 3
+  now says why, and step 4 has an **Ask Claude for these chapters again** box
+  with a ready prompt, so you no longer have to fix it by hand in the
+  Manuscript Editor.
+- If Claude's answer has an extra chapter you didn't ask for, it is left out
+  instead of being stuck onto the end of the chapter before it.
+- The back cover's "Inside, you will learn to:" list no longer repeats "By the
+  end, the reader can" on every line; it now reads "- choose five herbs that
+  suit your window".
+
+Book status and the AI declaration in the approval summary now read as words
+(for example "Content complete" and "AI-generated") instead of codes.
+
+## Premium look and Home page (v0.11.0)
+
+The app has its own look: an indigo and gold theme, a dark sidebar with the
+KDP Autopilot AI logo, a clean sign-in card, and cards, buttons and messages
+styled the same way on every page. It all works offline: no web fonts, no
+downloads, nothing new to install.
+
+* **Home** is the first page after sign-in. It greets you, has two big
+  buttons to start a book or a coloring book, and counts your books (in
+  progress, ready to publish, published). Under **Your books** every written
+  book and coloring book has a card with its stage, a progress bar, the one
+  next thing to do and a **Continue** button that opens that book on the right
+  page. **Sales** shows your estimated royalties and units once a KDP report is
+  imported, and **Recent activity** lists what you did last, in plain words.
+  System status and AI spending are folded into one line at the bottom.
+* **The menu is grouped**: *Start here* (Home, Create a book, Coloring book,
+  Puzzle book, Journal and planner),
+  *Research*, *Write and design*, *Check*, *Publish and sell* and *System*.
+  Most books only need the first group.
+* **Create a book** shows its six steps as numbered chips: done steps are
+  ticked in green and the current step is highlighted.
+* Pages that have nothing to show yet (for example Cover Studio before any
+  book has text) now link straight to the page that starts the work.
+* On a phone the menu folds into the button at the top left, the logo shrinks
+  to its icon and every card stacks in one column.
+
+The look is set in `.streamlit/config.toml` (colors, corners) and
+`kdp_autopilot/ui/theme.py` (a small stylesheet); the logo is in
+`kdp_autopilot/ui/assets/`. The Home page's data comes from
+`kdp_autopilot/services/home.py`, which only reads the database.
+
+## v0.8 to v0.10
+
+v0.8.1 added the Create a book page; v0.9.0 the pattern coloring book maker;
+v0.10.0 coloring books in the KDP Listing Builder and Publishing Manager.
+
+## What Phase 1 delivers
+
+| Area | What is real and tested |
+| --- | --- |
+| Configuration | `kdp_autopilot/config.py`: validated settings from `KDP_*` environment variables or a local `.env`. External AI is off and the spend cap is $0 by default; a non-zero cap is rejected unless external AI is explicitly enabled. |
+| Logging | `kdp_autopilot/logging_setup.py`: console plus rotating file in `data/logs/`, with a filter that masks API keys, tokens and passwords. |
+| Database | `kdp_autopilot/db/`: SQLite via SQLAlchemy 2, foreign keys enforced on every connection, transactional schema changes. |
+| Initial models | `user_settings`, `audit_logs`, `ai_usage`, `niches`, `research_sources`, `competitors`, `projects` (UUID project IDs, 13 publication statuses). Unknown ratings, review counts and prices stay empty, never zero. Money is stored as integers. |
+| Schema upgrades | `kdp_autopilot/db/migrations.py`: versioned upgrades, automatic SQLite backup before any pending migration, refusal to touch unknown or newer databases. |
+| App shell | `app.py` + `kdp_autopilot/ui/`: Streamlit app with the 13 navigation sections from the spec plus System Health. Responsive layout for desktop and iPhone browsers. |
+| Dashboard | Live counts from the database, external AI spend, system status and build progress. Replaced by the Home page in v0.11.0. |
+| System Health | Python version, packages, data folder, database connection, foreign keys, schema version and cost control, each PASS / WARNING / FAIL / NOT_EVALUABLE, plus the recent audit log. |
+| Settings | Read-only view of the effective configuration and cost limits. |
+| Tests | 63 automated tests (pytest), synthetic data only, no network. |
+
+## What Phase 2 delivers
+
+| Area | What is real and tested |
+| --- | --- |
+| Market Scanner | Create niches, then paste a best-seller list (see above), add competitor books one at a time (form) or by CSV import with a preview, row-level errors and a downloadable template. Search, filter, open a book's observation history (with a rank chart), edit its details or delete it. |
+| Amazon links | `research/amazon_urls.py` reads the ASIN from a link you paste and stores a clean `https://www.amazon.<store>/dp/<ASIN>` link for the niche's store (`research/marketplaces.py`). The app **never opens the link**. Links from another store than the niche's, look-alike hosts, ports, credentials in links and non-http schemes are refused. |
+| Snapshots | Every save records a dated observation (price, rating, review count, Best Sellers Rank) with its source. Saving the same ASIN again in a niche adds an observation instead of a duplicate. An older observation is kept as history only. |
+| Research sources | Each entry is tied to how it was gathered: manual entry, user-provided URL, CSV import or a public source you note down (forum, blog, search page). Research Library lists them all. |
+| Owner research notes | 1-5 ratings with notes for content gaps, production feasibility, long-term relevance and the other factors, each dated, optionally with a public source link. |
+| Opportunity scoring | `research/scoring.py`: seven weighted factors (reader demand 25, competition 20, content gaps 20, pricing 10, evidence quality 10, production feasibility 10, long-term relevance 5). Weights are editable and must add up to 100. Each run is saved with its weights, factor detail, confidence, evidence freshness and recommendation. |
+| INSUFFICIENT_DATA | A niche gets no score when fewer than 3 competitors have market data, when reader demand can't be measured (needs 3+ Best Sellers Ranks) or when less than 70% of the weight could be scored. The app then says what is missing. Nothing is filled in with invented numbers. |
+| Research reports | Markdown, competitor CSV (re-importable) and JSON per niche, from Research Library. |
+| Provider adapter | `research/providers.py`: an interface for future authorized data providers. None ships; paid ones stay off unless explicitly allowed. The app needs no Amazon credentials. |
+
+## What Phase 3 delivers
+
+| Area | What is real and tested |
+| --- | --- |
+| AI provider layer | `kdp_autopilot/ai/`: one interface for every provider. **Manual Claude** (default, no API, no cost), **Ollama** (optional, local) and a disabled placeholder for future paid APIs. No paid AI client is installed, and a test fails if one is imported. |
+| Cost control | `ai/cost.py`: every request passes a spend check. Local providers always pass. A paid provider would need external AI enabled, a cap above $0, a cost estimate within the remaining cap and the owner's confirmation; with the defaults it is always refused. Usage is recorded in `ai_usage`. |
+| Manual Claude workflow | The Book Factory shows each prompt in a copy box. You paste it into Claude yourself, paste the answer back, and the app checks it before using it. Claude Code is never assumed to give free API access. |
+| Ollama | `ai/ollama.py`: model list, connection test, generation with editable model, context length, temperature, top-p, answer length and timeout (saved in the database). Only `localhost` or private-network addresses are accepted, system proxies are bypassed, and a missing server or model gives a clear message instead of a crash. |
+| Book projects | Started from a niche with a usable opportunity score (a NOT RECOMMENDED niche needs an extra confirmation), or from a niche without one after you tick "Start without a market score" (recorded in the audit log). Each project has a unique ID, its own manuscript and a link to the score it was started from. |
+| Factory stages | Spec stages 1-9: five distinct concepts, title options (or your own), target reader and learning outcomes (editable), table of contents (review, then accept), chapter briefs, then each chapter separately. Stages are unlocked in order, and every prompt and answer is stored. |
+| Answer checks | Answers must match a strict JSON shape (chapters are Markdown). They are refused when they reuse a competitor title (85% similarity), name a competitor author, ask to write in a named author's style, or contain placeholders or AI remarks ("As an AI…", "Here is your chapter"). Refused answers are kept in the request history with the reason. |
+| Chapter checks | Content present, length against the brief's target, chapter heading, no placeholders or AI remarks, complete ending, brief points covered, no repeated paragraphs, and facts needing a source flagged as `[SOURCE NEEDED: …]`. Each is PASS / WARNING / FAIL / NOT_EVALUABLE. |
+| Manuscript Editor | Edit any chapter; each save is a new numbered revision (never an overwrite), with history and a side-by-side diff. Save manuscript versions, download one as Markdown, and approve (lock) the newest version once every chapter is written and none fails its checks. |
+| Never overwritten | Revisions can't be changed or deleted, and an approved version can't be changed or deleted, enforced by database triggers as well as by the app. Editing after approval needs an explicit confirmation, is audited, and starts a new version. |
+
+## What Phase 4 delivers
+
+Both pages work on a **saved manuscript version**, so every result is tied to
+exact, unchangeable text (its content hash is stored with the report).
+
+| Area | What is real and tested |
+| --- | --- |
+| Originality Guard | `quality/originality.py`: TF-IDF similarity to other documents, chapter-to-chapter repetition (8-word shingles plus TF-IDF), phrase matching against the comparison library and your other books, fuzzy title matching (RapidFuzz) against competitor titles, your other books and comparison titles, citation structure (undefined or unused footnotes, `[SOURCE NEEDED]` markers, author-year citations without references, unusable links; links are never opened), quotation checks (long or unattributed quotes), a trademark screen (built-in list plus your own watch list), a character and franchise screen, competitor author names, and an optional meaning check with a local Ollama embedding model. |
+| Findings | Each finding is stored with its severity (LOW, MEDIUM, HIGH, SERIOUS), confidence, location and source evidence (matched excerpt, scores, compared title). A missing input makes a check NOT_EVALUABLE, never PASS. The summary always says it is a risk screen, not legal clearance. |
+| Serious findings | SERIOUS findings (for example a long passage shared with a text you only hold as a short excerpt, a title almost identical to a competitor's, a trademark in the title, another's character in a story) block publishing approval until you change the text and review the new version, or dismiss the finding with a written reason. Dismissals are audited and the database refuses a dismissal without a note. |
+| Comparison library | Add text you may keep (your own writing, public domain, licensed text, short excerpts) by pasting or uploading `.txt`/`.md`, with the reason you may keep it. Competitor interiors and reviews are never collected. |
+| Quality Control | `quality/checks.py`: 28 checks in three groups, each PASS / WARNING / FAIL / NOT_EVALUABLE. **Content**: grammar (rule-based), spelling (offline US English dictionary plus your own word list), readability (Flesch, grade level against the age range), chapter completeness, repetition, accuracy (always your job, confirmed in your review), unsupported claims and statistics, citation integrity, audience suitability, consistency across chapters. **Formatting**: page size, margins, gutter, bleed, pagination, fonts, images, missing pages, cover, EPUB (from the newest Cover Studio build since Phase 5; NOT_EVALUABLE without one). **Compliance**: rights, AI-content disclosure (checked against which tools wrote the text), title and subtitle rules, listing metadata and description (Phase 6), a KDP content policy screen, trademark and copyright risk from the Originality Guard, target audience. |
+| Rights and AI declaration | Your own statement of rights and AI use for text, images and translation. Declarations are append-only (a database trigger refuses changes); the newest applies. If this app's records show AI-written chapter text, declaring "no AI" fails. |
+| Owner review | Both reports need your sign-off. The quality sign-off requires a confirmation that you checked facts, citations and the listed items, and is refused while the report is out of date (newer originality report, a dismissed finding or a new declaration since). |
+| Approval gate | `services/quality.readiness`: the newest version must be approved, both reports current and reviewed, no open serious finding and no blocking check. The project moves between CONTENT_COMPLETE, QUALITY_REVIEW, QUALITY_FAILED and READY_FOR_APPROVAL. Until Phase 6 the listing and description checks stayed NOT_EVALUABLE, so no book could reach READY_FOR_APPROVAL; since Phase 6 they come from the saved KDP listing. |
+| Reports | The Quality Control page downloads the combined report as Markdown, JSON or PDF. |
+
+## What Phase 5 delivers
+
+Cover Studio turns a **saved manuscript version** and a **cover design** into
+the files KDP asks for, then checks those files. Nothing is uploaded anywhere.
+
+| Area | What is real and tested |
+| --- | --- |
+| KDP spec profile | `production/kdp_specs.py`: trim sizes, bleed, minimum outside margins, gutter steps by page count, page limits and paper thickness per paper type, spine text minimum, cover safe zone, barcode area, minimum image resolution and Kindle cover sizes. The starting values come from KDP's published guidance as known when this was written; every number can be edited in Cover Studio (saved as JSON, validated, audited), and each build stores the profile it used. Calculations: interior page size, gutter, margins, bleed, spine width, full-cover size, pixels needed. |
+| Print interior PDF | `production/pdf_interior.py` (ReportLab): title page, copyright page, contents with page numbers, one chapter per page start, mirrored inside and outside margins, page numbers in the footer, headings, lists, quotes, tables, footnotes. Fonts are embedded (Bitstream Vera, or Liberation where installed). The gutter widens by itself when the page count needs it, and short books can be padded to KDP's minimum page count. |
+| Editable DOCX | `production/docx_writer.py` (python-docx): same trim size and mirrored margins, page-number footer, Heading 1 per chapter so Word's navigation and contents work. |
+| Kindle EPUB | `production/epub_writer.py` (EbookLib): EPUB 3 with title, author, language and a unique identifier, cover image, navigation document and NCX, one XHTML file per chapter, no scripts or remote resources. |
+| Covers | `production/cover.py` (Pillow): three layouts, colours, font, optional uploaded picture (you confirm you have the rights). Writes a front cover PNG at trim size and 300 dpi, a 1600 x 2560 Kindle JPG, and a one-page paperback full-cover PDF (back, spine, front, bleed) sized from the interior's real page count, with back text kept clear of the barcode area and spine text only when the book is thick enough. A contrast warning appears for hard-to-read colours. |
+| Cover picture uploads | `production/images.py`: only real PNG or JPEG files (decoded, not just named so), 25 MB and 80 million pixel limits ("decompression bomb" files refused), at least 200 px a side. Each picture is re-encoded as a clean PNG, which drops camera data and anything hidden after the image; the original bytes are never stored. |
+| Formatting checks | `production/validate.py` reads the files back and runs the ten checks from the spec: page dimensions, margins (text measured from the fonts' glyph widths and word spacing), gutter, bleed, pagination (page numbers read back from the footer), font embedding, image resolution, missing pages (chapter titles found on the pages the layout recorded), cover dimensions (recalculated from the interior's page count) and EPUB structure (mimetype, container, package metadata, manifest, spine, navigation, well-formed XHTML, no scripts, remote resources or XML entities). Each is PASS / WARNING / FAIL; a missing or unreadable file is FAIL, never PASS. |
+| Stored files | Every file is stored by its SHA-256 hash under `data/production/`, recorded in the `assets` table and linked to its build. Builds, files, cover designs and their links are append-only (database triggers). |
+| Quality Control link | The ten formatting checks in Quality Control now come from the newest build of the version. Before they are used, every file is re-hashed: a missing or changed file, or a build of different text, makes every formatting check FAIL. Without a build they stay NOT_EVALUABLE. A newer build marks the quality report out of date. |
+| Report PDFs | The Quality Control report and the research report can now be downloaded as PDF as well (fonts embedded). |
+
+## What Phase 6 delivers
+
+The KDP Listing Builder and the Publishing Manager. **This app still never
+submits, uploads or publishes anything, and never connects to Amazon or KDP.**
+It prepares what you enter on KDP yourself and records what you say happened
+there.
+
+| Area | What is real and tested |
+| --- | --- |
+| Listing rules | `listing/rules.py`: an editable profile of KDP's listing limits as known when this was written (title and subtitle length, description 4,000 characters, 7 keywords of 50 characters, 3 categories, reading age 0-18, allowed description HTML tags, Kindle price range and the 70% price band, delivery cost per MB, paperback royalty rates and printing cost per page for each paper type). Saved as JSON, validated and audited; each listing stores the rules it was checked with. Royalty and printing-cost figures are estimates; KDP shows the real ones. |
+| Listing draft | `listing/draft.py`: a first draft built only from your approved manuscript and your research: title and subtitle from the version, author from the cover, a description from your premise, reader and chapter titles, keywords only from phrases that appear in your book, categories you recorded for competitors, and median competitor prices when at least 3 are known (otherwise left empty, never invented). The rights and AI checklists and the description confirmation are always left for you to tick. |
+| Listing checks | `listing/validate.py`, 12 checks: title matches the approved version, author matches the cover and is not a competitor author, keywords (count, length, no competitor titles or authors, no trademarks, no promotional or ranking claims, no store terms), categories, reading age, marketplace and language, formats (needs a production build whose files are unchanged), prices (KDP price ranges, 70% band, paperback price above printing cost, ISBN-13 check digit), rights declaration checklist, AI disclosure checklist (from your Quality Control declaration), description rules (length, allowed HTML only, no promotional claims, guarantees, review requests, links, contact details, competitor names or store terms), and description accuracy (chapter and page counts claimed must match the book, wording must come from the book, and you must confirm it). |
+| Listing files | Each save is a new, append-only listing version with its **description TXT** and **listing metadata JSON** written once under `data/listing/` and recorded by SHA-256. A listing goes out of date when the version, build, cover, declaration or rules change, or a file is changed on disk. |
+| Quality Control link | The "Metadata" and "Accurate book description" checks now come from the newest listing for the version. Without one, or with an out-of-date one, they stay NOT_EVALUABLE. A good book can now reach **READY_FOR_APPROVAL**. |
+| Owner sign-in | `services/owner_auth.py`: one owner password, stored only as a salted scrypt hash. Set it up with the one-time code the app prints in the terminal and log at start (or with `python -m kdp_autopilot.owner_cli`). 12 characters minimum; 5 wrong answers lock it for 5 minutes; sessions end after 30 idle minutes or 8 hours; sign-in tokens are stored only as hashes; changing the password ends every session. This is never your Amazon password. |
+| Approval | Only the signed-in owner can approve, and only after re-entering the password (one confirmation, one approval). The approval records the exact manuscript version and its hash, the production build and each file's hash, the cover design, the listing version and its two files, the rights and AI declaration, the quality and originality reports, and the time, with a fingerprint over all of it. Approval records cannot be changed or deleted (database triggers). |
+| Invalidation | Every time the Publishing Manager loads, and before any status change or export, the approved items are compared with the book as it is now and every file is re-hashed. Any difference (new manuscript version or edited chapter, new build, changed file on disk, new cover design, new listing, new declaration, new report) cancels the approval with the reason, and the book goes back to quality review. After you have submitted on KDP, a change only warns you. |
+| Status tracking | The owner moves the book through: approved, uploading on KDP, submitted, published, rejected (with a note), on hold (with a note), and reopen. "I submitted it" needs every publishing-checklist item ticked; "Published" needs an ASIN. Every change is an append-only event with time, actor and note. |
+| Checklist and guidance | A publishing checklist for the formats you sell (ticks belong to one approval), step-by-step KDP instructions, and the official KDP website address shown as a link you open yourself. |
+| ASIN entry | Record the ASIN KDP gives each format: format-checked, unique across your books, refused when it is a competitor's ASIN from your research. The Amazon product address is shown as text and never opened. |
+| File export | A zip of exactly what was approved (print interior PDF, cover PDF, EPUB, Kindle cover, description TXT, metadata JSON, quality report, KDP steps) with a manifest of SHA-256 hashes. Only available while the approval is valid. |
+
+## What Phase 7 delivers
+
+The Sales Analytics page. **Nothing here contacts Amazon or KDP.** You download
+reports from KDP's Reports page yourself, save them as CSV and import them.
+
+| Area | What is real and tested |
+| --- | --- |
+| Report import | `analytics/kdp_reports.py` reads three KDP report kinds saved as CSV: the royalty report (units sold, refunded, net units, list, offer and delivery or printing cost, royalty type, transaction type, royalty, currency), the KENP read report (pages read) and the orders report (paid and free units). It finds the header row below any title lines, accepts common column-name variants, skips total rows, reads daily dates (2026-11-14, 11/14/2026) and monthly ones (2026-11, Nov 2026), and refuses future dates, unknown marketplaces, currencies that do not match the marketplace, and unit counts that do not add up, naming the row. Files up to 10 MB and 50,000 rows. Download a blank template for each kind. |
+| No double counting | The same file (same SHA-256) is refused while its earlier import is active. Each line gets a key (report kind, period, book, marketplace, format, royalty and transaction type); a line already counted from another file is skipped as a duplicate. When the same line comes with **different** figures (a corrected report) the import stops until you choose: use the newer figures or keep the ones already counted. Exactly one line counts per key. Withdrawing an import (with a reason) stops its lines counting and lets any line it replaced count again. Imported lines can never be changed or deleted (database triggers), so the record of what was imported is complete. When a month has daily and monthly lines for the same book, monthly figures use the monthly lines. |
+| Missing is never zero | Blank figures are stored as unknown and shown as "unknown". Every total says how many lines had no value, and a total with no known value is unknown. A month with no royalty report imported is listed as unknown, not zero. KENP royalties stay unknown until you enter that month's per-page rate. |
+| Royalties | `analytics/royalties.py` recalculates each royalty line from its prices and plan (Kindle 70%: offer price minus delivery cost times 70%; Kindle 35%: offer price times 35%; print: list price times the rate minus printing cost; free promotions: zero) and shows where KDP's figure differs. KENP royalty = pages read times the rate you enter. Estimated royalties (reports plus KENP) and paid royalties (payments you record) are separate everywhere. |
+| Dashboards | Profit in USD (estimated royalties, paid royalties, expenses, estimated profit, profit on paid), net profit by month, revenue trend, monthly and daily performance, book comparison and royalties by title, format comparison, marketplaces, best-performing niches and expenses by category, with filters for dates, books, marketplaces and formats. Charts use Plotly; unknown values are gaps, not zeros. |
+| Books and niches | Report lines are matched to your book projects by ASIN or ISBN: your own links first, then ASINs recorded in Publishing Manager, then the paperback ISBN in a KDP listing. Matched books count under their niche. Unmatched identifiers are listed for you to link. |
+| Expenses and payments | Add, change and delete expenses (advertising, cover design, editing, illustration, ISBNs, author copies, software, marketing, other), for one book or the business; import them from CSV. An entry with the same date, amount, category, book, description and vendor is refused unless you say it is a real second expense. Record royalty payments by month and marketplace or import them from CSV; a payment already recorded is skipped; references that look like bank or card numbers are refused. Every change is in the audit log. |
+| Currencies | Money is kept in each line's own currency and never converted. Profit is worked out in USD only; lines and expenses in other currencies are listed separately and left out of profit with a note. |
+| Export | A business report as Markdown or PDF, and CSV files for monthly and daily performance, royalties by title, formats, marketplaces, niches, profit by month, the sales lines, royalty checks, expenses and payments. Blank CSV cells mean unknown; text cells are protected against spreadsheet formulas. |
+
+## What Phase 8 delivers
+
+| Area | What is real and tested |
+| --- | --- |
+| Sign-in on every page | `ui/login.py` and `ui/shell.py`: no page, not even the Dashboard, shows before the owner signs in. The first start shows a setup form that takes the one-time code from the terminal and log. Sign-out is in the sidebar. Uses the existing owner password rules (scrypt, 12 characters, lockout after 5 wrong answers, 30-minute idle and 8-hour limits). `KDP_REQUIRE_LOGIN=false` turns the gate off for development only; it is refused when `KDP_ENVIRONMENT=production`. |
+| Full backups | `backup.py`: one zip holding a consistent copy of the database (SQLite online backup, safe while the app runs) and every stored file (production files, listings, uploads), with a manifest of SHA-256 hashes. Logs and older backups are left out. A backup is written under a temporary name and only then renamed, so a half-written zip never looks finished. Backup files are readable only by your user account where the system allows it. |
+| Automatic backup | At each start, if the newest full backup is more than 24 hours old, one is made (not on a brand-new empty database). The 14 newest automatic and manual backups are kept (`KDP_BACKUP_KEEP`); safety copies made before a restore are never deleted automatically. A backup failure is logged and does not stop the app. |
+| Checking a backup | Before anything is restored, the zip is checked: known format, no paths that escape the folder, no links, size limits against zip bombs, every file present with the hash in the manifest, the database passes SQLite's integrity and foreign-key checks, and its schema is not newer than this app. |
+| Restore | `python -m kdp_autopilot.backup_cli restore FILE` (or `restore.bat`). It refuses while the app is running (the app writes a heartbeat file every page load), checks the zip, makes a safety backup of what you have now, unpacks into a staging folder, moves your current data to `data/restore-previous-<time>/` and puts the backup in place. If anything fails, your current data is put back. Afterwards an older database is upgraded and the restore is written to the audit log. You type RESTORE to confirm unless you pass `--yes`. |
+| Backups page | Settings > Backups: make a full backup, list them, check one, and download one (the download is recorded in the audit log). Restore stays a command on the computer, because a restore must not happen while someone is using the app. |
+| Readiness checks | `deploy_check.py` and Settings > Security: owner password set, sign-in on, production mode, a full backup in the last 7 days, paid AI off, and the web server settings (local address, XSRF and CORS protection, error details hidden, no static file serving). `--network` exits with an error when any line fails; the home Wi-Fi start scripts run it first and refuse to start. |
+| Web server settings | `.streamlit/config.toml`: local address only, 25 MB upload limit, XSRF protection, error details hidden from the browser, no static file serving, no file watcher, no usage statistics. |
+| Windows scripts | `scripts/windows/`: `install.bat`, `start.bat`, `start-home-wifi.bat`, `backup.bat`, `restore.bat`, `set-owner-password.bat`, `check.bat`. `scripts/run.sh` does the same on macOS and Linux. Windows line endings are kept by `.gitattributes`. |
+| Mobile layout | The sidebar collapses on narrow screens; no page puts more than four columns side by side (Sales Analytics profit figures now use three and two), and a test checks every page for this. |
+| Security audit | `SECURITY.md` maps each security rule in the specification to the code and the test that covers it, and lists the risks that remain. A test fails if `eval`, `exec`, `pickle`, `shell=True`, `os.system` or an unchecked upload widget appears in the code. |
+| Documentation | `docs/DEPLOYMENT.md`: install and start on Windows, use from an iPhone on home Wi-Fi, back up and restore, readiness checks, macOS and Linux, and the choices for use away from home. |
+
+## Test results up to v0.12.0
+
+Phase 8: `python -m pytest` on Python 3.13 with the same packages: **582 passed**. With the best-seller list paste: **613 passed**. With the Create a book page: **637 passed**. With the Coloring book maker: **696 passed** (59 new: the pattern engine, the print files and their checks, the service, a v7 to v8 upgrade and a headless test of the page). With coloring books in the KDP Listing Builder and Publishing Manager: **743 passed** (47 new: the coloring listing draft and checks, approval and its cancellation when anything changes, the KDP steps, checklist, ASIN and package, a v8 to v9 upgrade and headless tests of both pages). With the premium look and Home page (v0.11.0): **753 passed** (10 new: every book's stage and next step, the publishing status after approval, coloring book steps, recent activity in plain words, the sales summary, the grouped menu, escaping of book titles, and headless tests of the Home page and its Continue button; three updated because the Dashboard is now called Home). After the full test run (v0.11.1): **758 passed** (5 new: asking Claude again for short chapters, leaving out a chapter that was not asked for, the back-cover list, plain status words, and a headless test of the new step 4 box). With puzzle books, journals and made-book sales (v0.12.0): **779 passed** (21 new: word searches with every word exactly once, sudoku with one solution, mazes with one way through, the word lists, journal sections and pages inside the margins, both books to checked files, the listing drafts and checks for each kind, a journal through approval and its package, sales matched by ASIN and by your own link, Home cards, and headless tests of both new pages and of the KDP pages; older tests updated for the new menu entries and the v10 upgrade).
+
+The 525 tests from Phases 1-7 still pass (three were updated: the Dashboard
+test now signs in first, the Settings test expects the new backup button, and
+the start-up test expects the daily backup on the second start), plus 57 for
+Phase 8: the sign-in gate (no page before sign-in, first-time setup with the
+code, wrong password, sign-out, gate switched off in development, production
+refusing to switch it off), full backups (contents, hashes, excluded folders,
+consistent copy while the database is open, naming, pruning that keeps
+pre-restore copies, the daily automatic backup), backup checks against
+tampered files, missing files, path tricks, links, oversized entries, a
+damaged database and a newer schema, restore (refused while the app runs,
+safety copy, previous data kept, roll-back when placing fails, an older
+database upgraded, the audit entry), the command line, the Backups page, the
+readiness checks on good and weakened server settings, the scan for dangerous
+calls and unchecked uploads, `.gitignore`, passwords never reaching the log,
+the Windows scripts, the home network address helper, and the mobile layout
+rule on every page. The app was also started with `streamlit run` in
+production mode; it listened on localhost only and its health endpoint
+answered `ok`.
+
+Phase 7: `python -m pytest` on Python 3.13, Streamlit 1.68, SQLAlchemy 2.1, Pydantic 2.14,
+pandas 3.0, RapidFuzz 3.14, scikit-learn 1.10, pyspellchecker 0.9, Pillow 13.0,
+python-docx 1.2, ReportLab 5.1, EbookLib 0.21, pypdf 7.4, Plotly 7.2: **525 passed**.
+
+The 445 tests from Phases 1-6 still pass (six were updated for the v7 schema
+and because Sales Analytics is now built, so the "not built yet" page is
+tested with a made-up section), plus 80 for Phase 7: number, money and date
+reading, marketplaces and ASIN/ISBN spelling, royalty, KENP and orders report
+reading (header search, total rows, column variants, defaults, bad rows with
+row numbers, repeated lines, size limits), royalty recalculation for Kindle
+70% and 35%, paperback and free promotions, KENP royalty, expense and payment
+CSVs, duplicate imports (same file refused, same lines in another file
+skipped, conflicts needing a choice, use-newer and keep-existing, withdrawal
+restoring the older line, re-import after withdrawal), append-only triggers,
+daily and monthly lines not added together, unknown figures and months never
+becoming zero, KENP royalty unknown until a rate is entered, book and niche
+matching by link, ASIN and listing ISBN, paid versus estimated royalties,
+expense add, change, delete and duplicate checks, other currencies left out of
+USD profit, the Markdown, PDF and CSV exports, filters, a v6 to v7 upgrade, and
+headless UI tests of the page (import preview, duplicate refusal, conflict
+choice, dashboard and charts, withdrawal, forms and export). The app was also
+started with `streamlit run` and the Sales Analytics page answered.
+
+The 364 tests from Phases 1-5 still pass (seven were updated for the v6
+schema, the owner setup code at start, the two new pages and the KDP address
+now kept in the Amazon link module), plus 81 for Phase 6: listing rules,
+royalty and printing-cost estimates, ISBN check digits, every listing check
+on good and bad input (competitor names, promotional claims, guarantees,
+review requests, links, scripts, wrong counts, unticked checklists), the
+draft, owner sign-in (setup code, hashing, lockout, idle and absolute expiry,
+password re-entry, password change and local reset, the command line), the
+listing service (files, append-only records, out-of-date listings, edited
+files), Quality Control using the listing, approval (owner and fresh password
+required, exact items linked, records that cannot be changed), invalidation by
+each kind of change including files edited on disk, every status change, the
+checklist, ASIN rules, the export package and its hashes, a v5 to v6 upgrade
+that keeps quality reports, and headless UI tests of both pages, including a
+full approve-to-published run.
+
+Phase 5 had 43 new tests; the 321 tests from Phases 1-4 still pass (six were updated for the new PDF
+download buttons, the Cover Studio page and the v5 schema), plus 43 for Phase 5: the KDP calculations
+and spec validation, the Markdown parser, every writer (interior PDF, DOCX,
+EPUB, all cover layouts, report PDFs), the ten formatting checks on good files
+(with and without bleed, uneven margins) and on deliberately broken ones
+(unembedded font, wrong page size, text in the margin, cover that no longer
+matches the page count, low-resolution artwork, small Kindle cover, seven kinds
+of broken EPUB, missing and unreadable files), picture upload checks (renamed,
+damaged, cut-short, too small, too large, decompression bomb, metadata
+removed), the services end to end (stored hashes, append-only records, changed
+or missing files failing Quality Control, stale reports, refused requests), a
+Phase 4 to v5 upgrade, and headless UI tests of Cover Studio.
+
+Phase 4 had 44 new tests: every originality
+check (including severity by rights basis and an injected embedding model), every
+quality check group, the services end to end (serious finding blocks, dismissal
+with note, append-only declarations, stale reports, the approval gate, a gate
+that passes once later-phase checks exist), the Ollama embedding call (mocked),
+a v3 to v4 upgrade, and headless UI tests of both new pages. The app was also
+started with `streamlit run` and its health endpoint answered `ok`.

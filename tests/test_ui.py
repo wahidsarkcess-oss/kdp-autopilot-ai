@@ -174,3 +174,20 @@ def test_dashboard_links_to_create_a_book(tmp_path, monkeypatch):
     start.click().run()
     assert not at.exception, at.exception
     assert at.title[0].value == "Create a book"
+
+
+def test_every_built_page_renders_through_the_shell(tmp_path, monkeypatch):
+    script = """
+from kdp_autopilot.ui import shell
+from kdp_autopilot.ui.navigation import all_sections
+section = {{s.key: s for s in all_sections()}}["{key}"]
+import streamlit as st
+st.navigation([shell._page_for(section, shell._get_context())]).run()
+"""
+    _app(tmp_path, monkeypatch)
+    for section in all_sections():
+        if not section.built:
+            continue
+        at = AppTest.from_string(script.format(key=section.key), default_timeout=60).run()
+        assert not at.exception, (section.key, at.exception)
+        assert at.title, section.key
