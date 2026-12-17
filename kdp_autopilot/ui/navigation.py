@@ -40,6 +40,10 @@ SECTIONS: tuple[Section, ...] = (
     Section("journal-maker", "Journal and planner", ":material/menu_book:", 5,
             "The app draws lined, dot grid and graph pages, daily and weekly planners and gratitude pages, plus "
             "the print PDF and cover.", built=True, group="Start here"),
+    Section("research-a-niche", "Research a niche", ":material/route:", 2,
+            "A guided path in 8 steps: why you are researching, store and category, import a best-seller list, "
+            "review, sort competitors, add ranks and prices, analysis, and the report.", built=True,
+            group="Research"),
     Section("market-scanner", "Market Scanner", ":material/travel_explore:", 2,
             "Record competitor details from a pasted best-seller list, book links you provide, manual entry or CSV import.", built=True,
             group="Research"),

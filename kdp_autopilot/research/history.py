@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from kdp_autopilot.domain.enums import BsrStore, Relevance
+from kdp_autopilot.research.marketplaces import format_money
 
 SOURCE_WORDS = {
     "PASTE": "pasted list", "CSV_IMPORT": "CSV import", "MANUAL": "typed in", "MANUAL_ENTRY": "typed in",
@@ -141,3 +142,40 @@ def trend(observations: Sequence[Observation], attr: str, competitor_ids: Sequen
             if value is not None:
                 rows.append({"Session": info.started_at, "Book": o.title, "Value": value})
     return rows
+
+
+def summary_lines(comparison: Comparison, limit: int = 10) -> list[str]:
+    """Plain sentences about what changed between two sessions, for reports. Only supplied values are used."""
+    lines = [f"Compared {comparison.before.label} with {comparison.after.label} ({comparison.days} days apart)."]
+    if comparison.new_books:
+        lines.append(f"New on the list ({len(comparison.new_books)}): "
+                     + "; ".join(o.title for o in comparison.new_books[:limit]))
+    if comparison.dropped_books:
+        lines.append(f"Dropped off the list ({len(comparison.dropped_books)}): "
+                     + "; ".join(o.title for o in comparison.dropped_books[:limit]))
+    shown = 0
+    for change in comparison.changes:
+        parts = []
+        rank = change.delta("best_sellers_rank")
+        if rank:
+            parts.append(f"rank {change.before.best_sellers_rank:,} to {change.after.best_sellers_rank:,}")
+        if change.before.currency == change.after.currency:
+            price = change.delta("price_cents")
+            if price:
+                parts.append(f"price {format_money(change.before.price_cents, change.before.currency)} to "
+                             f"{format_money(change.after.price_cents, change.after.currency)}")
+        reviews = change.delta("review_count")
+        if reviews:
+            parts.append(f"ratings {change.before.review_count:,} to {change.after.review_count:,}")
+        position = change.delta("list_position")
+        if position:
+            parts.append(f"list position {change.before.list_position} to {change.after.list_position}")
+        if parts:
+            if shown < limit:
+                lines.append(f"{change.title}: " + ", ".join(parts))
+            shown += 1
+    if shown > limit:
+        lines.append(f"{shown - limit} more book(s) changed; see the Research Dashboard's History tab.")
+    if shown == 0 and not comparison.new_books and not comparison.dropped_books:
+        lines.append("No changes in the values that were supplied.")
+    return lines

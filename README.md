@@ -274,6 +274,40 @@ your browser, nothing sent anywhere):
 The Home page has a small Research card with the number of niches, books and
 the best score so far.
 
+### Research a niche (guided, 8 steps)
+
+**Research > Research a niche** walks you through one niche from start to
+finish. Each step has a short explanation, help on every field and a message
+when something is missing. Your place is saved per niche, so you can stop and
+come back; **Back a step**, **Go to a step** and **Start this path again** never
+delete what you saved.
+
+1. **Objective:** why you are researching (a new idea, comparing niches,
+   checking a niche you publish in, or watching a list over time), and the
+   niche's name. Kept with the niche; it does not change the score.
+2. **Store and category:** the Amazon store and category of the best-seller
+   list, and the book you plan to make (kind of book, subject, audience).
+3. **Import books:** paste a Best Sellers page, import a CSV file or type books
+   in. Nothing is fetched from Amazon.
+4. **Review books:** every saved book with what it is missing (format, price,
+   number of ratings, rank). Remove anything read wrongly. Missing values stay
+   unknown.
+5. **Sort competitors:** direct, related, indirect and unrelated, with your
+   corrections kept.
+6. **Add ranks and prices:** a table of the competing books that have no Best
+   Sellers Rank or price. Type what you copy from each book's own page; only
+   empty values are filled, and they join the same research session in the
+   history.
+7. **Analysis:** score the niche (opportunity score or INSUFFICIENT DATA,
+   competition level, demand indicators, confidence, missing information).
+8. **Save or export:** Markdown, CSV, JSON or PDF. The report now includes the
+   category, the planned book, each book's class and list position, the store
+   of each rank, the demand indicators and, when the niche has two research
+   sessions, what changed since the last one. The CSV adds `bsr_store`,
+   `list_position` and `competitor_class` columns, and the importer reads it
+   back (the class column is ignored on import, because classes come from your
+   planned book).
+
 ## What Phase 8 delivers
 
 | Area | What is real and tested |
@@ -571,6 +605,7 @@ kdp_autopilot/
   research/providers.py      Adapter interface for authorized data providers
   services/research.py       Niches, competitors, snapshots, sources, notes
   services/dashboard.py      Research Dashboard data and the Home research card
+  services/research_flow.py  Progress through the guided Research a niche path
   services/opportunities.py  Weights, scoring runs, report data
   services/bootstrap.py      Start-up: settings, logging, database, audit
   services/health.py         Health/status checks
@@ -581,6 +616,7 @@ kdp_autopilot/
   ui/shell.py                Page config, start-up errors, navigation
   ui/research_pages.py       Market Scanner, Opportunities, Research Library
   ui/dashboard_pages.py      Research Dashboard (overview and history charts)
+  ui/research_flow_page.py   Research a niche (the guided 8 steps)
   ui/factory_pages.py        Book Factory, Manuscript Editor
   ai/base.py                 Provider interface, requests and results
   ai/cost.py                 Spend checks and usage records

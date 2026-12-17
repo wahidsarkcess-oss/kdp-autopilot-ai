@@ -37,6 +37,9 @@ class ReportCompetitor:
     source_type: str | None
     snapshot_count: int
     currency: str = "USD"
+    relevance: str | None = None  # Direct, Related, Indirect, Unrelated, or None when not sorted
+    list_position: int | None = None
+    bsr_store: str | None = None  # Books, Kindle Store, Audible
 
 
 @dataclass(frozen=True)
@@ -66,6 +69,9 @@ class NicheReportData:
     sources: list[ReportSource] = field(default_factory=list)
     notes: list[ReportNote] = field(default_factory=list)
     score: OpportunityResult | None = None
+    planned_book: str | None = None
+    category_name: str | None = None
+    changes: list[str] = field(default_factory=list)  # what changed since the previous research session
 
 
 def _unknown(value: Any, fmt: str = "{}") -> str:
@@ -94,6 +100,10 @@ def render_markdown(data: NicheReportData) -> str:
     ]
     if data.niche_description:
         lines += [data.niche_description, ""]
+    if data.category_name:
+        lines += [f"Amazon category: {_md_cell(data.category_name)}", ""]
+    if data.planned_book:
+        lines += [f"Planned book: {_md_cell(data.planned_book)}", ""]
 
     lines += ["## Opportunity score", ""]
     score = data.score
@@ -110,6 +120,12 @@ def render_markdown(data: NicheReportData) -> str:
             + (f" (newest evidence {score.newest_age_days} days old)" if score.newest_age_days is not None else ""),
             f"- Weight covered by scored factors: {score.weight_coverage:.0%}",
             f"- Scored on {score.scored_at:%Y-%m-%d %H:%M} UTC (engine {score.engine_version})",
+        ]
+        if score.competition_level:
+            lines.append(f"- Competition level: {score.competition_level}")
+        if score.market_relevance is not None:
+            lines.append(f"- Direct or related books: {score.market_relevance:.0%} of the sorted list")
+        lines += [
             "",
             "Reasons:",
             "",
@@ -123,20 +139,31 @@ def render_markdown(data: NicheReportData) -> str:
         for f in score.factors:
             if f.evidence:
                 lines += [f"**{f.label}: evidence**", ""] + [f"- {_md_cell(e)}" for e in f.evidence] + [""]
+        if score.demand_indicators:
+            lines += ["### Demand indicators (not sales figures)", ""] + [
+                f"- {_md_cell(d)}" for d in score.demand_indicators] + [""]
         if score.missing_information:
             lines += ["### Missing information", ""] + [f"- {_md_cell(m)}" for m in score.missing_information] + [""]
 
+    if data.changes:
+        lines += ["## Changes since the last research session", ""] + [f"- {_md_cell(c)}" for c in data.changes] + [""]
+
     lines += [f"## Competitors ({len(data.competitors)})", ""]
     if data.competitors:
+        order = ("Direct", "Related", "Indirect", "Unrelated", "Not sorted")
+        counts = [(name, sum(1 for c in data.competitors if (c.relevance or "Not sorted") == name)) for name in order]
+        lines += ["Classes: " + ", ".join(f"{name} {n}" for name, n in counts if n), ""]
         lines += [
-            "| Title | Author | ASIN | Format | Price | Rating | Reviews | BSR | Captured |",
-            "| --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- |",
+            "| Title | Author | ASIN | Class | List # | Format | Price | Rating | Reviews | BSR | Captured |",
+            "| --- | --- | --- | --- | ---: | --- | ---: | ---: | ---: | ---: | --- |",
         ]
         for c in data.competitors:
+            bsr = _unknown(c.best_sellers_rank, '{:,}') + (f" ({c.bsr_store})" if c.best_sellers_rank and c.bsr_store else "")
             lines.append(
-                f"| {_md_cell(c.title)} | {_md_cell(c.author or '')} | {c.asin or ''} | {c.book_format or ''} | "
+                f"| {_md_cell(c.title)} | {_md_cell(c.author or '')} | {c.asin or ''} | {c.relevance or ''} | "
+                f"{_unknown(c.list_position)} | {c.book_format or ''} | "
                 f"{_money(c.price_cents, c.currency)} | {_unknown(c.rating, '{:.1f}')} | {_unknown(c.review_count, '{:,}')} | "
-                f"{_unknown(c.best_sellers_rank, '{:,}')} | {c.captured_at:%Y-%m-%d} |"
+                f"{bsr} | {c.captured_at:%Y-%m-%d} |"
             )
         lines.append("")
     else:
@@ -163,7 +190,8 @@ def render_markdown(data: NicheReportData) -> str:
 
 COMPETITOR_CSV_COLUMNS = (
     "title", "author", "asin", "format", "category", "price", "currency", "rating", "review_count", "best_sellers_rank",
-    "page_count", "publication_date", "amazon_url", "captured_at", "source_type", "snapshots",
+    "page_count", "publication_date", "amazon_url", "captured_at", "source_type", "snapshots", "bsr_store",
+    "list_position", "competitor_class",
 )
 
 
@@ -178,7 +206,8 @@ def render_competitors_csv(competitors: list[ReportCompetitor]) -> str:
             None if c.price_cents is None else f"{c.price_cents / 100:.2f}", c.currency,
             c.rating, c.review_count, c.best_sellers_rank, c.page_count,
             c.publication_date.isoformat() if c.publication_date else None,
-            c.amazon_url, c.captured_at.isoformat(), c.source_type, c.snapshot_count,
+            c.amazon_url, c.captured_at.isoformat(), c.source_type, c.snapshot_count, c.bsr_store,
+            c.list_position, c.relevance,
         ]
         writer.writerow(["" if v is None else spreadsheet_safe(v) for v in row])
     return buffer.getvalue()

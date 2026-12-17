@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from kdp_autopilot.db.models import Competitor, NicheEvidence, OpportunityScore, UserSetting
-from kdp_autopilot.domain.enums import ScoreFactor
+from kdp_autopilot.domain.enums import BSR_STORE_LABELS, RELEVANCE_LABELS, ScoreFactor
 from kdp_autopilot.logging_setup import get_logger
 from kdp_autopilot.research.feasibility import feasibility_hints
 from kdp_autopilot.research.schemas import ScoringWeights
@@ -146,6 +146,8 @@ def build_report_data(session: Session, niche_id: int, *, now: datetime | None =
             amazon_url=c.amazon_url, captured_at=_aware(c.captured_at),
             source_type=c.research_source.source_type.value if c.research_source else None,
             snapshot_count=len(c.snapshots), currency=c.currency or "USD",
+            relevance=RELEVANCE_LABELS[c.relevance] if c.relevance else None, list_position=c.list_position,
+            bsr_store=BSR_STORE_LABELS[c.bsr_store] if c.bsr_store else None,
         )
         for c in list_competitors(session, niche_id)
     ]
@@ -161,5 +163,28 @@ def build_report_data(session: Session, niche_id: int, *, now: datetime | None =
     return NicheReportData(
         niche_name=niche.name, niche_description=niche.description, marketplace=niche.marketplace,
         generated_at=now or datetime.now(timezone.utc), competitors=competitors, sources=sources, notes=notes,
-        score=load_result(latest) if latest else None,
+        score=load_result(latest) if latest else None, planned_book=_planned_book(niche),
+        category_name=niche.category_name, changes=_latest_changes(session, niche_id),
     )
+
+
+def _planned_book(niche) -> str | None:
+    parts = [p for p in (niche.product_type, niche.subject, niche.audience) if p]
+    if not parts and not niche.keywords:
+        return None
+    text = " · ".join(parts)
+    if niche.keywords:
+        text = f"{text} (keywords: {niche.keywords})" if text else f"keywords: {niche.keywords}"
+    return text
+
+
+def _latest_changes(session: Session, niche_id: int) -> list[str]:
+    """What changed between the two most recent research sessions, if there are two."""
+    from kdp_autopilot.research.history import compare, sessions, summary_lines
+    from kdp_autopilot.services.dashboard import observations
+
+    obs = observations(session, niche_id)
+    infos = sessions(obs)
+    if len(infos) < 2:
+        return []
+    return summary_lines(compare(obs, infos[-2].key, infos[-1].key))

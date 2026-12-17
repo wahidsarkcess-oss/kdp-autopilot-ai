@@ -149,12 +149,16 @@ def hero(eyebrow: str, title: str, text: str) -> None:
             f'<h2>{esc(title)}</h2><p>{esc(text)}</p></div>')
 
 
-def stepper(names: tuple[str, ...] | list[str], current: int) -> None:
-    """A row of numbered steps: done ones ticked in green, the current one highlighted. Wraps on phones."""
+def stepper(names: tuple[str, ...] | list[str], current: int, done: set[int] | None = None) -> None:
+    """A row of numbered steps: done ones ticked in green, the current one highlighted. Wraps on phones.
+
+    Without ``done`` every step before the current one counts as done.
+    """
     parts = []
     for i, name in enumerate(names):
-        state = "done" if i < current else "now" if i == current else ""
-        mark = "&#10003;" if i < current else str(i + 1)
+        finished = (i < current) if done is None else (i in done and i != current)
+        state = "now" if i == current else "done" if finished else ""
+        mark = "&#10003;" if finished else str(i + 1)
         parts.append(f'<span class="kdp-step {state}"><span class="n">{mark}</span>{esc(name)}</span>')
     st.html('<div class="kdp-steps">' + "".join(parts) + "</div>")
 

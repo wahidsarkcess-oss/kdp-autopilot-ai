@@ -8,12 +8,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from typing import Any
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from kdp_autopilot.db.models import Competitor, CompetitorSnapshot, Niche, NicheEvidence, ResearchSource
-from kdp_autopilot.domain.enums import RELEVANCE_LABELS, BookFormat, Relevance, RelevanceSource, SourceType
+from kdp_autopilot.domain.enums import RELEVANCE_LABELS, BookFormat, BsrStore, Relevance, RelevanceSource, SourceType
 from kdp_autopilot.research.bestseller_paste import book_key
 from kdp_autopilot.research.classify import NicheProfile, classify
 from kdp_autopilot.research.csv_import import CsvPreview
@@ -487,6 +488,53 @@ def update_competitor_details(
     session.flush()
     record_audit(session, "competitor_edited", actor=actor, entity_type="competitor", entity_id=str(competitor_id))
     return competitor
+
+
+def fill_missing_market(
+    session: Session,
+    competitor_id: int,
+    *,
+    best_sellers_rank: int | None = None,
+    bsr_store: BsrStore | None = None,
+    price: Any = None,
+    actor: str = OWNER,
+) -> list[str]:
+    """Fill in a Best Sellers Rank or price that the latest observation is missing.
+
+    Only empty values are filled; a value that was already recorded is never overwritten (record a new
+    observation for that). The values are written to the book and to its latest snapshot, so they stay part of
+    the same research session in the history. Returns the names of the fields that were filled.
+    """
+    competitor = session.get(Competitor, competitor_id)
+    if competitor is None:
+        raise ResearchError(f"Competitor {competitor_id} does not exist")
+    checked = CompetitorInput(marketplace=competitor.niche.marketplace or DEFAULT_MARKETPLACE,
+                              title=competitor.title, book_format=competitor.book_format,
+                              best_sellers_rank=best_sellers_rank, bsr_store=bsr_store if best_sellers_rank else None,
+                              price_usd=price)
+    latest = max(competitor.snapshots, key=lambda snap: (_aware(snap.captured_at), snap.id), default=None)
+    filled: list[str] = []
+    now = _now()
+    if checked.best_sellers_rank is not None and competitor.best_sellers_rank is None:
+        competitor.best_sellers_rank = checked.best_sellers_rank
+        competitor.bsr_store = checked.bsr_store
+        competitor.bsr_observed_at = now
+        if latest is not None and latest.best_sellers_rank is None:
+            latest.best_sellers_rank = checked.best_sellers_rank
+            latest.bsr_store = checked.bsr_store
+        filled.append("Best Sellers Rank")
+    if checked.price_cents is not None and competitor.price_cents is None:
+        competitor.price_cents = checked.price_cents
+        competitor.currency = checked.currency
+        if latest is not None and latest.price_cents is None:
+            latest.price_cents = checked.price_cents
+            latest.currency = checked.currency
+        filled.append("price")
+    if filled:
+        session.flush()
+        record_audit(session, "competitor_market_filled", actor=actor, entity_type="competitor",
+                     entity_id=str(competitor_id), details={"filled": filled})
+    return filled
 
 
 def delete_competitor(session: Session, competitor_id: int, *, actor: str = OWNER) -> None:

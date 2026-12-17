@@ -220,7 +220,7 @@ PROFILE_HELP = (
 )
 
 
-def _niche_profile_form(ctx: AppContext, niche_id: int | None) -> None:
+def _niche_profile_form(ctx: AppContext, niche_id: int | None, *, expanded: bool = False) -> None:
     if niche_id is None:
         return
     with session_scope(ctx.session_factory) as session:
@@ -228,7 +228,7 @@ def _niche_profile_form(ctx: AppContext, niche_id: int | None) -> None:
         values = (niche.product_type, niche.subject, niche.audience, niche.keywords)
     described = any(values[:2]) or bool(values[3])
     label = "Your planned book" + (f": {' · '.join(v for v in values[:3] if v)}" if described else " (not described yet)")
-    with st.expander(label, icon=":material/menu_book:", expanded=False):
+    with st.expander(label, icon=":material/menu_book:", expanded=expanded):
         st.caption(PROFILE_HELP)
         with st.form(f"niche_profile_{niche_id}"):
             c1, c2, c3 = st.columns(3)
@@ -926,21 +926,26 @@ def render_research_library(ctx: AppContext) -> None:
                     st.error(f"Not saved. {_validation_message(exc)}")
     with report_tab:
         target = _niche_picker(ctx, "lib_report_niche")
-        with session_scope(ctx.session_factory) as session:
-            data = opportunities.build_report_data(session, target)
-        markdown = render_markdown(data)
         st.markdown("Download the research report for this niche. It uses the latest saved score.")
-        c1, c2, c3, c4 = st.columns(4)
-        c1.download_button("Report (Markdown)", markdown, file_name=report_filename(data.niche_name, "md", data.generated_at),
-                           mime="text/markdown", icon=":material/description:")
-        c2.download_button("Competitors (CSV)", render_competitors_csv(data.competitors),
-                           file_name=report_filename(data.niche_name, "csv", data.generated_at), mime="text/csv",
-                           icon=":material/table:")
-        c3.download_button("Full data (JSON)", render_json(data),
-                           file_name=report_filename(data.niche_name, "json", data.generated_at),
-                           mime="application/json", icon=":material/data_object:")
-        c4.download_button("Report (PDF)", render_report_pdf(markdown, title=f"Research report: {data.niche_name}"),
-                           file_name=report_filename(data.niche_name, "pdf", data.generated_at),
-                           mime="application/pdf", icon=":material/picture_as_pdf:")
-        with st.expander("Preview the report"):
-            st.markdown(markdown)
+        report_downloads(ctx, target)
+
+
+def report_downloads(ctx: AppContext, niche_id: int) -> None:
+    """Download buttons for one niche's research report (Markdown, CSV, JSON and PDF) and a preview."""
+    with session_scope(ctx.session_factory) as session:
+        data = opportunities.build_report_data(session, niche_id)
+    markdown = render_markdown(data)
+    c1, c2, c3, c4 = st.columns(4)
+    c1.download_button("Report (Markdown)", markdown, file_name=report_filename(data.niche_name, "md", data.generated_at),
+                       mime="text/markdown", icon=":material/description:")
+    c2.download_button("Competitors (CSV)", render_competitors_csv(data.competitors),
+                       file_name=report_filename(data.niche_name, "csv", data.generated_at), mime="text/csv",
+                       icon=":material/table:")
+    c3.download_button("Full data (JSON)", render_json(data),
+                       file_name=report_filename(data.niche_name, "json", data.generated_at),
+                       mime="application/json", icon=":material/data_object:")
+    c4.download_button("Report (PDF)", render_report_pdf(markdown, title=f"Research report: {data.niche_name}"),
+                       file_name=report_filename(data.niche_name, "pdf", data.generated_at),
+                       mime="application/pdf", icon=":material/picture_as_pdf:")
+    with st.expander("Preview the report"):
+        st.markdown(markdown)
