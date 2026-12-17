@@ -41,8 +41,11 @@ SECTIONS: tuple[Section, ...] = (
             "The app draws lined, dot grid and graph pages, daily and weekly planners and gratitude pages, plus "
             "the print PDF and cover.", built=True, group="Start here"),
     Section("market-scanner", "Market Scanner", ":material/travel_explore:", 2,
-            "Record Amazon.com competitor metadata from URLs you provide, manual entry or CSV import.", built=True,
+            "Record competitor details from a pasted best-seller list, book links you provide, manual entry or CSV import.", built=True,
             group="Research"),
+    Section("research-dashboard", "Research Dashboard", ":material/dashboard:", 2,
+            "Charts of one niche: classes, ranks, stars and ratings, prices, progress, and what changed between "
+            "research sessions.", built=True, group="Research"),
     Section("opportunities", "Opportunities", ":material/insights:", 2,
             "Score niches with configurable weights, evidence and confidence.", built=True, group="Research"),
     Section("research-library", "Research Library", ":material/library_books:", 2,

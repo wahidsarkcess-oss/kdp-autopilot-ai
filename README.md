@@ -253,6 +253,27 @@ books are sorted as they are saved or pasted. The word lists are in
 `research/classify.py` (`PRODUCT_TYPES`, `SUBJECT_SYNONYMS`, `AUDIENCES`);
 a kind of book that is not listed is matched by its own words.
 
+### Research Dashboard and history
+
+**Research > Research Dashboard** shows one niche in charts (Plotly, drawn in
+your browser, nothing sent anywhere):
+
+- **Overview:** books researched, direct and related counts, how many books
+  have a Best Sellers Rank, average stars, the latest opportunity score with
+  its confidence and competition level, research progress (store, planned
+  book, books, ranks, notes, scored), books by class, stars against number of
+  ratings, the best ranks (one Amazon store at a time) and price ranges by
+  format, plus the top of the pasted list.
+- **History:** pick an earlier and a later research session (each paste, CSV
+  import or day of typed books is one session) and see per book how its list
+  position, rank, ratings, stars and price changed, which books are new and
+  which dropped off, and a trend chart. Ranks from different Amazon stores and
+  prices in different currencies are never compared. Ratings gained show
+  reader activity, not sales.
+
+The Home page has a small Research card with the number of niches, books and
+the best score so far.
+
 ## What Phase 8 delivers
 
 | Area | What is real and tested |
@@ -544,10 +565,12 @@ kdp_autopilot/
   research/bestseller_paste.py  Pasted best-seller list reader and table checks
   research/classify.py       Direct, related, indirect or unrelated competitor classes
   research/feasibility.py    What the app's own makers can produce for a planned book
+  research/history.py        What changed between research sessions
   research/scoring.py        Opportunity scoring engine
   research/reports.py        Markdown / CSV / JSON reports
   research/providers.py      Adapter interface for authorized data providers
   services/research.py       Niches, competitors, snapshots, sources, notes
+  services/dashboard.py      Research Dashboard data and the Home research card
   services/opportunities.py  Weights, scoring runs, report data
   services/bootstrap.py      Start-up: settings, logging, database, audit
   services/health.py         Health/status checks
@@ -557,6 +580,7 @@ kdp_autopilot/
   ui/pages.py                Page renderers
   ui/shell.py                Page config, start-up errors, navigation
   ui/research_pages.py       Market Scanner, Opportunities, Research Library
+  ui/dashboard_pages.py      Research Dashboard (overview and history charts)
   ui/factory_pages.py        Book Factory, Manuscript Editor
   ai/base.py                 Provider interface, requests and results
   ai/cost.py                 Spend checks and usage records

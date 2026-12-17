@@ -12,6 +12,7 @@ from kdp_autopilot.domain.enums import CheckStatus
 from kdp_autopilot.services import home
 from kdp_autopilot.services.audit import recent_audit_entries, record_audit
 from kdp_autopilot.services.bootstrap import AppContext
+from kdp_autopilot.services.dashboard import research_card
 from kdp_autopilot.services.health import HealthReport, run_health_checks
 from kdp_autopilot.services.stats import dashboard_stats
 from kdp_autopilot.ui import theme
@@ -167,6 +168,25 @@ def _sales_and_activity(ctx: AppContext) -> None:
             st.markdown(f"{item.text} :gray[· {_ago(item.when)}]")
 
 
+def _research_card(ctx: AppContext) -> None:
+    with session_scope(ctx.session_factory) as session:
+        card = research_card(session)
+    with st.container(border=True, key="card_research"):
+        st.markdown("#### :material/travel_explore: Research")
+        if not card.niches:
+            st.caption("No niches researched yet. Paste an Amazon best-seller list in the Market Scanner to size "
+                       "up a niche before you make a book.")
+            _open_page("market-scanner", "Open the Market Scanner", key="home_research")
+            return
+        a, b, c = st.columns(3)
+        a.metric("Niches", card.niches)
+        b.metric("Books recorded", card.books)
+        c.metric("Best score", "none yet" if card.best_score is None else f"{card.best_score:.0f} / 100")
+        if card.best_niche:
+            st.caption(f"Best scored niche so far: {card.best_niche}.")
+        _open_page("research-dashboard", "Open the Research Dashboard", key="home_research")
+
+
 def render_dashboard(ctx: AppContext) -> None:
     st.title("Home")
     st.caption(f"{APP_NAME} v{__version__} · Marketplace: {ctx.settings.marketplace} · Runs on your own computer")
@@ -191,6 +211,7 @@ def render_dashboard(ctx: AppContext) -> None:
 
     _books(view)
     _sales_and_activity(ctx)
+    _research_card(ctx)
 
     report = run_health_checks(ctx.settings, ctx.engine)
     with st.expander("System status and spending", icon=":material/verified_user:"):

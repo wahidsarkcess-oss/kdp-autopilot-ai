@@ -11,8 +11,9 @@ from kdp_autopilot.backup import heartbeat
 from kdp_autopilot.config import ConfigError
 from kdp_autopilot.db.migrations import MigrationError
 from kdp_autopilot.services.bootstrap import AppContext, bootstrap
-from kdp_autopilot.ui import (analytics_pages, coloring_page, create_book_page, factory_pages, kdp_pages, login,
-                              maker_pages, pages, production_pages, quality_pages, research_pages, theme)
+from kdp_autopilot.ui import (analytics_pages, coloring_page, create_book_page, dashboard_pages, factory_pages,
+                              kdp_pages, login, maker_pages, pages, production_pages, quality_pages, research_pages,
+                              theme)
 from kdp_autopilot.ui.navigation import Section, all_sections, menu
 
 
@@ -30,6 +31,7 @@ def _page_for(section: Section, ctx: AppContext) -> st.Page:
         "dashboard": pages.render_dashboard,
         "settings": pages.render_settings,
         "market-scanner": research_pages.render_market_scanner,
+        "research-dashboard": dashboard_pages.render_research_dashboard,
         "opportunities": research_pages.render_opportunities,
         "research-library": research_pages.render_research_library,
         "book-factory": factory_pages.render_book_factory,
