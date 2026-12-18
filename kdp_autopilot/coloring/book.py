@@ -31,7 +31,6 @@ from PIL import Image
 from pypdf import PdfReader
 from pypdf.generic import ContentStream
 from reportlab.lib.utils import simpleSplit
-from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen.canvas import Canvas
 from scipy import ndimage
 

@@ -226,11 +226,12 @@ def _plan_summary(ctx: AppContext, project_id: str, progress: qb.BookProgress) -
         rows = [(c.position, c.title, c.target_words, ms.latest_revision(session, c.id))
                 for c in project.manuscript.chapters]
         rows = [(n, t, w, rev.word_count if rev else None) for n, t, w, rev in rows]
-    st.markdown(f"#### {progress.title}" + (f"  \n{progress.subtitle}" if progress.subtitle else ""))
+    subtitle = f"  \n{theme.md(progress.subtitle)}" if progress.subtitle else ""
+    st.markdown(f"#### {theme.md(progress.title)}{subtitle}")
     with st.expander(f"Chapters ({progress.chapters_written} of {progress.chapters_total} written)"):
-        for n, title, target, words in rows:
+        for n, title, _target, words in rows:
             done = f":green[✓ {words:,} words]" if words else ":gray[not written yet]"
-            st.markdown(f"{n}. {title} · {done}")
+            st.markdown(f"{n}\\. {theme.md(title)} · {done}")
 
 
 def _batch_ids(ctx: AppContext, project_id: str, count: int) -> list[int]:
@@ -296,15 +297,15 @@ def _step_write(ctx: AppContext, project_id: str, progress: qb.BookProgress) -> 
 
 def _show_batch(result: qb.ChapterBatchResult) -> None:
     if result.saved:
-        st.success("Saved: " + ", ".join(f"'{t}'" for t in result.saved) + ".")
+        st.success("Saved: " + ", ".join(f"'{theme.md(t)}'" for t in result.saved) + ".")
     for title in result.cut_off:
-        st.warning(f"'{title}' stopped partway, so it was not saved. It is in the next prompt again.")
+        st.warning(f"'{theme.md(title)}' stopped partway, so it was not saved. It is in the next prompt again.")
     for title in result.missing:
-        st.warning(f"'{title}' was not in the answer. It is in the next prompt again.")
+        st.warning(f"'{theme.md(title)}' was not in the answer. It is in the next prompt again.")
     for title, reason in result.refused:
-        st.error(f"'{title}' was not saved: {reason}")
+        st.error(f"'{theme.md(title)}' was not saved: {theme.no_images(reason)}")
     for warning in result.warnings:
-        st.warning(warning)
+        st.warning(theme.no_images(warning))
 
 
 def _write_with_ollama(ctx: AppContext, project_id: str, left: int) -> None:
@@ -360,18 +361,18 @@ def _step_approve(ctx: AppContext, project_id: str, progress: qb.BookProgress) -
         chapters = [(c.position, c.title, (ms.latest_revision(session, c.id).content
                                            if ms.latest_revision(session, c.id) else ""))
                     for c in project.manuscript.chapters]
-    st.caption(f"{progress.title} · {progress.words:,} words · {progress.chapters_total} chapters. Read it before "
-               f"you approve: you are the author. Fix any chapter in the Manuscript Editor.")
+    st.caption(f"{theme.md(progress.title)} · {progress.words:,} words · {progress.chapters_total} chapters. "
+               "Read it before you approve: you are the author. Fix any chapter in the Manuscript Editor.")
     full = f"# {progress.title}\n\n" + "\n\n".join(text for _, _, text in chapters)
     st.download_button("Download the text to read (Markdown)", full, file_name="book-text.md",
                        mime="text/markdown", key="cb_text_dl", icon=":material/download:")
     for n, title, text in chapters:
         with st.expander(f"{n}. {title}"):
-            st.markdown(text)
+            st.markdown(theme.no_images(text))
     if problems:
         st.error("These chapters need fixing before you can approve the text:")
         for _, title, details in problems:
-            st.markdown(f"- **{title}**: " + "; ".join(details))
+            st.markdown(f"- **{theme.md(title)}**: " + theme.no_images("; ".join(details)))
         _redo_chapters(ctx, project_id, problems)
         _go("manuscript-editor", "Or fix them by hand in the Manuscript Editor")
         return
@@ -468,7 +469,7 @@ def _downloads(ctx: AppContext, project_id: str) -> None:
             except prod.ProductionError:
                 files.append((role, asset.filename, asset.media_type, None))
         pages = build.page_count
-    st.markdown(f"#### {progress.title} · {pages} pages")
+    st.markdown(f"#### {theme.md(progress.title)} · {pages} pages")
     for role, filename, mime, data in files:
         cols = st.columns([3, 1])
         cols[0].markdown(f"**{ASSET_KIND_LABELS[role]}**  \n`{filename}`")
@@ -495,7 +496,7 @@ def _step_done(ctx: AppContext, project_id: str) -> None:
     else:
         st.caption("These checks protect your KDP account. Do them in this order:")
         for reason in gate.reasons:
-            st.markdown(f"- {reason}")
+            st.markdown(f"- {theme.no_images(reason)}")
     _go("originality-guard", "1. Originality Guard: run and review the originality check")
     _go("quality-control", "2. Quality Control: run and review the quality checks")
     _go("kdp-listing-builder", "3. KDP Listing Builder: description, keywords and categories")

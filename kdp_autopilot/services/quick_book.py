@@ -435,7 +435,7 @@ def apply_plan(session: Session, project_id: str, request: GenerationRequest, an
     m.title, m.subtitle = title.title, title.subtitle
     project.working_title = title.title
     bf._store_reader(m, reader)
-    for pos, (item, source) in enumerate(zip(outline.chapters, plan.chapters), 1):
+    for pos, (item, source) in enumerate(zip(outline.chapters, plan.chapters, strict=True), 1):
         session.add(Chapter(
             manuscript_id=m.id, position=pos, title=item.title, summary=item.summary,
             key_points_json=json.dumps(item.key_points),

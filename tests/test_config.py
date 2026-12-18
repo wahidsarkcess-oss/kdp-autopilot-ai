@@ -69,3 +69,24 @@ def test_public_summary_has_no_secret_fields():
     joined = " ".join(summary).lower()
     assert "password" not in joined and "key" not in joined
     assert summary["Max external API spend (USD)"] == "0"
+
+
+def test_env_file_comments_quotes_and_export(tmp_path):
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "\ufeffKDP_LOG_LEVEL=WARNING   # quieter log\n"
+        "export KDP_DATA_DIR=./my data\n"
+        "KDP_OLLAMA_BASE_URL=\"http://localhost:11434\"  \n"
+        "OTHER_SETTING='kept # not a comment inside quotes'\n"
+        "KDP_BACKUP_KEEP=\t# only a comment\n"
+        "=no key\n",
+        encoding="utf-8")
+    assert read_env_file(env_file) == {
+        "KDP_LOG_LEVEL": "WARNING",
+        "KDP_DATA_DIR": "./my data",
+        "KDP_OLLAMA_BASE_URL": "http://localhost:11434",
+        "OTHER_SETTING": "kept # not a comment inside quotes",
+        "KDP_BACKUP_KEEP": "",
+    }
+    settings = load_settings(env={}, env_file=env_file)
+    assert settings.log_level == "WARNING" and settings.backup_keep == 14  # empty value keeps the default

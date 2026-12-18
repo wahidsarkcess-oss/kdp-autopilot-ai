@@ -99,7 +99,7 @@ def _cover_design(ctx: AppContext, project_id: str, version_id: int) -> None:
             if background_problem:
                 st.error(background_problem)
             for note in design_warnings(current, background_image=background is not None):
-                st.warning(note)
+                st.warning(theme.no_images(note))
             st.caption("The full paperback cover is laid out when you build, because the spine width depends on the "
                        "final page count.")
 
@@ -304,11 +304,12 @@ def _files(ctx: AppContext, version_id: int) -> None:
     st.markdown("##### Formatting checks")
     st.caption("Worked out from the files above. Quality Control uses them after you run its checks again.")
     for check in checks:
-        st.markdown(f"{STATUS_BADGE[CheckStatus(check['status'])]} **{check['name']}**: {check['detail']}")
+        badge = STATUS_BADGE[CheckStatus(check['status'])]
+        st.markdown(f"{badge} **{check['name']}**: {theme.no_images(check['detail'])}")
         if check["evidence"]:
             with st.expander("Details"):
                 for item in check["evidence"]:
-                    st.markdown(f"- {item}")
+                    st.markdown(f"- {theme.no_images(item)}")
 
 
 # --- KDP spec profile ------------------------------------------------------------------------

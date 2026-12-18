@@ -23,6 +23,8 @@ from pydantic import (BaseModel, ConfigDict, Field, SecretStr, ValidationError, 
 
 ENV_PREFIX = "KDP_"
 DEFAULT_DB_FILENAME = "kdp_autopilot.db"
+# KDP listing rules, prices and royalties are written for this store only. Research is separate: each niche
+# picks its own Amazon store (research/marketplaces.py).
 SUPPORTED_MARKETPLACES = ("amazon.com",)
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
 _REPO_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}$")
@@ -170,7 +172,7 @@ class Settings(BaseModel):
             "Data directory": str(self.resolved_data_dir),
             "Database file": str(self.resolved_db_path),
             "Log level": self.log_level,
-            "Marketplace": self.marketplace,
+            "Marketplace for listings and prices (research picks its store per niche)": self.marketplace,
             "External AI providers": "enabled" if self.external_ai_enabled else "disabled",
             "Max external API spend (USD)": str(self.max_external_api_spend_usd),
             "Ollama URL (optional, local only)": self.ollama_base_url,
@@ -207,17 +209,36 @@ _BOOL_FIELDS = {"external_ai_enabled", "require_login", "auto_backup", "cloud_mo
 _RAW_FIELDS = {"owner_password", "sync_token"}
 
 
+def _env_value(raw: str) -> str:
+    """One value: quoted ("..." or '...', kept exactly) or plain (a ' #' starts a comment)."""
+    value = raw.strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+        return value[1:-1]
+    if value.startswith("#"):
+        return ""
+    comment = value.find(" #")
+    if comment == -1:
+        comment = value.find("\t#")
+    return (value[:comment] if comment != -1 else value).strip()
+
+
 def read_env_file(path: Path) -> dict[str, str]:
-    """Parse a simple KEY=VALUE .env file. Lines starting with # are ignored."""
+    """Parse a simple KEY=VALUE .env file.
+
+    Lines starting with # are ignored, an optional ``export`` before the key is allowed, quoted values are
+    kept exactly, and in a plain value a `` #`` starts a comment (``KDP_LOG_LEVEL=INFO  # quieter``).
+    """
     values: dict[str, str] = {}
     if not path.is_file():
         return values
-    for raw in path.read_text(encoding="utf-8").splitlines():
+    for raw in path.read_text(encoding="utf-8-sig").splitlines():
         line = raw.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, _, value = line.partition("=")
-        values[key.strip()] = value.strip().strip('"').strip("'")
+        key = key.strip().removeprefix("export ").strip()
+        if key:
+            values[key] = _env_value(value)
     return values
 
 

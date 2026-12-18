@@ -33,6 +33,7 @@ from pypdf import PdfReader
 from pypdf.generic import ContentStream
 
 from kdp_autopilot.domain.enums import CheckStatus, PaperType, QualityCategory
+from kdp_autopilot.logging_setup import get_logger
 from kdp_autopilot.production.kdp_specs import (
     POINTS_PER_INCH,
     KdpSpec,
@@ -44,6 +45,8 @@ from kdp_autopilot.production.kdp_specs import (
     required_gutter,
 )
 from kdp_autopilot.quality.checks import FORMATTING_CHECKS, QualityCheck
+
+log = get_logger("production.validate")
 
 PT = POINTS_PER_INCH
 NAMES = dict(FORMATTING_CHECKS)
@@ -124,12 +127,12 @@ def _width_table(font) -> tuple[dict[str, float], float]:
                 code = int(match.group(1), 16)
                 try:
                     char = bytes.fromhex(match.group(2).decode()).decode("utf-16-be")
-                except Exception:
+                except ValueError:  # not hex, or not UTF-16: this glyph keeps the average width
                     continue
                 if 0 <= code - first < len(widths) and char and char != "\x00":
                     table.setdefault(char, widths[code - first])
-        except Exception:
-            pass
+        except Exception as exc:  # a damaged map only makes the width estimate rougher
+            log.debug("Could not read a font's ToUnicode map (%s); using average widths", exc)
     return table, average
 
 
@@ -290,8 +293,8 @@ def analyse_pdf(path: Path) -> PdfFacts:
                     # Leading and trailing spaces take room but put no ink on the page.
                     extents.append((x0 / PT, (x0 + advance * scale_x) / PT, y0 / PT))
                     state["cursor"] += advance
-            except Exception:
-                pass
+            except Exception as exc:  # an operator this reader does not follow: skip it, keep checking the page
+                log.debug("Skipped a PDF text operator while measuring margins (%s)", exc)
 
         page.extract_text(visitor_text=visit, visitor_operand_before=operand)
         facts.runs[index] = runs

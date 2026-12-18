@@ -3,6 +3,28 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.14.1: fixes from the code audit
+
+- **Pasted text shown safely.** Titles, notes and plans from pasted best-seller
+  lists, CSV files and Claude's answers are shown exactly as typed. A title
+  with `*`, `#` or `:red[...]` no longer changes the formatting, and Markdown
+  pictures in pasted text, chapters or reports are never loaded from the
+  internet (`theme.md`, `theme.no_images`).
+- **Setup code tries are limited.** Five wrong setup codes cancel the code;
+  restart the app for a new one, or set the password with
+  `python -m kdp_autopilot.owner_cli`.
+- **`.env` file.** A ` #` after a plain value starts a comment, quoted values
+  are kept exactly, and `export KEY=value` lines work.
+- **Marketplace wording.** The Settings page and footer say that
+  `KDP_MARKETPLACE` is the store for listings and prices; research picks its
+  own store per niche.
+- **Code tidy-up.** Unused imports and loop variables removed, every `zip()`
+  states whether lengths must match, and the PDF checker logs the font errors
+  it skips instead of ignoring them silently.
+- **SECURITY.md** checked again for this version.
+
+Tests: 887.
+
 ## v0.14.0: run it online from an iPhone
 
 - **Online copy of your data.** In cloud mode (`KDP_CLOUD_MODE=true`) the app

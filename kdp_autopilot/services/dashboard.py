@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from kdp_autopilot.db.models import Competitor, CompetitorSnapshot, Niche, NicheEvidence, OpportunityScore
+from kdp_autopilot.db.models import Competitor, CompetitorSnapshot, Niche, NicheEvidence
 from kdp_autopilot.domain.enums import BSR_STORE_LABELS, RELEVANCE_LABELS, BsrStore, Relevance, ScoreStatus
 from kdp_autopilot.research.history import Observation, session_key
 from kdp_autopilot.research.scoring import MIN_COMPETITORS

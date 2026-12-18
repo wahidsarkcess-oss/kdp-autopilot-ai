@@ -11,6 +11,7 @@ Streamlit update at worst falls back to the plain theme.
 from __future__ import annotations
 
 import html
+import re
 from pathlib import Path
 
 import streamlit as st
@@ -141,6 +142,31 @@ def brand() -> None:
 
 def esc(text: object) -> str:
     return html.escape(str(text), quote=True)
+
+
+# Characters with a meaning in Streamlit Markdown: CommonMark, plus ":" (emoji, icons and colors such as
+# :red[...]), "$" (LaTeX) and "~" (strike-through).
+_MD_SPECIAL = re.compile(r"([\\`*_{}\[\]()<>#+\-.!|:$~])")
+
+
+def md(text: object) -> str:
+    """Plain text made safe to put inside st.markdown, st.caption or an alert: shown exactly as typed.
+
+    Use it for anything the owner pasted, imported or got from Claude (titles, chapter names, notes): without
+    it, ``![x](http://...)`` in a pasted title would make the browser load a picture from the internet, and
+    ``*`` or ``#`` would change the formatting.
+    """
+    return _MD_SPECIAL.sub(r"\\\1", " ".join(str(text).splitlines()))
+
+
+def no_images(text: object) -> str:
+    """Markdown kept as Markdown (bold, lists, links), but with pictures turned off.
+
+    For whole documents (chapters, reports) and the app's own messages that quote pasted text. A picture in
+    Markdown is the only thing that would make the browser fetch something by itself (raw HTML is never
+    rendered); ``![alt](url)`` becomes the literal text ``![alt](url)``.
+    """
+    return str(text).replace("![", "!\\[")
 
 
 def hero(eyebrow: str, title: str, text: str) -> None:

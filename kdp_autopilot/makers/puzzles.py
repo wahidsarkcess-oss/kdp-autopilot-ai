@@ -119,7 +119,7 @@ def word_search(seed: int, level: str, words: tuple[str, ...]) -> WordSearch:
             continue
         letters = "".join(w for w, *_ in placed)
         free = [(r, c) for r in range(n) for c in range(n) if not grid[r][c]]
-        for tries in range(30):
+        for _ in range(30):
             for r, c in free:
                 # Fill letters come mostly from the hidden words, so the words do not stand out.
                 grid[r][c] = rng.choice(letters) if rng.random() < 0.55 else rng.choice(string.ascii_uppercase)

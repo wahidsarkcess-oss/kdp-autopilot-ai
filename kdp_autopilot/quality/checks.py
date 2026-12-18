@@ -416,7 +416,7 @@ def check_consistency(data: QualityInput) -> QualityCheck:
             issues.append("Mixed spellings: " + " / ".join(used))
     lengths = [len(words(c.content)) for c in data.chapters]
     median = statistics.median(lengths)
-    for c, n in zip(data.chapters, lengths):
+    for c, n in zip(data.chapters, lengths, strict=True):
         if median and n < 0.3 * median:
             issues.append(f"{c.title} is much shorter than the others ({n} words, median {median:.0f})")
     if issues:

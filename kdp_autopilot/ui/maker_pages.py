@@ -16,6 +16,7 @@ from kdp_autopilot.makers.kinds import COVER_STYLES, JOURNAL, PUZZLE, get_kind
 from kdp_autopilot.services import coloring as cs
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.services.production import load_spec
+from kdp_autopilot.ui import theme
 
 NEW_BOOK = "__new__"
 PER_SCREEN = 12
@@ -356,9 +357,10 @@ def _files(ctx: AppContext, kind: str, book_id: str, data: dict) -> None:
                 + ("All checks passed." if not fails else f"{len(fails)} check(s) failed."))
     with st.expander("File checks", expanded=bool(fails)):
         for check in build["checks"]:
-            st.markdown(f"{STATUS_ICONS.get(check['status'], '')} **{check['name']}**: {check['detail']}")
+            icon = STATUS_ICONS.get(check['status'], '')
+            st.markdown(f"{icon} **{check['name']}**: {theme.no_images(check['detail'])}")
         for note in build.get("notes", []):
-            st.caption(note)
+            st.caption(theme.no_images(note))
     with session_scope(ctx.session_factory) as session:
         book = cs.get_book(session, book_id, kind)
         downloads = []

@@ -153,7 +153,7 @@ def performance(frame: pd.DataFrame, keys: list[str], rates: dict | None = None)
             estimated = None
         else:
             estimated = (sales or 0) + (kenp_money or 0)
-        rows.append(dict(zip(keys + ["currency"], group)) | {
+        rows.append(dict(zip(keys + ["currency"], group, strict=True)) | {
             "net_units": units, "net_units_missing": units_missing, "units_ordered": ordered, "free_units": free,
             "kenp_pages": pages, "kenp_pages_missing": pages_missing, "sales_royalty_micros": sales,
             "sales_royalty_missing": sales_missing, "kenp_royalty_micros": kenp_money,
@@ -175,7 +175,7 @@ def units(frame: pd.DataFrame, keys: list[str]) -> pd.DataFrame:
     for group, part in data.groupby(keys, dropna=False, sort=True):
         group = group if isinstance(group, tuple) else (group,)
         net, missing = _known(part.loc[part["kind"] == ROYALTY, "net_units"])
-        rows.append(dict(zip(keys, group)) | {
+        rows.append(dict(zip(keys, group, strict=True)) | {
             "net_units": net, "net_units_missing": missing,
             "units_ordered": _known(part.loc[part["kind"] == ORDERS, "units_ordered"])[0],
             "free_units": _known(part.loc[part["kind"] == ORDERS, "free_units"])[0],
@@ -252,7 +252,7 @@ def royalty_checks(frame: pd.DataFrame) -> pd.DataFrame:
         fmt = BookFormat(r["book_format"]) if isinstance(r["book_format"], str) and \
             r["book_format"] in BookFormat.__members__ else None
 
-        def val(name):
+        def val(name, r=r):
             return None if pd.isna(r[name]) else int(r[name])
 
         check = expected_royalty(book_format=fmt, royalty_type=r["royalty_type"], net_units=val("net_units"),

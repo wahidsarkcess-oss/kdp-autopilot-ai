@@ -36,6 +36,7 @@ from kdp_autopilot.files import UploadError
 from kdp_autopilot.production.report_pdf import render_report_pdf
 from kdp_autopilot.services import sales as svc
 from kdp_autopilot.services.bootstrap import AppContext
+from kdp_autopilot.ui import theme
 from kdp_autopilot.ui.research_pages import _flash, _show_flash
 
 NOT_FETCHED = ("Nothing here contacts Amazon or KDP. Download your reports from KDP's Reports page, save each sheet "
@@ -211,7 +212,7 @@ def _dashboard(ctx: AppContext) -> None:
     else:
         st.dataframe(by_cat.assign(category=by_cat["category"].map(
             lambda c: EXPENSE_CATEGORY_LABELS.get(ExpenseCategory(c), c)),
-            amount=[_money(a, c) for a, c in zip(by_cat["amount_micros"], by_cat["currency"])])[
+            amount=[_money(a, c) for a, c in zip(by_cat["amount_micros"], by_cat["currency"], strict=True)])[
             ["category", "currency", "amount", "entries"]], hide_index=True, width="stretch")
 
 
@@ -226,14 +227,18 @@ def _show_perf(table: pd.DataFrame, key: str) -> pd.DataFrame:
     return pd.DataFrame({
         key.replace("_", " ").capitalize(): table[key].astype(str),
         "Currency": table["currency"],
-        "Net units": [agg.count_cell(x, int(m)) for x, m in zip(table["net_units"], table["net_units_missing"])],
+        "Net units": [agg.count_cell(x, int(m))
+                      for x, m in zip(table["net_units"], table["net_units_missing"], strict=True)],
         "Units ordered": [agg.count_cell(x) for x in table["units_ordered"]],
-        "KENP pages": [agg.count_cell(x, int(m)) for x, m in zip(table["kenp_pages"], table["kenp_pages_missing"])],
-        "Sales royalties": [_money(x, c) for x, c in zip(table["sales_royalty_micros"], table["currency"])],
+        "KENP pages": [agg.count_cell(x, int(m))
+                       for x, m in zip(table["kenp_pages"], table["kenp_pages_missing"], strict=True)],
+        "Sales royalties": [_money(x, c)
+                            for x, c in zip(table["sales_royalty_micros"], table["currency"], strict=True)],
         "KENP royalties": [_money(x, c) if not agg.is_missing(x) or int(m) else "-"
                            for x, c, m in zip(table["kenp_royalty_micros"], table["currency"],
-                                              table["kenp_royalty_missing"])],
-        "Estimated total": [_money(x, c) for x, c in zip(table["estimated_royalty_micros"], table["currency"])],
+                                              table["kenp_royalty_missing"], strict=True)],
+        "Estimated total": [_money(x, c)
+                            for x, c in zip(table["estimated_royalty_micros"], table["currency"], strict=True)],
         "Complete": ["yes" if x else "no" for x in table["estimated_complete"]],
     })
 
@@ -259,7 +264,7 @@ def _imports(ctx: AppContext) -> None:
                "cannot be imported twice, and lines already counted from another file are not counted again. "
                + NOT_FETCHED)
     cols = st.columns(3)
-    for col, kind in zip(cols, SalesReportKind):
+    for col, kind in zip(cols, SalesReportKind, strict=True):
         col.download_button(f"Template: {SALES_REPORT_KIND_LABELS[kind]}", template_csv(kind),
                             file_name=f"{kind.value.lower()}_report_template.csv", mime="text/csv",
                             key=f"tpl_{kind.value}")
@@ -297,7 +302,7 @@ def _imports(ctx: AppContext) -> None:
     b.metric("Already counted (skipped)", len(plan.duplicates))
     c.metric("Different figures", len(plan.conflicts))
     for note in preview.warnings + plan.overlap_notes:
-        st.warning(note)
+        st.warning(theme.no_images(note))
     if preview.errors:
         with st.expander(f"Rows that will not be imported ({len(preview.errors)})"):
             st.dataframe(pd.DataFrame([{"Row": e.row, "Problem": e.message} for e in preview.errors[:200]]),
@@ -470,7 +475,7 @@ def _ledger_import(ctx: AppContext, upload, parser, importer, key: str) -> None:
         return
     st.markdown(f"{preview.total_rows} row(s) read · {len(preview.rows)} valid · {len(preview.errors)} with problems")
     for note in preview.warnings:
-        st.warning(note)
+        st.warning(theme.no_images(note))
     if preview.errors:
         st.dataframe(pd.DataFrame([{"Row": e.row, "Problem": e.message} for e in preview.errors[:200]]),
                      hide_index=True, width="stretch")
@@ -649,4 +654,4 @@ def _export(ctx: AppContext) -> None:
         cols[i % 3].download_button(f"{name.replace('_', ' ').capitalize()} (CSV)", export.table_csv(table),
                                     file_name=f"{name}_{stamp}.csv", mime="text/csv", key=f"dl_{name}")
     with st.expander("Preview the report"):
-        st.markdown(markdown)
+        st.markdown(theme.no_images(markdown))

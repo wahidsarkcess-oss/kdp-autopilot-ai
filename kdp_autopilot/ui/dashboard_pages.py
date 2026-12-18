@@ -11,6 +11,7 @@ from kdp_autopilot.research import history
 from kdp_autopilot.research.marketplaces import format_money, get_marketplace
 from kdp_autopilot.services import dashboard
 from kdp_autopilot.services.bootstrap import AppContext
+from kdp_autopilot.ui import theme
 from kdp_autopilot.ui.research_pages import _niche_picker, _show_flash
 
 CLASS_COLORS = {"Direct": "#2f6f4f", "Related": "#5f8fbf", "Indirect": "#c9a227", "Unrelated": "#a0a0a0",
@@ -73,7 +74,7 @@ def _overview(board: dashboard.NicheDashboard) -> None:
         st.progress(done / len(board.progress))
         for step in board.progress:
             st.markdown(f"{':material/check_circle:' if step.done else ':material/radio_button_unchecked:'} "
-                        f"**{step.label}** :gray[· {step.detail}]")
+                        f"**{step.label}** :gray[· {theme.md(step.detail)}]")
 
     if not board.books:
         st.info("No books recorded yet. Paste a best-seller list or add books in the Market Scanner.")
@@ -127,7 +128,7 @@ def _history(obs: list[history.Observation], marketplace: str) -> None:
         st.info("History needs two research sessions. Paste the same best-seller list again on another day "
                 "(or import a new CSV), and the changes show here.")
         if infos:
-            st.caption(f"One session so far: {infos[0].label}.")
+            st.caption(f"One session so far: {theme.md(infos[0].label)}.")
         return
     labels = {i.key: i.label for i in infos}
     keys = [i.key for i in infos]
@@ -165,13 +166,13 @@ def _history(obs: list[history.Observation], marketplace: str) -> None:
         with n1:
             st.markdown("**New on the list**")
             for o in comparison.new_books:
-                st.markdown(f"- {o.title}" + (f" (#{o.list_position})" if o.list_position else ""))
+                st.markdown(f"- {theme.md(o.title)}" + (f" (#{o.list_position})" if o.list_position else ""))
             if not comparison.new_books:
                 st.caption("None")
         with n2:
             st.markdown("**Dropped off**")
             for o in comparison.dropped_books:
-                st.markdown(f"- {o.title}" + (f" (was #{o.list_position})" if o.list_position else ""))
+                st.markdown(f"- {theme.md(o.title)}" + (f" (was #{o.list_position})" if o.list_position else ""))
             if not comparison.dropped_books:
                 st.caption("None")
     st.markdown("#### Trend")

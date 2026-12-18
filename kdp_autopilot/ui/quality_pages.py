@@ -307,7 +307,7 @@ def _quality_report(ctx: AppContext, version_id: int) -> None:
     st.markdown(f"#### Report {report_id} {STATUS_BADGE[statuses[0]]}")
     st.caption(f"Run {created:%Y-%m-%d %H:%M} UTC.")
     cols = st.columns(3)
-    for col, label, status in zip(cols, ("Content", "Formatting", "Compliance"), statuses[1:]):
+    for col, label, status in zip(cols, ("Content", "Formatting", "Compliance"), statuses[1:], strict=True):
         col.markdown(f"**{label}**  \n{STATUS_BADGE[status]}")
     for reason in stale:
         st.warning(f"Out of date: {reason} Run the quality checks again.")
@@ -316,7 +316,7 @@ def _quality_report(ctx: AppContext, version_id: int) -> None:
         for check in blocking:
             st.markdown(f"- {STATUS_BADGE[CheckStatus(check['status'])]} {check['name']}")
     tabs = st.tabs([c.value.title() for c in QualityCategory])
-    for tab, category in zip(tabs, QualityCategory):
+    for tab, category in zip(tabs, QualityCategory, strict=True):
         with tab:
             for check in [c for c in checks if c["category"] == category.value]:
                 st.markdown(f"{STATUS_BADGE[CheckStatus(check['status'])]} **{check['name']}**: {check['detail']}")

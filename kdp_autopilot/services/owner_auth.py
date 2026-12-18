@@ -10,7 +10,8 @@ owner's own computer:
   owner exists, a new code is made at every start-up and written to the
   terminal and the log file, so only someone with access to the computer
   running the app can claim it. ``python -m kdp_autopilot.owner_cli`` sets or
-  resets the password from that computer too.
+  resets the password from that computer too. Five wrong setup codes cancel
+  the code; a new one is made when the app is started again.
 * Sign-in creates a random session token kept only in the browser session's
   memory; the database stores just its SHA-256. Sessions end after 30 idle
   minutes or 8 hours, on sign-out, or when the password changes.
@@ -38,6 +39,7 @@ from kdp_autopilot.services.audit import record_audit
 
 OWNER = "owner"
 SETUP_CODE_KEY = "owner.setup_code_hash"
+SETUP_FAILURES_KEY = "owner.setup_code_failures"
 MIN_PASSWORD_LENGTH = 12
 MAX_PASSWORD_LENGTH = 256
 MAX_FAILED_ATTEMPTS = 5
@@ -118,9 +120,41 @@ def issue_setup_code(session: Session) -> str | None:
         session.add(UserSetting(key=SETUP_CODE_KEY, value=hash_secret(code)))
     else:
         row.value = hash_secret(code)
+    _clear_setup_failures(session)
     session.flush()
     record_audit(session, "owner_setup_code_issued", entity_type="owner")
     return code
+
+
+def _clear_setup_failures(session: Session) -> None:
+    row = session.scalar(select(UserSetting).where(UserSetting.key == SETUP_FAILURES_KEY))
+    if row is not None:
+        session.delete(row)
+
+
+def _setup_code_failed(session: Session) -> bool:
+    """Count a wrong setup code; True when that was the last try and the code is now cancelled.
+
+    Committed at once, because the caller's transaction is rolled back by the AuthError that follows.
+    """
+    row = session.scalar(select(UserSetting).where(UserSetting.key == SETUP_FAILURES_KEY))
+    count = (int(row.value) if row is not None and row.value.isdigit() else 0) + 1
+    cancelled = count >= MAX_FAILED_ATTEMPTS
+    if cancelled:
+        code_row = session.scalar(select(UserSetting).where(UserSetting.key == SETUP_CODE_KEY))
+        if code_row is not None:
+            session.delete(code_row)
+        if row is not None:
+            session.delete(row)
+    elif row is None:
+        session.add(UserSetting(key=SETUP_FAILURES_KEY, value=str(count)))
+    else:
+        row.value = str(count)
+    session.flush()
+    record_audit(session, "owner_setup_failed", entity_type="owner",
+                 details={"reason": "setup code", "code_cancelled": cancelled})
+    session.commit()
+    return cancelled
 
 
 def _revoke_all(session: Session) -> None:
@@ -131,8 +165,13 @@ def create_owner(session: Session, password: str, setup_code: str) -> OwnerAccou
     if owner_exists(session):
         raise AuthError("An owner password is already set.")
     row = session.scalar(select(UserSetting).where(UserSetting.key == SETUP_CODE_KEY))
-    if row is None or not verify_secret((setup_code or "").strip().upper(), row.value):
-        record_audit(session, "owner_setup_failed", entity_type="owner", details={"reason": "setup code"})
+    if row is None:
+        raise AuthError("There is no setup code right now. Restart the app to get a new one (it is shown in the "
+                        "terminal and the log), or run `python -m kdp_autopilot.owner_cli` on this computer.")
+    if not verify_secret((setup_code or "").strip().upper(), row.value):
+        if _setup_code_failed(session):
+            raise AuthError("Too many wrong setup codes, so that code is cancelled. Restart the app to get a new "
+                            "one, or run `python -m kdp_autopilot.owner_cli` on this computer.")
         raise AuthError("The setup code is not right. Use the newest code shown in the terminal or log when the "
                         "app started.")
     if problem := password_problem(password):
@@ -140,6 +179,7 @@ def create_owner(session: Session, password: str, setup_code: str) -> OwnerAccou
     owner = OwnerAccount(id=1, password_hash=hash_secret(password))
     session.add(owner)
     session.delete(row)
+    _clear_setup_failures(session)
     session.flush()
     record_audit(session, "owner_created", actor=OWNER, entity_type="owner")
     return owner
@@ -161,6 +201,7 @@ def set_password_locally(session: Session, password: str) -> OwnerAccount:
     row = session.scalar(select(UserSetting).where(UserSetting.key == SETUP_CODE_KEY))
     if row is not None:
         session.delete(row)
+    _clear_setup_failures(session)
     _revoke_all(session)
     session.flush()
     record_audit(session, "owner_password_set_locally", actor=OWNER, entity_type="owner")

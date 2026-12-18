@@ -1,7 +1,10 @@
-# Security audit (Phase 8)
+# Security audit
 
-This is the security review of KDP AUTOPILOT AI as of version 0.8.0, against
-section 16 of the build specification. It lists what protects the app, how
+This is the security review of KDP AUTOPILOT AI against section 16 of the
+build specification. It was first written for version 0.8.0 (Phase 8) and was
+checked again for version 0.13.1, which covers the pages added since: Create a
+book, the coloring, puzzle and journal makers, Home, the research flow and the
+Research Dashboard. It lists what protects the app, how
 each point is tested, and what is still the owner's job. It is a review by the
 developer, not an independent penetration test.
 
@@ -26,8 +29,9 @@ private network).
 | Protect against malicious documents | CSV text written for spreadsheets is protected against formula injection; uploaded pictures are rebuilt from pixels (hidden data dropped); generated EPUBs are checked for scripts, remote resources and XML entities; backup zips are checked for unsafe names, links and zip bombs before anything is extracted. No `eval`, `exec`, `pickle`, `shell=True`, `extractall` or raw HTML anywhere in the app. | `test_production_engine.py`, `test_backup.py`, `test_hardening.py` |
 | Keep an audit trail | Sign-ins, failed sign-ins, lockouts, password changes, approvals, status changes, imports, backups, downloads and restores are written to `audit_logs`. Approval and sales records cannot be changed or deleted (database triggers). | `test_owner_auth.py`, `test_publishing.py`, `test_backup.py` |
 | Do not expose private manuscript files publicly | Phase 8 puts the owner sign-in in front of **every** page, so no manuscript, report or download is reachable without it. Static file serving is off. The server listens on this computer only unless the owner starts the home Wi-Fi script, which first checks that the owner password exists and sign-in is on. | `test_login_gate.py`, `test_hardening.py` |
+| Show pasted and AI text safely | Best-seller lists, CSV files and Claude's answers are shown through `theme.md` (escaped, shown exactly as typed) or `theme.no_images` (chapters and reports keep their formatting, but Markdown pictures are turned off), so pasted text can't make the browser load a picture from the internet. Raw HTML is never rendered from such text; the few `st.html` blocks escape every value. | `test_markdown_safety.py` |
 | Owner authentication before approval actions | Approval needs a signed-in owner session **and** the password typed again within five minutes. | `test_owner_auth.py`, `test_kdp_ui.py` |
-| Secure session handling appropriate to the deployment | Random 256-bit token kept only in the server-side session of the open browser tab (never in a cookie or address); the database keeps only its SHA-256. Sessions end after 30 idle minutes, 8 hours, sign-out, or a password change. Five wrong passwords lock sign-in for five minutes. Passwords are stored as salted scrypt hashes and never logged. Streamlit's XSRF and CORS protection are on and error details are hidden from the browser. | `test_owner_auth.py`, `test_login_gate.py`, `test_hardening.py` |
+| Secure session handling appropriate to the deployment | Random 256-bit token kept only in the server-side session of the open browser tab (never in a cookie or address); the database keeps only its SHA-256. Sessions end after 30 idle minutes, 8 hours, sign-out, or a password change. Five wrong passwords lock sign-in for five minutes, and five wrong setup codes cancel the one-time code (a new one is made at the next start). Passwords are stored as salted scrypt hashes and never logged. Streamlit's XSRF and CORS protection are on and error details are hidden from the browser. | `test_owner_auth.py`, `test_login_gate.py`, `test_hardening.py` |
 
 Other points checked in this audit:
 
@@ -40,6 +44,9 @@ Other points checked in this audit:
   stopped, and the replaced data is kept, never deleted. Backup files are
   readable only by the owner's account on macOS and Linux.
 * **Dependencies**: all free and open source; no paid service is required.
+  `pip-audit` found no known vulnerabilities in the versions installed from
+  `requirements.txt` on 2026-12-18 (Streamlit 1.68, Pillow 13.0, pypdf 7.4,
+  ReportLab 5.1, EbookLib 0.21). Run it again before each release.
   EbookLib is AGPL-3.0 (fine for running the app yourself; check before
   distributing it to others).
 

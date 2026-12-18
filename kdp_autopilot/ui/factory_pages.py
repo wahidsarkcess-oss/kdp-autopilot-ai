@@ -208,9 +208,9 @@ def _pending(ctx: AppContext, project_id: str) -> None:
     if not pending:
         return
     st.subheader("Waiting for Claude's answer")
-    for rid, stage, provider, prompt, chapter_title in pending:
+    for rid, stage, _provider, prompt, chapter_title in pending:
         with st.container(border=True):
-            st.markdown(f"**{STAGE_LABELS[stage]}**" + (f" · {chapter_title}" if chapter_title else "")
+            st.markdown(f"**{STAGE_LABELS[stage]}**" + (f" · {theme.md(chapter_title)}" if chapter_title else "")
                         + f" · request {rid}")
             st.caption("1. Copy this prompt (copy button at the top right) and paste it into a new Claude chat. "
                        "2. Paste Claude's whole answer below.")
@@ -257,9 +257,11 @@ def _concepts(ctx, project_id, kind) -> None:
         _stage_button(ctx, project_id, GenerationStage.CONCEPTS, kind, "Generate 5 concepts", key="gen_concepts")
         for iid, title, premise, reader, angle, btype, pages, selected in ideas:
             with st.container(border=True):
-                st.markdown(f"**{title}** · {BOOK_TYPE_LABELS[btype]}" + (f" · about {pages} pages" if pages else "")
+                st.markdown(f"**{theme.md(title)}** · {BOOK_TYPE_LABELS[btype]}"
+                            + (f" · about {pages} pages" if pages else "")
                             + (" :green-badge[SELECTED]" if selected else ""))
-                st.markdown(f"{premise}\n\n*Reader:* {reader}\n\n*Different because:* {angle}")
+                st.markdown(f"{theme.md(premise)}\n\n*Reader:* {theme.md(reader)}\n\n"
+                            f"*Different because:* {theme.md(angle)}")
                 if not selected and not has_chapters and st.button("Select this concept", key=f"pick_{iid}"):
                     with session_scope(ctx.session_factory) as session:
                         bf.select_concept(session, iid)
@@ -278,7 +280,7 @@ def _titles(ctx, project_id, kind) -> None:
             labels = [c.title + (f": {c.subtitle}" if c.subtitle else "") for c in candidates]
             idx = st.radio("Generated options", range(len(labels)), format_func=lambda i: labels[i], key="title_pick")
             if candidates[idx].rationale:
-                st.caption(candidates[idx].rationale)
+                st.caption(theme.md(candidates[idx].rationale))
             if st.button("Use this title", key="use_title"):
                 _save_title(ctx, project_id, candidates[idx].title, candidates[idx].subtitle)
         with st.form("own_title"):
@@ -342,7 +344,7 @@ def _outline(ctx, project_id, kind) -> None:
             rid, outline = proposal
             st.markdown(f"**Latest proposal** (request {rid})")
             for i, ch in enumerate(outline.chapters, 1):
-                st.markdown(f"{i}. **{ch.title}**: {ch.summary}")
+                st.markdown(f"{i}. **{theme.md(ch.title)}**: {theme.md(ch.summary)}")
             label = "Replace the current chapters with this" if chapters else "Use this table of contents"
             if st.button(label, key="use_outline"):
                 try:
@@ -411,7 +413,7 @@ def _history(ctx, project_id) -> None:
             st.markdown(f"**{rid}** · {STAGE_LABELS[stage]} · {provider}{f' ({model})' if model else ''} · "
                         f"{created:%Y-%m-%d %H:%M} UTC {STATUS_TEXT[status]}")
             if error:
-                st.caption(error)
+                st.caption(theme.no_images(error))
             if status == GenerationStatus.FAILED and response:
                 st.code(response[:4000], language=None, wrap_lines=True, height=120)
 
@@ -480,7 +482,7 @@ def render_manuscript_editor(ctx: AppContext) -> None:
         approved = ms.locked_version(session, m.id)
         approved_no = approved.version_no if approved else None
         chapters = [(c.id, f"{c.position}. {c.title}") for c in m.chapters]
-    st.markdown(f"### {title or 'Untitled'}" + (f"\n{subtitle}" if subtitle else ""))
+    st.markdown(f"### {theme.md(title) if title else 'Untitled'}" + (f"\n\n{theme.md(subtitle)}" if subtitle else ""))
     if locked:
         st.success(f"Version {approved_no} is approved. Edits need your confirmation and become a new version.")
     elif approved_no:
@@ -496,7 +498,8 @@ def render_manuscript_editor(ctx: AppContext) -> None:
 
 def _checks_view(validation_json: str) -> None:
     for check in json.loads(validation_json):
-        st.markdown(f"{STATUS_BADGE[CheckStatus(check['status'])]} **{check['name']}**: {check['detail']}")
+        badge = STATUS_BADGE[CheckStatus(check['status'])]
+        st.markdown(f"{badge} **{check['name']}**: {theme.no_images(check['detail'])}")
 
 
 def _chapter_editor(ctx: AppContext, chapter_id: int, locked: bool) -> None:
@@ -569,7 +572,7 @@ def _versions(ctx: AppContext, manuscript_id: int) -> None:
             current = " · matches current text" if content_hash == state.content_hash else ""
             st.markdown(f"**Version {no}** {badge} · {words:,} words · {created:%Y-%m-%d %H:%M} UTC{current}")
             if note:
-                st.caption(note)
+                st.caption(theme.md(note))
             with session_scope(ctx.session_factory) as session:
                 markdown = ms.assemble_markdown(session, vid)
             st.download_button("Download Markdown", markdown, file_name=f"manuscript-v{no}.md",

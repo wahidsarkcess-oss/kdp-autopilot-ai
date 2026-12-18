@@ -40,7 +40,6 @@ from sqlalchemy.orm import Session
 
 from kdp_autopilot.coloring.book import (
     BAND_COLORS,
-    MAX_DESIGNS,
     PALETTES,
     ColoringContent,
     FileCheck,

@@ -24,7 +24,7 @@ import math
 import re
 from dataclasses import dataclass, field, replace
 
-from kdp_autopilot.domain.enums import AIDisclosure, CheckStatus, ListingCheckGroup, PaperType, RightsBasis
+from kdp_autopilot.domain.enums import AIDisclosure, CheckStatus, PaperType, RightsBasis
 from kdp_autopilot.listing.draft import Draft
 from kdp_autopilot.listing.model import AI_LABELS, BuildInfo, CompetitorInfo, ListingContext, ListingData
 from kdp_autopilot.listing.rules import ListingRules, median_price, minimum_paperback_price

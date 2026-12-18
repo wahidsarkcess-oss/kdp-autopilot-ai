@@ -11,6 +11,7 @@ then "Notes" pages to reach an even page count and the paper's minimum.
 
 from __future__ import annotations
 
+import itertools
 import math
 from dataclasses import dataclass
 from pathlib import Path
@@ -165,7 +166,7 @@ def draw_maze(mz: pz.Maze, w: float, h: float, *, solved: bool, labels: bool = T
         pts = [(x0 + (mz.entrance + 0.5) * cell, y0 - cell * 0.3)]
         pts += [(x0 + (c + 0.5) * cell, y0 + (r + 0.5) * cell) for r, c in mz.path]
         pts.append((x0 + (mz.exit + 0.5) * cell, y0 + mh + cell * 0.3))
-        for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+        for (ax, ay), (bx, by) in itertools.pairwise(pts):
             items.append(Line(ax, ay, bx, by, cell * 0.32, 0.6, None, True))
     # Outer walls with the two openings.
     for c in range(mz.cols):

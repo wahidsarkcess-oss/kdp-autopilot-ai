@@ -47,6 +47,32 @@ def test_setup_needs_the_newest_one_time_code(session_factory):
             auth.create_owner(s, PASSWORD, new)
 
 
+def test_wrong_setup_codes_cancel_the_code(session_factory):
+    with session_scope(session_factory) as s:
+        code = auth.issue_setup_code(s)
+    for _ in range(auth.MAX_FAILED_ATTEMPTS - 1):
+        with session_scope(session_factory) as s:  # rolled back by the error, but the count is kept
+            with pytest.raises(auth.AuthError, match="not right"):
+                auth.create_owner(s, PASSWORD, "AAAAAA-BBBBBB-CCCCCC")
+    with session_scope(session_factory) as s:
+        with pytest.raises(auth.AuthError, match="cancelled"):
+            auth.create_owner(s, PASSWORD, "AAAAAA-BBBBBB-CCCCCC")
+    with session_scope(session_factory) as s:
+        # Even the right code no longer works: a restart (or the command line) is needed.
+        with pytest.raises(auth.AuthError, match="no setup code"):
+            auth.create_owner(s, PASSWORD, code)
+        failed = s.scalars(select(AuditLog).where(AuditLog.action == "owner_setup_failed")).all()
+        assert len(failed) == auth.MAX_FAILED_ATTEMPTS
+    with session_scope(session_factory) as s:
+        fresh = auth.issue_setup_code(s)  # what the next start does
+    with session_scope(session_factory) as s:
+        with pytest.raises(auth.AuthError, match="not right"):
+            auth.create_owner(s, PASSWORD, "AAAAAA-BBBBBB-CCCCCC")  # a fresh code starts a fresh count
+    with session_scope(session_factory) as s:
+        auth.create_owner(s, PASSWORD, fresh)
+        assert s.scalar(select(UserSetting).where(UserSetting.key == auth.SETUP_FAILURES_KEY)) is None
+
+
 def test_single_owner_row_only(session_factory):
     import sqlalchemy.exc
     with pytest.raises(sqlalchemy.exc.IntegrityError):

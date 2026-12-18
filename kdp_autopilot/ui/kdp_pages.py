@@ -17,7 +17,6 @@ from kdp_autopilot.db.models import Project
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.domain.enums import (
     AI_DISCLOSURE_SHORT,
-    plain_status,
     PUBLICATION_FORMAT_LABELS,
     PUBLICATION_STATUS_LABELS,
     CheckStatus,
@@ -68,9 +67,9 @@ def _checks(checks) -> None:
     for c in checks:
         with st.container(border=True):
             st.markdown(f"**{c.name}** {STATUS_BADGE[c.status]}")
-            st.caption(c.detail)
+            st.caption(theme.no_images(c.detail))
             for item in c.evidence:
-                st.markdown(f"- {item}")
+                st.markdown(f"- {theme.no_images(item)}")
 
 
 # --- KDP Listing Builder -------------------------------------------------------------------
@@ -111,7 +110,7 @@ def render_listing_builder(ctx: AppContext) -> None:
     if saved:
         st.markdown(f"**Saved listing {saved['no']}:** {STATUS_BADGE[saved['status']]}")
         if saved["stale"]:
-            st.warning("This listing is out of date: " + " ".join(saved["stale"]))
+            st.warning("This listing is out of date: " + theme.no_images(" ".join(saved["stale"])))
     reset_key = f"lb_fresh_{project_id}"
     if st.button("Start again from a fresh draft", key="lb_fresh"):
         st.session_state[reset_key] = st.session_state.get(reset_key, 0) + 1
@@ -121,7 +120,7 @@ def render_listing_builder(ctx: AppContext) -> None:
     if use_draft:
         with st.expander("Where the draft came from", expanded=saved is None):
             for note in draft.notes:
-                st.markdown(f"- {note}")
+                st.markdown(f"- {theme.no_images(note)}")
     seed = f"{project_id}_{st.session_state.get(reset_key, 0)}_{saved['no'] if saved else 0}"
     _listing_form(ctx, project_id, start, context, rules, seed)
     if saved:

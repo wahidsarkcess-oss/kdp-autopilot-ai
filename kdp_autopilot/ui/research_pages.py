@@ -295,10 +295,10 @@ def _bestseller_paste(ctx: AppContext, niche_id: int | None) -> None:
     kind = "best-seller list" if preview.mode == paste.MODE_BESTSELLER else "search results page"
     st.markdown(
         f"Read **{len(preview.books)} books** from a {kind}"
-        + (f": **{preview.list_name}**" if preview.list_name else "") + "."
+        + (f": **{theme.md(preview.list_name)}**" if preview.list_name else "") + "."
     )
     for warning in preview.warnings:
-        st.warning(warning)
+        st.warning(theme.no_images(warning))
     if preview.unread:
         with st.expander(f"Parts of the text that could not be read ({len(preview.unread)})"):
             st.dataframe([{"Where": u.label, "Starts with": u.first_line, "Why": u.reason} for u in preview.unread],
@@ -367,7 +367,7 @@ def _bestseller_paste(ctx: AppContext, niche_id: int | None) -> None:
     rows_key = hashlib.sha256(repr([sorted(r.items()) for r in rows]).encode("utf-8")).hexdigest()[:16]
     save_key = f"{digest}:{rows_key}:{target}:{niche_id if target == 'selected' else new_name.strip().lower()}"
     if save_key in done:
-        st.success(f"This list is saved in '{done[save_key]['niche']}'. Change the table to save it again.")
+        st.success(f"This list is saved in '{theme.md(done[save_key]['niche'])}'. Change the table to save it again.")
         _show_paste_result(done[save_key])
         return
     if not st.button(f"Save {kept} books and score the niche", type="primary", disabled=kept == 0,
@@ -501,11 +501,11 @@ def _add_competitor_form(ctx: AppContext, niche_id: int) -> None:
         st.error(f"Not saved. {exc}")
         return
     if result.created:
-        st.success(f"Saved '{name}'.")
+        st.success(f"Saved '{theme.md(name)}'.")
     elif result.became_latest:
-        st.success(f"'{name}' was already recorded (same ASIN). Saved this as its newest observation.")
+        st.success(f"'{theme.md(name)}' was already recorded (same ASIN). Saved this as its newest observation.")
     else:
-        st.success(f"'{name}' has newer data already. Saved this as an older observation in its history.")
+        st.success(f"'{theme.md(name)}' has newer data already. Saved this as an older observation in its history.")
 
 
 def _csv_template() -> str:
@@ -536,11 +536,11 @@ def _csv_import(ctx: AppContext, niche_id: int) -> None:
         st.error(f"File refused. {exc}")
         return
     st.markdown(
-        f"**{preview.filename}**: {preview.total_rows} rows, **{len(preview.valid_rows)} valid**, "
+        f"**{theme.md(preview.filename)}**: {preview.total_rows} rows, **{len(preview.valid_rows)} valid**, "
         f"{len(preview.errors)} with errors."
     )
     for warning in preview.warnings:
-        st.warning(warning)
+        st.warning(theme.no_images(warning))
     if preview.errors:
         st.dataframe([{"Row": e.row, "Problem": e.message} for e in preview.errors], hide_index=True, width="stretch")
     if preview.valid_rows:
@@ -648,11 +648,11 @@ def _competitor_detail(ctx: AppContext, competitor_id: int) -> None:
             for s in research.competitor_history(session, competitor_id)
         ]
     if details["import_note"]:
-        st.caption(f"From the last import: {details['import_note']}")
+        st.caption(f"From the last import: {theme.md(details['import_note'])}")
     if details["relevance"]:
         by_owner = details["relevance_source"] == RelevanceSource.OWNER
         st.markdown(f"**Class: {RELEVANCE_LABELS[details['relevance']]}** "
-                    + ("(set by you)" if by_owner else f"({details['relevance_reason']})"))
+                    + ("(set by you)" if by_owner else f"({theme.no_images(details['relevance_reason'])})"))
         if by_owner and st.button("Let the app decide the class again", key=f"auto_class_{competitor_id}"):
             with session_scope(ctx.session_factory) as session:
                 research.set_competitor_relevance(session, competitor_id, None)
@@ -768,12 +768,12 @@ def _show_result(result: OpportunityResult) -> None:
                   help="Direct competitors count 1, related ones 0.5; indirect and unrelated are not scored")
     st.markdown(f"Recommendation: {REC_TEXT[result.recommendation]}  \nScored {result.scored_at:%Y-%m-%d %H:%M} UTC")
     for reason in result.reasons:
-        st.markdown(f"- {reason}")
+        st.markdown(f"- {theme.no_images(reason)}")
     if result.demand_indicators:
         with st.expander(f"Demand indicators ({len(result.demand_indicators)})", expanded=True):
             st.caption("Signals that readers are buying in this niche. None of them is a sales figure.")
             for line in result.demand_indicators:
-                st.markdown(f"- {line}")
+                st.markdown(f"- {theme.no_images(line)}")
     st.dataframe(
         [{"Factor": f.label, "Weight": f"{f.weight}%",
           "Score": None if f.score is None else round(f.score, 1),
@@ -785,11 +785,11 @@ def _show_result(result: OpportunityResult) -> None:
         for f in result.factors:
             st.markdown(f"**{f.label}**")
             for line in f.evidence or ["No evidence recorded."]:
-                st.markdown(f"- {line}")
+                st.markdown(f"- {theme.no_images(line)}")
     if result.missing_information:
         with st.expander(f"Missing information ({len(result.missing_information)})", expanded=True):
             for line in result.missing_information:
-                st.markdown(f"- {line}")
+                st.markdown(f"- {theme.no_images(line)}")
 
 
 def _evidence_section(ctx: AppContext, niche_id: int) -> None:
@@ -948,4 +948,4 @@ def report_downloads(ctx: AppContext, niche_id: int) -> None:
                        file_name=report_filename(data.niche_name, "pdf", data.generated_at),
                        mime="application/pdf", icon=":material/picture_as_pdf:")
     with st.expander("Preview the report"):
-        st.markdown(markdown)
+        st.markdown(theme.no_images(markdown))

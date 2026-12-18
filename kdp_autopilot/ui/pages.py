@@ -119,7 +119,7 @@ def _book_card(card: home.BookCard, index: int) -> None:
                     f'<div class="kdp-muted">{theme.esc(card.detail)}'
                     + (f' · updated {theme.esc(_ago(card.updated_at))}' if card.updated_at else "") + "</div>")
             st.progress(min(max(card.progress, 0.0), 1.0))
-            st.markdown(f"**Next:** {card.next_step}")
+            st.markdown(f"**Next:** {theme.no_images(card.next_step)}")
         with action_col:
             _open_page(card.page_key, "Continue", key=f"home_go_{index}", icon=":material/arrow_forward:",
                        primary=index == 0, select=(card.kind, card.book_id))
@@ -165,7 +165,7 @@ def _sales_and_activity(ctx: AppContext) -> None:
         if not activity:
             st.caption("Nothing yet. What you do on your books will show here.")
         for item in activity:
-            st.markdown(f"{item.text} :gray[· {_ago(item.when)}]")
+            st.markdown(f"{theme.md(item.text)} :gray[· {_ago(item.when)}]")
 
 
 def _research_card(ctx: AppContext) -> None:
@@ -183,14 +183,15 @@ def _research_card(ctx: AppContext) -> None:
         b.metric("Books recorded", card.books)
         c.metric("Best score", "none yet" if card.best_score is None else f"{card.best_score:.0f} / 100")
         if card.best_niche:
-            st.caption(f"Best scored niche so far: {card.best_niche}.")
+            st.caption(f"Best scored niche so far: {theme.md(card.best_niche)}.")
         _open_page("research-dashboard", "Open the Research Dashboard", key="home_research")
         _open_page("research-a-niche", "Research a niche", key="home_research_flow", icon=":material/route:")
 
 
 def render_dashboard(ctx: AppContext) -> None:
     st.title("Home")
-    st.caption(f"{APP_NAME} v{__version__} · Marketplace: {ctx.settings.marketplace} · Runs on your own computer")
+    st.caption(f"{APP_NAME} v{__version__} · Listings for {ctx.settings.marketplace} (research picks a store per "
+               "niche) · Runs on your own computer")
     with session_scope(ctx.session_factory) as session:
         view = home.overview(session)
         stats = dashboard_stats(session)
