@@ -3,8 +3,20 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
-## v0.14.1: fixes from the code audit
+## v0.14.1: drafts, faster online saves and fixes from the code audit
 
+- **Drafts kept automatically.** Claude's answers in Create a book and the
+  Book Factory, and edits in the Manuscript Editor, are saved as a draft each
+  time the box loses focus and put back after a reload, a new sign-in or on
+  another device, with a **Discard the draft** button. Saving the text for
+  real removes the draft. The editor notices when the chapter was saved
+  elsewhere: untouched text is refreshed, edits are kept with a warning.
+  The Book Factory answer box and the chapter editor are no longer forms, so
+  their text can be kept. The best-seller paste box is not kept, as promised.
+- **Faster online saves.** In cloud mode the copy is saved 15 seconds after a
+  change and at most every 30 seconds (was 2 minutes). Approving a book or
+  signing out asks for a save at once. The sidebar of every page says when
+  the online copy was last saved.
 - **Pasted text shown safely.** Titles, notes and plans from pasted best-seller
   lists, CSV files and Claude's answers are shown exactly as typed. A title
   with `*`, `#` or `:red[...]` no longer changes the formatting, and Markdown
@@ -23,7 +35,7 @@ using the app; this file keeps the history.
   it skips instead of ignoring them silently.
 - **SECURITY.md** checked again for this version.
 
-Tests: 887.
+Tests: 897.
 
 ## v0.14.0: run it online from an iPhone
 

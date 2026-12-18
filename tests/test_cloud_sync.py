@@ -391,3 +391,58 @@ def test_password_secret_works_on_a_pc_too(tmp_path):
     with session_scope(ctx.session_factory) as s:
         assert owner_auth.login(s, PASSWORD).ok
     ctx.engine.dispose()
+
+
+def test_saves_come_quickly_enough_for_a_phone():
+    assert cloud_sync.SETTLE_SECONDS <= 15 and cloud_sync.MIN_GAP_SECONDS <= 30
+
+
+def test_save_soon_skips_the_waits_but_not_after_an_error(tmp_path):
+    fake = FakeGitHub()
+    clock = Clock()
+    settings = cloud_settings(tmp_path)
+    sync = CloudSync(settings, transport=fake, clock=clock)
+    cloud_sync._instance = sync
+    ctx = bootstrap(settings)
+    sync.stop_background()
+    sync.save()
+    add_niche(ctx, "Approved book")
+    assert not sync.due()  # normally it waits for the changes to settle
+    cloud_sync.save_soon()  # what an approval or a sign-out does
+    clock.now += cloud_sync.URGENT_SECONDS
+    assert sync.due() and sync.save_if_due() and not sync.pending
+
+    add_niche(ctx, "Another")
+    fake.fail_next["POST"] = 401  # a broken token: the retry wait still applies
+    sync.save_soon()
+    clock.now += cloud_sync.URGENT_SECONDS
+    assert sync.due() and not sync.save_if_due()
+    sync.save_soon()
+    clock.now += cloud_sync.URGENT_SECONDS
+    assert not sync.due()
+    clock.now += cloud_sync.RETRY_SECONDS
+    assert sync.due() and sync.save_if_due() and not sync.pending
+    ctx.engine.dispose()
+
+
+def test_save_soon_does_nothing_on_a_pc():
+    cloud_sync.reset_sync()
+    cloud_sync.save_soon()  # no online copy: no error, nothing to do
+
+
+def test_sidebar_line_says_when_the_online_copy_was_saved(tmp_path):
+    from datetime import timedelta
+
+    from kdp_autopilot.ui.login import online_status_line
+
+    cloud_sync.reset_sync()
+    assert online_status_line() is None  # on a PC
+    fake = FakeGitHub()
+    ctx = start(tmp_path, fake)
+    ctx.sync.save()
+    saved = ctx.sync.status().last_saved_at
+    assert "saved just now" in online_status_line(now=saved)
+    assert "saved 5 min ago" in online_status_line(now=saved + timedelta(minutes=5))
+    add_niche(ctx, "Pending")
+    assert "being saved online" in online_status_line()
+    ctx.engine.dispose()

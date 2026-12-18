@@ -19,6 +19,7 @@ from kdp_autopilot.services import quality as qc
 from kdp_autopilot.services import quick_book as qb
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui import theme
+from kdp_autopilot.ui.drafts import draft_text_area, forget
 from kdp_autopilot.ui.factory_pages import _provider
 from kdp_autopilot.ui.research_pages import _flash, _show_flash
 
@@ -190,7 +191,8 @@ def _step_plan(ctx: AppContext, project_id: str) -> None:
     st.markdown("**Copy this prompt into Claude**")
     st.caption(COPY_HELP)
     st.code(request.prompt, language=None, wrap_lines=True, height=220)
-    answer = st.text_area("Paste Claude's answer here", key="cb_plan_answer", height=200)
+    answer = draft_text_area(ctx, "Paste Claude's answer here", key="cb_plan_answer", scope=f"cb-plan:{project_id}",
+                             height=200)
     if st.button("Save the plan", type="primary", key="cb_plan_save"):
         _save_plan(ctx, project_id, request, answer, options)
 
@@ -203,7 +205,7 @@ def _save_plan(ctx, project_id, request, answer, options, provider=MANUAL, model
     except (qb.QuickBookError, bf.FactoryError) as exc:
         st.error(f"The plan was not saved. {exc}")
     else:
-        st.session_state.pop("cb_plan_answer", None)
+        forget(ctx, "cb_plan_answer", f"cb-plan:{project_id}")
         _flash(f"Plan saved: '{title}'. Next, write the chapters.")
 
 
@@ -281,7 +283,8 @@ def _step_write(ctx: AppContext, project_id: str, progress: qb.BookProgress) -> 
     st.markdown(f"**Copy this prompt into Claude** ({left} chapter(s) left)")
     st.caption(COPY_HELP + " If Claude stops partway, type 'continue' in Claude and paste everything together.")
     st.code(request.prompt, language=None, wrap_lines=True, height=220)
-    answer = st.text_area("Paste Claude's answer here", key="cb_write_answer", height=260)
+    answer = draft_text_area(ctx, "Paste Claude's answer here", key="cb_write_answer",
+                             scope=f"cb-write:{project_id}", height=260)
     if st.button("Save these chapters", type="primary", key="cb_write_save"):
         try:
             with session_scope(ctx.session_factory) as session:
@@ -289,7 +292,7 @@ def _step_write(ctx: AppContext, project_id: str, progress: qb.BookProgress) -> 
         except (qb.QuickBookError, bf.FactoryError, ms.ManuscriptError) as exc:
             st.error(f"Nothing was saved. {exc}")
             return
-        st.session_state.pop("cb_write_answer", None)
+        forget(ctx, "cb_write_answer", f"cb-write:{project_id}")
         st.session_state.pop(f"cb_ids_{project_id}", None)
         st.session_state["cb_batch"] = result
         st.rerun()
@@ -405,7 +408,8 @@ def _redo_chapters(ctx: AppContext, project_id: str, problems: list[tuple[int, s
         request = qb.chapters_request(session, project_id, ids, redo=redo)
     st.caption(COPY_HELP + " The new text replaces the old text of these chapters.")
     st.code(request.prompt, language=None, wrap_lines=True, height=220)
-    answer = st.text_area("Paste Claude's new answer here", key="cb_redo_answer", height=220)
+    answer = draft_text_area(ctx, "Paste Claude's new answer here", key="cb_redo_answer",
+                             scope=f"cb-redo:{project_id}", height=220)
     if st.button("Save the new text", type="primary", key="cb_redo_save"):
         try:
             with session_scope(ctx.session_factory) as session:
@@ -413,7 +417,7 @@ def _redo_chapters(ctx: AppContext, project_id: str, problems: list[tuple[int, s
         except (qb.QuickBookError, bf.FactoryError, ms.ManuscriptError) as exc:
             st.error(f"Nothing was saved. {exc}")
             return
-        st.session_state.pop("cb_redo_answer", None)
+        forget(ctx, "cb_redo_answer", f"cb-redo:{project_id}")
         st.session_state["cb_batch"] = result
         st.rerun()
 

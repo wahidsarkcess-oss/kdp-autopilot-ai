@@ -34,6 +34,7 @@ from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui.pages import STATUS_BADGE
 from kdp_autopilot.ui.research_pages import _flash, _show_flash
 from kdp_autopilot.ui import theme
+from kdp_autopilot.ui.drafts import draft_text_area, forget
 
 FACTORY_NOTE = (
     "Manual Claude mode: copy each prompt into Claude yourself and paste the answer back. No API key, no cost. "
@@ -215,14 +216,14 @@ def _pending(ctx: AppContext, project_id: str) -> None:
             st.caption("1. Copy this prompt (copy button at the top right) and paste it into a new Claude chat. "
                        "2. Paste Claude's whole answer below.")
             st.code(prompt, language=None, wrap_lines=True, height=220)
-            with st.form(f"answer_{rid}"):
-                pasted = st.text_area("Claude's answer", height=200, key=f"paste_{rid}")
-                ack = False
-                if locked and stage == GenerationStage.CHAPTER:
-                    ack = st.checkbox("The manuscript is approved. Add this as a new revision; the approved "
-                                      "version stays unchanged.", key=f"ack_{rid}")
-                submit = st.form_submit_button("Check and save answer", type="primary")
-            if submit:
+            # Not a form, so the pasted answer is kept as a draft as soon as the box loses focus.
+            pasted = draft_text_area(ctx, "Claude's answer", key=f"paste_{rid}", scope=f"factory-answer:{rid}",
+                                     height=200)
+            ack = False
+            if locked and stage == GenerationStage.CHAPTER:
+                ack = st.checkbox("The manuscript is approved. Add this as a new revision; the approved "
+                                  "version stays unchanged.", key=f"ack_{rid}")
+            if st.button("Check and save answer", type="primary", key=f"submit_{rid}"):
                 try:
                     with session_scope(ctx.session_factory) as session:
                         record = bf.submit_manual_answer(session, rid, pasted, acknowledge_locked=ack)
@@ -230,6 +231,7 @@ def _pending(ctx: AppContext, project_id: str) -> None:
                 except (bf.FactoryError, ms.ManuscriptError) as exc:
                     st.error(str(exc))
                 else:
+                    forget(ctx, f"paste_{rid}", f"factory-answer:{rid}")
                     if status == GenerationStatus.COMPLETED:
                         _flash(f"{STAGE_LABELS[stage]}: answer accepted.")
                     st.session_state["factory_error"] = f"{STAGE_LABELS[stage]}: {error} Ask again for a new prompt."
@@ -509,27 +511,32 @@ def _chapter_editor(ctx: AppContext, chapter_id: int, locked: bool) -> None:
         revisions = [(r.id, r.revision_no, r.source, r.word_count, r.validation_status, r.created_at, r.note)
                      for r in chapter.revisions]
         latest = ms.latest_revision(session, chapter_id)
+        latest_id = latest.id if latest else None
         content = latest.content if latest else f"# {chapter.title}\n\n"
         checks = latest.validation_json if latest else None
     st.caption(f"Target length: {target or 'not set'} words · {len(revisions)} revision(s)")
     if checks:
         with st.expander("Structure checks for the latest revision", expanded=False):
             _checks_view(checks)
-    with st.form(f"edit_{chapter_id}"):
-        new_text = st.text_area("Chapter text (Markdown)", content, height=420)
-        note = st.text_input("What changed (optional)", max_chars=500)
-        ack = st.checkbox("The manuscript is approved. Save this as a new revision; the approved version stays "
-                          "unchanged.") if locked else False
-        if st.form_submit_button("Save as new revision", type="primary"):
-            try:
-                with session_scope(ctx.session_factory) as session:
-                    rev = ms.add_revision(session, chapter_id, new_text, source=RevisionSource.OWNER_EDIT,
-                                          note=note, acknowledge_locked=ack)
-                    no = rev.revision_no
-            except ms.ManuscriptError as exc:
-                st.error(str(exc))
-            else:
-                _flash(f"Saved revision {no}.")
+    # Not a form, so edits are kept as a draft each time the box loses focus (see ui/drafts.py).
+    text_key, scope = f"edit_text_{chapter_id}", f"chapter-edit:{chapter_id}"
+    new_text = draft_text_area(ctx, "Chapter text (Markdown)", key=text_key, scope=scope, default=content,
+                               base=f"revision:{latest_id}", height=420)
+    note = st.text_input("What changed (optional)", max_chars=500, key=f"edit_note_{chapter_id}")
+    ack = st.checkbox("The manuscript is approved. Save this as a new revision; the approved version stays "
+                      "unchanged.", key=f"edit_ack_{chapter_id}") if locked else False
+    if st.button("Save as new revision", type="primary", key=f"edit_save_{chapter_id}"):
+        try:
+            with session_scope(ctx.session_factory) as session:
+                rev = ms.add_revision(session, chapter_id, new_text, source=RevisionSource.OWNER_EDIT,
+                                      note=note, acknowledge_locked=ack)
+                no = rev.revision_no
+        except ms.ManuscriptError as exc:
+            st.error(str(exc))
+        else:
+            forget(ctx, text_key, scope)
+            st.session_state.pop(f"edit_note_{chapter_id}", None)
+            _flash(f"Saved revision {no}.")
     if len(revisions) >= 2:
         with st.expander("Compare revisions", icon=":material/difference:"):
             nos = [r[1] for r in revisions]

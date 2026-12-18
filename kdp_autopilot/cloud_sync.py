@@ -9,7 +9,9 @@ its data in a second, **private** GitHub repository (the "data repository"):
   exactly like a backup file (hashes, SQLite integrity, schema version) and
   restores it before the database is opened.
 * **Save after changes.** Every database commit marks the data as changed. A
-  background thread waits until the changes settle and then saves a snapshot.
+  background thread waits until the changes settle (15 seconds, at most one
+  save every 30 seconds) and then saves a snapshot. After an approval or a
+  sign-out the app asks for a save at once (``save_soon``).
   Only files that changed are uploaded; an unchanged snapshot sends nothing.
 * **One snapshot, not a growing history.** Each save is a single commit with
   no parent, so the repository stays about the size of the data. Once a day
@@ -38,7 +40,6 @@ import atexit
 import base64
 import hashlib
 import json
-import shutil
 import sqlite3
 import tempfile
 import threading
@@ -65,9 +66,12 @@ API = "https://api.github.com"
 STATE_FILE = ".cloud-sync.json"
 POINT_PREFIX = "restore-"
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
-# Save this long after the last change, and not more often than every MIN_GAP seconds.
+# Save this long after the last change, and not more often than every MIN_GAP seconds. Phones lose a page
+# quickly (Safari drops a backgrounded tab, a free host restarts), so the gap is kept short.
 SETTLE_SECONDS = 15.0
-MIN_GAP_SECONDS = 120.0
+MIN_GAP_SECONDS = 30.0
+# After an important step (approval, sign-out) a save is asked for at once; this is the only wait left.
+URGENT_SECONDS = 2.0
 RETRY_SECONDS = 300.0
 PRIVACY_RECHECK_SECONDS = 3600.0
 MAX_BLOB_BYTES = 95 * 1024 * 1024  # GitHub refuses blobs of 100 MB and more
@@ -276,6 +280,7 @@ class CloudSync:
         self._changes = 0
         self._saved_changes = 0
         self._last_change = 0.0
+        self._urgent = False
         self._last_attempt = -1e12
         self._saving = False
         self._last_saved_at: datetime | None = None
@@ -304,6 +309,15 @@ class CloudSync:
         with self._state_lock:
             self._changes += 1
             self._last_change = self._clock()
+
+    def save_soon(self) -> None:
+        """Ask the background thread to save the pending changes now, without the usual waits.
+
+        Used after an approval or a sign-out, so the step is online within seconds. After a failed save the
+        retry wait still applies, so a broken token or network is not hammered.
+        """
+        with self._state_lock:
+            self._urgent = True
 
     def _state_path(self) -> Path:
         return self.settings.resolved_data_dir / STATE_FILE
@@ -446,6 +460,7 @@ class CloudSync:
                 raise CloudSyncError("The online copy was not loaded at start, so nothing is saved over it.")
             changes = self._changes
             self._last_attempt = self._clock()
+            self._urgent = False
             self._saving = True
             try:
                 written = self._save_locked(reason)
@@ -553,6 +568,8 @@ class CloudSync:
         if not self._loaded or not self.pending:
             return False
         now = self._clock()
+        if self._urgent and not self._last_error:
+            return now - self._last_attempt >= URGENT_SECONDS
         gap = RETRY_SECONDS if self._last_error else MIN_GAP_SECONDS
         return now - self._last_change >= SETTLE_SECONDS and now - self._last_attempt >= gap
 
@@ -617,6 +634,13 @@ def get_sync(settings: Settings, transport: Transport | None = None) -> CloudSyn
 
 def current_sync() -> CloudSync | None:
     return _instance
+
+
+def save_soon() -> None:
+    """Ask for an online save at once, if this copy saves online (does nothing on a PC)."""
+    sync = _instance
+    if sync is not None:
+        sync.save_soon()
 
 
 def reset_sync() -> None:

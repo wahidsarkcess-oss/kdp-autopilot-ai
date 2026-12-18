@@ -13,6 +13,7 @@ from datetime import date
 import streamlit as st
 from pydantic import ValidationError
 
+from kdp_autopilot import cloud_sync
 from kdp_autopilot.db.models import Project
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.domain.enums import (
@@ -416,6 +417,7 @@ def _approval_form(ctx: AppContext, project_id: str, snap, signed_in: bool) -> N
     except (pub.PublishingError, auth.AuthError) as exc:
         st.error(str(exc))
         return
+    cloud_sync.save_soon()  # online, the approval is saved within seconds
     _flash(f"Approved (approval {number}). Download the package and follow the checklist.")
 
 

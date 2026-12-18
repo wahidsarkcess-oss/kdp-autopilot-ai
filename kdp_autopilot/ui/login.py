@@ -11,9 +11,11 @@ session's memory on the server (the database keeps its SHA-256).
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 import streamlit as st
 
-from kdp_autopilot import APP_NAME
+from kdp_autopilot import APP_NAME, cloud_sync
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.services import owner_auth as auth
 from kdp_autopilot.services.bootstrap import AppContext
@@ -102,9 +104,39 @@ def sidebar_account(ctx: AppContext) -> None:
                        "owner password.")
             return
         st.caption(":material/verified_user: Signed in as the owner. You are signed out after 30 idle minutes.")
+        if line := online_status_line():
+            st.caption(line)
         if st.button("Sign out", key="gate_logout", icon=":material/logout:", width="stretch"):
             with session_scope(ctx.session_factory) as session:
                 auth.logout(session, token())
+            cloud_sync.save_soon()
             st.session_state.pop(TOKEN_KEY, None)
             st.session_state[NOTICE_KEY] = "Signed out."
             st.rerun()
+
+
+def _ago(when: datetime, now: datetime) -> str:
+    seconds = max(0, int((now - when).total_seconds()))
+    if seconds < 60:
+        return "just now"
+    if seconds < 3600:
+        return f"{seconds // 60} min ago"
+    return f"{seconds // 3600} h ago"
+
+
+def online_status_line(now: datetime | None = None) -> str | None:
+    """One line for the sidebar of every page: when the online copy was last saved (None on a PC)."""
+    sync = cloud_sync.current_sync()
+    if sync is None:
+        return None
+    status = sync.status()
+    now = now or datetime.now(timezone.utc)
+    if status.last_error:
+        return ":material/cloud_off: :red[Online copy not saved.] See Settings > Backups."
+    if status.saving:
+        return ":material/cloud_sync: Saving the online copy…"
+    if status.pending:
+        return ":material/cloud_upload: Changes are being saved online (within a minute)."
+    if status.last_saved_at is not None:
+        return f":material/cloud_done: Online copy saved {_ago(status.last_saved_at, now)}."
+    return ":material/cloud_done: Online copy is up to date."

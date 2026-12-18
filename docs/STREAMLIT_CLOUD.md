@@ -13,7 +13,8 @@ GitHub's private repositories are free.
   repository, `kdp-autopilot-data`:
   * it **loads** the saved copy when it starts;
   * it **saves** a new copy about 15 seconds after you change something
-    (at most every two minutes, and again when the app stops);
+    (at most every 30 seconds, and again when the app stops); after an
+    approval or a sign-out it saves within seconds;
   * the first save of each day is also kept as a **restore point** (seven
     days, on branches named `restore-monday` ... `restore-sunday`).
 * It refuses to save to a repository that is public, and it never saves over
@@ -79,7 +80,7 @@ has a **Save now** button and lists the restore points.
 2. Online: **Settings > Backups > Restore from a backup file**, pick the zip,
    type your owner password and `RESTORE`.
 3. Sign in again with your owner password. The restored data is saved to the
-   online copy within a couple of minutes.
+   online copy within a minute.
 
 The PC copy never reads or writes the online copy: the two are separate.
 
@@ -91,8 +92,15 @@ The PC copy never reads or writes the online copy: the two are separate.
   may be too heavy; make them in smaller batches if the app restarts during a
   build.
 * GitHub refuses single files over 95 MB; the app warns you if one is that big.
-* Changes made in the last minute or two before a crash may not be saved.
-  Use **Save now** after important work.
+* Changes made in the last 30 seconds or so before a crash may not be saved
+  online. The sidebar of every page says when the online copy was last saved;
+  use **Save now** after important work.
+* Text you paste from Claude, and edits in the chapter editor, are kept as a
+  **draft** each time you tap outside the box. If Safari reloads the page or
+  you sign in again, the text is put back (with a **Discard the draft**
+  button). Tap outside the box before you switch apps, so the text is sent.
+  The best-seller paste box is not kept: the app promises not to store pasted
+  Amazon text.
 
 ## If something goes wrong
 
