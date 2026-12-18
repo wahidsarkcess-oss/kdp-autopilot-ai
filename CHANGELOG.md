@@ -26,6 +26,12 @@ using the app; this file keeps the history.
   minutes, at most an hour; Save now is held while the rate limit lasts. A
   save never runs beside another one, and changes made during a save stay
   marked for the next one.
+- **No change left behind after a restart.** When the app restarts on the
+  same disk (after a crash or running out of memory) it now checks its data
+  against the online copy at the next save, so a change made just before the
+  stop is uploaded instead of waiting for the next change. If nothing
+  changed, nothing is sent. A start stopped by GitHub's rate limit changes
+  nothing and a reload tries again.
 - **Drafts need a live sign-in.** Streamlit runs a box's callback before the
   page's sign-in check, so the draft callbacks check the session themselves:
   an expired or signed-out tab neither keeps nor discards a draft, and says so.
@@ -47,7 +53,7 @@ using the app; this file keeps the history.
   it skips instead of ignoring them silently.
 - **SECURITY.md** checked again for this version.
 
-Tests: 909.
+Tests: 914.
 
 ## v0.14.0: run it online from an iPhone
 

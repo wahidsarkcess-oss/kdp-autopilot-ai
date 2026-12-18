@@ -636,3 +636,112 @@ def test_sidebar_explains_rate_limits_and_failures(tmp_path):
     line = online_status_line()
     assert "not saved (2 tries)" in line and "Next try at" in line
     ctx.engine.dispose()
+
+
+# --- restart and startup recovery (v0.14.1) -------------------------------------------------------
+
+def niche_names(ctx) -> list[str]:
+    with session_scope(ctx.session_factory) as s:
+        return sorted(s.scalars(select(Niche.name)).all())
+
+
+def test_restart_with_unsaved_change_uploads_it(tmp_path):
+    """The app changed data, then stopped before saving (crash, out of memory) and restarts on the same disk."""
+    fake = FakeGitHub()
+    ctx = start(tmp_path / "disk", fake)
+    ctx.sync.save()
+    add_niche(ctx, "Unsaved before the crash")
+    assert ctx.sync.pending
+    ctx.engine.dispose()
+    cloud_sync.reset_sync()  # the process dies: no save at exit
+
+    ctx = start(tmp_path / "disk", fake)
+    assert ctx.sync.status().start_result == "current"
+    assert ctx.sync.pending  # without the fix this was False and the change waited for an unrelated one
+    assert ctx.sync.save() is True
+    ctx.engine.dispose()
+
+    # A fresh server (the disk was wiped) loads the change from the online copy.
+    ctx = start(tmp_path / "fresh", fake)
+    assert ctx.sync.status().start_result == "loaded"
+    assert niche_names(ctx) == ["Unsaved before the crash"]
+    ctx.engine.dispose()
+
+
+def test_restart_without_changes_sends_nothing(tmp_path):
+    fake = FakeGitHub()
+    ctx = start(tmp_path, fake)
+    add_niche(ctx, "Saved")
+    ctx.sync.save()
+    ctx.engine.dispose()
+    cloud_sync.reset_sync()
+
+    ctx = start(tmp_path, fake)
+    assert ctx.sync.status().start_result == "current" and ctx.sync.pending
+    before = len(fake.calls)
+    assert ctx.sync.save() is False  # the snapshot matches the online copy
+    assert fake.calls[before:] == []  # not one request: compared locally before talking to GitHub
+    assert not ctx.sync.pending
+    ctx.engine.dispose()
+
+
+def test_startup_rate_limit_stops_safely_and_a_reload_recovers(tmp_path):
+    fake = FakeGitHub()
+    ctx = start(tmp_path / "first", fake)
+    add_niche(ctx, "Saved online")
+    ctx.sync.save()
+    head = fake.refs["main"]
+    ctx.engine.dispose()
+
+    cloud_sync.reset_sync()
+    settings = cloud_settings(tmp_path / "second")
+    sync = cloud_sync.get_sync(settings, transport=fake)
+    sync.github._pause = 0
+    fake.answer_next["GET"] = (429, {"retry-after": "60"}, "slow down")
+    with pytest.raises(cloud_sync.GitHubRateLimited, match="slow down"):
+        bootstrap(settings)
+    assert not settings.resolved_db_path.exists()  # nothing opened, so nothing can be saved over the copy
+    with pytest.raises(CloudSyncError, match="not loaded"):
+        sync.save()
+    assert fake.refs["main"] == head  # the online copy is unchanged
+
+    ctx = bootstrap(settings)  # the reload: Streamlit does not keep a failed start, so it runs again
+    assert ctx.sync is sync and ctx.sync.status().start_result == "loaded"
+    assert niche_names(ctx) == ["Saved online"]
+    ctx.engine.dispose()
+
+
+def test_rate_limit_halfway_through_the_download_leaves_nothing_half_restored(tmp_path):
+    fake = FakeGitHub()
+    ctx = start(tmp_path / "first", fake)
+    add_niche(ctx, "Saved online")
+    (ctx.settings.resolved_data_dir / "files").mkdir(exist_ok=True)
+    (ctx.settings.resolved_data_dir / "files" / "cover.png").write_bytes(b"\x89PNG generated cover")
+    ctx.sync.save()
+    head = fake.refs["main"]
+    ctx.engine.dispose()
+
+    cloud_sync.reset_sync()
+    settings = cloud_settings(tmp_path / "second")
+    sync = cloud_sync.get_sync(settings, transport=fake)
+    real = sync.github._transport
+    downloads = {"n": 0}
+
+    def limited(method, path, body, raw):
+        if method == "GET" and "/git/blobs/" in path:
+            downloads["n"] += 1
+            if downloads["n"] == 2:
+                return 403, b'{"message": "You have exceeded a secondary rate limit."}', {}
+        return real(method, path, body, raw)
+
+    sync.github._transport = limited
+    with pytest.raises(cloud_sync.GitHubRateLimited):
+        bootstrap(settings)
+    assert not settings.resolved_db_path.exists()
+    assert not (settings.resolved_data_dir / "files").exists()
+    assert fake.refs["main"] == head
+
+    ctx = bootstrap(settings)
+    assert niche_names(ctx) == ["Saved online"]
+    assert (settings.resolved_data_dir / "files" / "cover.png").read_bytes() == b"\x89PNG generated cover"
+    ctx.engine.dispose()

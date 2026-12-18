@@ -186,3 +186,34 @@ def test_online_copy_panel_saves_and_loads_a_restore_point(tmp_path, monkeypatch
     assert sync.pending  # the loaded copy becomes the saved copy at the next save
     sync.save()
     assert b"Mistake" not in fake.files()["database/kdp_autopilot.db"]
+
+
+def test_app_start_rate_limited_shows_a_plain_message_and_a_reload_recovers(tmp_path, monkeypatch):
+    """The whole app (app.py): GitHub rate-limits the start, the owner reloads, the saved copy comes back."""
+    from tests.conftest import PROJECT_ROOT
+
+    fake = FakeGitHub()
+    env = {"KDP_DATA_DIR": str(tmp_path / "data"), "KDP_CLOUD_MODE": "true", "KDP_SYNC_REPO": REPO,
+           "KDP_SYNC_TOKEN": "test-token", "KDP_OWNER_PASSWORD": PASSWORD}
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+    from kdp_autopilot.config import load_settings
+    settings = load_settings()
+    sync = cloud_sync.get_sync(settings, transport=fake)
+    sync.github._pause = 0
+    fake.answer_next["GET"] = (429, {"retry-after": "60"}, "slow down")
+
+    at = AppTest.from_file(str(PROJECT_ROOT / "app.py"), default_timeout=60)
+    at.run()
+    assert not at.exception, at.exception
+    assert any("could not start" in e.value and "slow down" in e.value for e in at.error)
+    assert any("Reload this page" in c.value for c in at.caption)
+    assert "slow down" not in str(fake.files())  # nothing was written online
+    assert not settings.resolved_db_path.exists()
+
+    at.run()  # the reload
+    assert not at.exception, at.exception
+    assert not at.error, [e.value for e in at.error]
+    assert sync.status().loaded
+    assert any(b.label == "Sign in" for b in at.button)
+    sync.stop_background()

@@ -450,8 +450,12 @@ class CloudSync:
             self._loaded = True
             self._start_result = result
             self._last_checked_at = _now()
-            if result == "empty":
-                self.mark_changed()  # the first save makes the online copy
+            if result in ("empty", "current"):
+                # "empty": the first save makes the online copy. "current": this disk's copy was last in step with
+                # the online one, but the app may have stopped (crash, out of memory) after changing it and before
+                # saving, and that change would otherwise wait for the next one. The next save compares the
+                # snapshot with the online copy first, so unchanged data sends nothing (not even a request).
+                self.mark_changed()
             self._write_state()
             log.info("Cloud data copy at start: %s (%s, branch %s)", result, self.github.repo, self.branch)
             return result
