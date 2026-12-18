@@ -526,7 +526,7 @@ def _csv_import(ctx: AppContext, niche_id: int) -> None:
         )
         st.download_button("Download a CSV template", _csv_template(), file_name="competitor-template.csv",
                            mime="text/csv", icon=":material/download:")
-    upload = st.file_uploader("CSV file (UTF-8, up to 2 MB)", type=["csv"], key=f"csv_{niche_id}")
+    upload = st.file_uploader("CSV file (UTF-8, up to 2 MB)", type=["csv"], key=f"csv_{niche_id}", max_upload_size=25)
     if upload is None:
         return
     data = upload.getvalue()

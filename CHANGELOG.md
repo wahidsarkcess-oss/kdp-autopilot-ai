@@ -3,6 +3,30 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.14.0: run it online from an iPhone
+
+- **Online copy of your data.** In cloud mode (`KDP_CLOUD_MODE=true`) the app
+  saves its database and files to a second, private GitHub repository about
+  15 seconds after each change and loads them back when it starts, because
+  free hosts such as Streamlit Community Cloud wipe local files on restart.
+  Only changed files are uploaded; each save replaces the last, so the
+  repository stays small, and the day's first save is kept as one of seven
+  daily restore points. It refuses a public repository, never saves over the
+  online copy after a failed load, and stops if another copy of the app saved
+  first. Uses only the Python standard library.
+- **Owner password from a secret.** `KDP_OWNER_PASSWORD` sets the owner
+  password at start when new or changed, so no setup code is needed online.
+  Changing the secret resets a forgotten password.
+- **Restore in the app.** Settings > Backups can restore an uploaded backup
+  file, and (online) load a restore point, after the owner password and the
+  word RESTORE. No command window needed, on a PC or online.
+- **Cloud-ready settings.** `.streamlit/config.toml` no longer sets the
+  listening address (the PC start scripts still choose this computer only);
+  uploads up to 200 MB are accepted only by the restore box, every other
+  upload box keeps 25 MB. Settings > Security shows the online copy's state.
+- New guide: [docs/STREAMLIT_CLOUD.md](docs/STREAMLIT_CLOUD.md). The PC
+  version works as before and never touches the online copy.
+
 ## v0.13.0: smarter best-seller research
 
 Built in seven phases, each tested before the next.

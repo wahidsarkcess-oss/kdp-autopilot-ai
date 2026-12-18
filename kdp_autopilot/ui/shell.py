@@ -8,6 +8,7 @@ import streamlit as st
 
 from kdp_autopilot import APP_NAME
 from kdp_autopilot.backup import heartbeat
+from kdp_autopilot.cloud_sync import CloudSyncError
 from kdp_autopilot.config import ConfigError
 from kdp_autopilot.db.migrations import MigrationError
 from kdp_autopilot.services.bootstrap import AppContext, bootstrap
@@ -66,8 +67,10 @@ def run() -> None:
     theme.apply()
     try:
         ctx = _get_context()
-    except (ConfigError, MigrationError) as exc:
+    except (ConfigError, MigrationError, CloudSyncError) as exc:
         st.error(f"KDP Autopilot AI could not start: {exc}")
+        if isinstance(exc, CloudSyncError):
+            st.caption("Your saved online copy was not changed. Reload this page to try again.")
         st.stop()
     heartbeat(ctx.settings)  # lets the restore command see that the app is in use
 

@@ -106,7 +106,7 @@ def _cover_design(ctx: AppContext, project_id: str, version_id: int) -> None:
     with st.expander("Upload a cover picture (optional)"):
         st.caption("PNG or JPEG, up to 25 MB. The picture is checked, re-saved without its metadata, and used on the "
                    "front cover. For print it should be at least 300 dpi at the cover size.")
-        upload = st.file_uploader("Picture", type=["png", "jpg", "jpeg"], key="cs_upload")
+        upload = st.file_uploader("Picture", type=["png", "jpg", "jpeg"], key="cs_upload", max_upload_size=25)
         if upload is not None and st.button("Store picture", key="cs_store"):
             try:
                 with session_scope(ctx.session_factory) as session:

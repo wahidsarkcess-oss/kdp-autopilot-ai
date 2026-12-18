@@ -63,6 +63,8 @@ def _environment_check(settings: Settings) -> HealthCheck:
 
 
 def _backup_check(settings: Settings, now: datetime | None = None) -> HealthCheck:
+    if settings.cloud_mode:
+        return _cloud_copy_check(settings)
     now = now or datetime.now(timezone.utc)
     items = list_backups(settings)
     if not items:
@@ -98,12 +100,32 @@ def _streamlit_check(root: Path = PROJECT_ROOT) -> HealthCheck:
         problems.append("static file serving is on")
     if client.get("showErrorDetails") not in ("none", "type"):
         problems.append("error details are shown in the browser")
-    if server.get("address") not in ("localhost", "127.0.0.1"):
+    # No address here means the start scripts choose it (this computer only) or the online host does.
+    if server.get("address") not in (None, "localhost", "127.0.0.1"):
         problems.append("the default address is not this computer only")
     if problems:
         return HealthCheck(name, CheckStatus.FAIL, "; ".join(problems) + ".")
-    return HealthCheck(name, CheckStatus.PASS, "Local-only by default, XSRF and CORS protection on, error details "
+    return HealthCheck(name, CheckStatus.PASS, "Local-only on a PC (set by the start scripts), XSRF and CORS protection on, error details "
                                                "hidden from the browser, no static file serving.")
+
+
+def _cloud_copy_check(settings: Settings) -> HealthCheck:
+    """Online: the data is kept in the private data repository, not in local backup files."""
+    from kdp_autopilot.cloud_sync import current_sync
+
+    name = "Online copy of your data"
+    sync = current_sync()
+    if sync is None or not settings.sync_enabled:
+        return HealthCheck(name, CheckStatus.NOT_EVALUABLE, "Shown while the app is running online.")
+    status = sync.status()
+    if not status.loaded:
+        return HealthCheck(name, CheckStatus.FAIL, "The saved copy was not loaded, so nothing is being saved.")
+    if status.last_error:
+        return HealthCheck(name, CheckStatus.FAIL, status.last_error)
+    when = f"{status.last_saved_at:%Y-%m-%d %H:%M} UTC" if status.last_saved_at else "not yet in this run"
+    return HealthCheck(name, CheckStatus.PASS,
+                       f"Saved to the private repository {status.repo} after each change. Last save: {when}."
+                       + (" A change is waiting to be saved." if status.pending else ""))
 
 
 def _cost_check(settings: Settings) -> HealthCheck:

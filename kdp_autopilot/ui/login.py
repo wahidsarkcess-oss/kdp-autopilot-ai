@@ -83,7 +83,9 @@ def render_gate(ctx: AppContext) -> None:
         with st.container(border=True, key="gate_card"):
             st.html('<div class="kdp-gate-brand"><span class="mark">&#128214;</span></div>')
             st.title(APP_NAME, anchor=False)
-            st.caption("Your private publishing studio for Amazon KDP. Everything stays on this computer.")
+            st.caption("Your private publishing studio for Amazon KDP. "
+                       + ("Your work is saved in your private GitHub repository." if ctx.settings.cloud_mode
+                          else "Everything stays on this computer."))
             if notice := st.session_state.get(NOTICE_KEY):
                 st.success(notice)
             if exists:

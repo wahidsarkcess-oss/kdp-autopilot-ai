@@ -90,9 +90,14 @@ reports:
 `scripts/run.sh --home-wifi` runs the readiness checks, prints the home
 network address and listens on the network.
 
-## 7. Away from home (not set up; your decision)
+## 7. Away from home
 
-These options exist but are **not** configured by this project. Each needs a
+* **Online, free (built in since v0.14.0).** Run the app on Streamlit
+  Community Cloud from a private repository, with your data saved to a second
+  private repository after each change. No computer needed. Steps:
+  [STREAMLIT_CLOUD.md](STREAMLIT_CLOUD.md).
+
+Other options exist but are **not** configured by this project. Each needs a
 decision from you, and some need an account.
 
 * **Private network app (recommended if you need it).** A free tool such as
@@ -114,3 +119,6 @@ decision from you, and some need an account.
 | `KDP_AUTO_BACKUP` | true | One automatic full backup a day at start. |
 | `KDP_BACKUP_KEEP` | 14 | Automatic and manual backups kept (safety backups from a restore are kept too). |
 | `KDP_EXTERNAL_AI_ENABLED` / `KDP_MAX_EXTERNAL_API_SPEND_USD` | false / 0 | Paid AI stays off and at $0. |
+| `KDP_OWNER_PASSWORD` | not set | Optional. Sets the owner password at start when new or changed (no setup code needed). |
+| `KDP_CLOUD_MODE` | false | Online hosting: see [STREAMLIT_CLOUD.md](STREAMLIT_CLOUD.md). Needs `KDP_SYNC_REPO`, `KDP_SYNC_TOKEN`, `KDP_OWNER_PASSWORD`. |
+| `KDP_SYNC_REPO` / `KDP_SYNC_TOKEN` / `KDP_SYNC_BRANCH` | not set / not set / main | Private data repository used only in cloud mode. |

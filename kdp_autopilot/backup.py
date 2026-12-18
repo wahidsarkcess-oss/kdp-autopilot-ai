@@ -59,7 +59,7 @@ HEARTBEAT_FILE = "app.heartbeat"
 HEARTBEAT_FRESH = timedelta(seconds=120)
 AUTO_INTERVAL = timedelta(hours=24)
 # Folders and files in the data folder that are never part of a backup.
-EXCLUDED_TOP = {"backups", "logs", HEARTBEAT_FILE}
+EXCLUDED_TOP = {"backups", "logs", HEARTBEAT_FILE, ".cloud-sync.json"}
 EXCLUDED_PREFIXES = ("restore-previous-", ".restore-staging-", ".backup-tmp-")
 MAX_ENTRIES = 200_000
 MAX_TOTAL_BYTES = 20 * 1024 ** 3  # 20 GB uncompressed

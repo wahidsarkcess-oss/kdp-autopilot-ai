@@ -263,7 +263,7 @@ def _imports(ctx: AppContext) -> None:
         col.download_button(f"Template: {SALES_REPORT_KIND_LABELS[kind]}", template_csv(kind),
                             file_name=f"{kind.value.lower()}_report_template.csv", mime="text/csv",
                             key=f"tpl_{kind.value}")
-    upload = st.file_uploader("Report CSV", type=["csv"], key="sales_upload")
+    upload = st.file_uploader("Report CSV", type=["csv"], key="sales_upload", max_upload_size=25)
     c1, c2 = st.columns(2)
     fmt_label = c1.selectbox("Format, if the file has no format column", list(FORMAT_CHOICES), key="sales_fmt")
     market = c2.selectbox("Marketplace, if the file has no marketplace column", ["Use the file"] + MARKETPLACES,
@@ -420,7 +420,7 @@ def _royalties(ctx: AppContext) -> None:
                 st.error(str(exc))
             else:
                 _flash("Payment saved.")
-    upload = st.file_uploader("Import payments from CSV", type=["csv"], key="pay_upload")
+    upload = st.file_uploader("Import payments from CSV", type=["csv"], key="pay_upload", max_upload_size=25)
     st.download_button("Payments template", payment_template_csv(), file_name="payments_template.csv",
                        mime="text/csv", key="pay_tpl")
     if upload is not None:
@@ -510,7 +510,7 @@ def _expenses(ctx: AppContext) -> None:
                 st.error(str(exc))
             else:
                 _flash("Expense saved.")
-    upload = st.file_uploader("Import expenses from CSV", type=["csv"], key="exp_upload")
+    upload = st.file_uploader("Import expenses from CSV", type=["csv"], key="exp_upload", max_upload_size=25)
     st.download_button("Expenses template", expense_template_csv(), file_name="expenses_template.csv",
                        mime="text/csv", key="exp_tpl")
     if upload is not None:

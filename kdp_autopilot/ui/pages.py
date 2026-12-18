@@ -287,16 +287,24 @@ DOWNLOAD_LIMIT = 500 * 1024 * 1024
 
 
 def _render_backups(ctx: AppContext) -> None:
+    from kdp_autopilot.ui import restore_panel
+
     settings = ctx.settings
     if notice := st.session_state.pop("backup_notice", None):
         st.success(notice)
-    st.caption(
-        "A full backup is one zip file with the database and every manuscript, cover, production and listing file. "
-        f"It is saved in {settings.full_backup_dir}. "
-        + (f"One is made automatically each day when the app starts; the newest {settings.backup_keep} are kept. "
-           if settings.auto_backup else "Automatic daily backups are off. ")
-        + "Backups hold your private work and are not encrypted, so keep copies somewhere private."
-    )
+    if settings.cloud_mode:
+        restore_panel.render_online_copy(ctx)
+        st.subheader("Backup files")
+        st.caption("Backup files made here stay on the online server only until it restarts. Download one to keep "
+                   "it on your phone or computer.")
+    else:
+        st.caption(
+            "A full backup is one zip file with the database and every manuscript, cover, production and listing file. "
+            f"It is saved in {settings.full_backup_dir}. "
+            + (f"One is made automatically each day when the app starts; the newest {settings.backup_keep} are "
+               "kept. " if settings.auto_backup else "Automatic daily backups are off. ")
+            + "Backups hold your private work and are not encrypted, so keep copies somewhere private."
+        )
     if st.button("Create a full backup now", type="primary", icon=":material/backup:"):
         try:
             path = backup.create_backup(settings, "manual")
@@ -341,10 +349,13 @@ def _render_backups(ctx: AppContext) -> None:
         if ready and ready[0] == chosen:
             st.download_button("Download the backup", ready[1], file_name=ready[0], mime="application/zip")
 
-    with st.expander("How to restore a backup"):
+    st.divider()
+    restore_panel.render_restore_upload(ctx)
+    if settings.cloud_mode:
+        return
+    with st.expander("Other way to restore: from a command window"):
         st.markdown(
-            "Restoring replaces the current database and files, so it is done on the computer running the app, "
-            "with the app stopped:\n\n"
+            "You can also restore on the computer running the app, with the app stopped:\n\n"
             "1. Close the window where the app is running and wait two minutes.\n"
             "2. On Windows, double-click `scripts\\windows\\restore.bat` and drag the backup file into the "
             "window, or run `python -m kdp_autopilot.backup_cli restore <backup file>`.\n"

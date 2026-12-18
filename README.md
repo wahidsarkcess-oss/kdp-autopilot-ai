@@ -5,9 +5,12 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.13.0.** All eight phases of the build specification are built,
-> plus smarter best-seller research (v0.13.0). The app runs on your own
-> computer; nothing is put online. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
+> **Status: v0.14.0.** All eight phases of the build specification are built,
+> plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
+> The app runs on your own computer, or free on Streamlit Community Cloud with
+> your data kept in a private GitHub repository
+> ([docs/STREAMLIT_CLOUD.md](docs/STREAMLIT_CLOUD.md)). See
+> [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
 > to install and use it on Windows and an iPhone, [SECURITY.md](SECURITY.md)
 > for the security audit and [CHANGELOG.md](CHANGELOG.md) for what changed in
 > each version.
@@ -363,6 +366,11 @@ python -m kdp_autopilot.backup_cli verify FILE     # check a backup
 python -m kdp_autopilot.backup_cli restore FILE    # stop the app first
 ```
 
+You can also restore without a command window: **Settings > Backups >
+Restore from a backup file**, pick the zip, then type the owner password and
+`RESTORE`. The file is checked first, your current data is backed up and
+moved aside, and you sign in again afterwards.
+
 Full backups are in `data/backups/full/`. Copy them to a USB drive or another
 computer regularly: a backup on the same disk does not help if the disk fails.
 Backups are not encrypted; keep them as private as the app itself.
@@ -464,6 +472,13 @@ address to open on the phone. Only do this on your own trusted network: the
 connection is plain HTTP, so others on the same Wi-Fi could read the traffic.
 Never forward a router port to the app.
 
+### Online, without your computer
+
+The app can run free on Streamlit Community Cloud from this private
+repository and keep your data in a second private repository, saved after
+each change and loaded on start. Steps you can follow on an iPhone:
+[docs/STREAMLIT_CLOUD.md](docs/STREAMLIT_CLOUD.md).
+
 ### Owner password
 
 On the first start the terminal (and `data/logs/`) shows a one-time owner
@@ -475,6 +490,10 @@ password from the computer that runs the app:
 ```bash
 python -m kdp_autopilot.owner_cli
 ```
+
+Or set `KDP_OWNER_PASSWORD` (environment, `.env` or online secret): the app
+sets the password from it at start when it is new or changed, with no setup
+code. A password changed later in the app is kept until the secret changes.
 
 ## Test
 
@@ -722,8 +741,10 @@ kdp_autopilot/
   makers/drawing.py          Simple shapes drawn to PDF and to screen pictures
   ui/maker_pages.py          Puzzle book and Journal and planner pages
   ui/login.py                Sign-in gate, first-time setup, sign-out
+  ui/restore_panel.py        Restore by upload, online copy and restore points (Settings > Backups)
   backup.py                  Full backups, checks, restore with roll-back, heartbeat
   backup_cli.py              Backup command line (create, list, verify, restore)
+  cloud_sync.py              Online mode: save to / load from the private data repository
   deploy_check.py            Readiness checks before opening the app to other devices
 scripts/windows/*.bat        Install, start, home Wi-Fi, backup, restore, password, checks
 scripts/run.sh               Start on macOS and Linux
@@ -732,14 +753,15 @@ tests/                       pytest suite
 .streamlit/config.toml       Hardened local-only server settings
 SECURITY.md                  Security audit and remaining risks
 docs/DEPLOYMENT.md           Windows, iPhone, backups, deployment choices
+docs/STREAMLIT_CLOUD.md      Running it online for free, with the data in a private repository
 ```
 
 UI, database, services, analytics and domain vocabulary are separate packages.
 
 ## Project status
 
-All eight phases of the build specification and the seven research phases of
-v0.13.0 are built and tested (856 tests). Putting the
-app online (reachable away from home) is deliberately not done: it needs your
-decision, and possibly an account with a hosting or private-network service.
-docs/DEPLOYMENT.md lists the choices and their risks.
+All eight phases of the build specification, the seven research phases of
+v0.13.0 and the online mode of v0.14.0 are built and tested (882 tests).
+The online mode is ready but deploying it is your step, from your own
+Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
+tried on the real Streamlit Community Cloud.

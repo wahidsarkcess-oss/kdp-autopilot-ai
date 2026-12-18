@@ -66,9 +66,18 @@ def test_no_page_is_built_before_the_sign_in_check():
 def test_streamlit_server_is_hardened():
     config = tomllib.loads((PROJECT_ROOT / ".streamlit" / "config.toml").read_text("utf-8"))
     server, client = config["server"], config["client"]
-    assert server["address"] == "localhost"
+    # The address is left to the start scripts (localhost) and online hosts; it is never opened up here.
+    assert server.get("address") in (None, "localhost")
     assert server["enableXsrfProtection"] is True and server["enableCORS"] is True
-    assert server["enableStaticServing"] is False and server["maxUploadSize"] <= 25
+    assert server["enableStaticServing"] is False and server["maxUploadSize"] <= 200
+    # Only the backup restore box takes large files; every other upload box keeps a 25 MB limit.
+    for path in (PACKAGE / "ui").glob("*.py"):
+        source = path.read_text("utf-8")
+        for start in [i for i in range(len(source)) if source.startswith("st.file_uploader(", i)]:
+            call = source[start:source.index(")", source.index("key=", start))]
+            assert "max_upload_size=" in call, path.name
+            if "restore_upload" not in call:
+                assert "max_upload_size=25" in call, path.name
     assert client["showErrorDetails"] == "none" and client["toolbarMode"] == "viewer"
     assert config["browser"]["gatherUsageStats"] is False
     assert deploy_check._streamlit_check().status == CheckStatus.PASS

@@ -12,17 +12,23 @@ cap is rejected unless external AI has been explicitly enabled.
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Mapping
 from decimal import Decimal
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+from pydantic import (BaseModel, ConfigDict, Field, SecretStr, ValidationError, field_validator,
+                      model_validator)
 
 ENV_PREFIX = "KDP_"
 DEFAULT_DB_FILENAME = "kdp_autopilot.db"
 SUPPORTED_MARKETPLACES = ("amazon.com",)
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
+_REPO_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}$")
+_BRANCH_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$")
+# Cloud mode turns these on or sets these values unless the setting is given on purpose.
+CLOUD_DEFAULTS = {"environment": "production", "auto_backup": False, "backup_keep": 3}
 
 
 class ConfigError(RuntimeError):
@@ -47,6 +53,32 @@ class Settings(BaseModel):
     # Phase 8: automatic full backup at start-up when the newest one is older than a day, and how many to keep.
     auto_backup: bool = True
     backup_keep: int = Field(default=14, ge=1, le=365)
+    # Online hosting (Streamlit Community Cloud): the data folder is not kept there, so a copy of the data is
+    # saved to a second, private GitHub repository after each change and loaded back when the app starts.
+    cloud_mode: bool = False
+    sync_repo: str | None = None
+    sync_token: SecretStr | None = None
+    sync_branch: str = "main"
+    # Optional owner password given as a secret. Applied at start-up when it is new or has changed.
+    owner_password: SecretStr | None = None
+
+    @field_validator("sync_repo")
+    @classmethod
+    def _valid_sync_repo(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip().removeprefix("https://github.com/").removesuffix(".git").strip("/")
+        if not _REPO_RE.match(value) or ".." in value:
+            raise ValueError("sync_repo must look like owner/repository-name")
+        return value
+
+    @field_validator("sync_branch")
+    @classmethod
+    def _valid_sync_branch(cls, value: str) -> str:
+        value = value.strip()
+        if not _BRANCH_RE.match(value) or ".." in value or value.endswith((".lock", "/")):
+            raise ValueError("sync_branch is not a valid branch name")
+        return value
 
     @field_validator("log_level")
     @classmethod
@@ -86,6 +118,23 @@ class Settings(BaseModel):
         if self.environment == "production" and not self.require_login:
             raise ValueError("require_login cannot be false when environment is production")
         return self
+
+    @model_validator(mode="after")
+    def _cloud_needs_sync(self) -> "Settings":
+        if not self.cloud_mode:
+            return self
+        missing = [name for name, value in (("KDP_SYNC_REPO", self.sync_repo), ("KDP_SYNC_TOKEN", self.sync_token),
+                                            ("KDP_OWNER_PASSWORD", self.owner_password)) if not value]
+        if missing:
+            raise ValueError("cloud mode needs these secrets: " + ", ".join(missing))
+        if self.environment != "production":
+            raise ValueError("cloud mode runs only with environment production")
+        return self
+
+    @property
+    def sync_enabled(self) -> bool:
+        """Saving to and loading from the private data repository happens only in cloud mode."""
+        return bool(self.cloud_mode and self.sync_repo and self.sync_token)
 
     # Derived paths -----------------------------------------------------
     @property
@@ -128,6 +177,10 @@ class Settings(BaseModel):
             "Sign-in required on every page": "yes" if self.require_login else "no (development only)",
             "Automatic daily backup at start": "on" if self.auto_backup else "off",
             "Full backups kept": str(self.backup_keep),
+            "Online (cloud) mode": "on" if self.cloud_mode else "off",
+            "Private data repository": (f"{self.sync_repo} (branch {self.sync_branch})"
+                                        if self.sync_enabled else "not used"),
+            "Owner sign-in set from a secret": "yes" if self.owner_password else "no",
         }
 
 
@@ -143,8 +196,15 @@ _FIELD_ENV = {
     "require_login": "REQUIRE_LOGIN",
     "auto_backup": "AUTO_BACKUP",
     "backup_keep": "BACKUP_KEEP",
+    "cloud_mode": "CLOUD_MODE",
+    "sync_repo": "SYNC_REPO",
+    "sync_token": "SYNC_TOKEN",
+    "sync_branch": "SYNC_BRANCH",
+    "owner_password": "OWNER_PASSWORD",
 }
-_BOOL_FIELDS = {"external_ai_enabled", "require_login", "auto_backup"}
+_BOOL_FIELDS = {"external_ai_enabled", "require_login", "auto_backup", "cloud_mode"}
+# Values that are never stripped, so a password with spaces at either end still works.
+_RAW_FIELDS = {"owner_password", "sync_token"}
 
 
 def read_env_file(path: Path) -> dict[str, str]:
@@ -179,11 +239,17 @@ def load_settings(env: Mapping[str, str] | None = None, env_file: Path | None = 
                 raise ConfigError(f"{ENV_PREFIX}{suffix} must be true or false")
             kwargs[field] = lowered in {"true", "1", "yes"}
         else:
-            kwargs[field] = raw
+            kwargs[field] = raw if field in _RAW_FIELDS else raw.strip()
+    if kwargs.get("cloud_mode"):
+        for field, value in CLOUD_DEFAULTS.items():
+            kwargs.setdefault(field, value)
     try:
         return Settings(**kwargs)
     except ValidationError as exc:
-        raise ConfigError(f"Invalid configuration: {exc}") from exc
+        # Never echo the values: a secret could be part of the error text.
+        problems = "; ".join(f"{'.'.join(str(p) for p in e['loc']) or 'settings'}: {e['msg']}"
+                             for e in exc.errors(include_input=False, include_url=False))
+        raise ConfigError(f"Invalid configuration: {problems}") from exc
 
 
 _settings: Settings | None = None

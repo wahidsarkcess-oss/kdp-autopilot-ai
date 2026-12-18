@@ -25,9 +25,12 @@ def test_no_hardcoded_secrets_in_source():
         assert not pattern.search(path.read_text(encoding="utf-8")), path
 
 
-# The only module allowed to open a network connection is the optional local
-# Ollama client, which refuses any host that is not loopback or private.
-NETWORK_ALLOWED = {PROJECT_ROOT / "kdp_autopilot" / "ai" / "ollama.py": {"urllib.request"}}
+# Only two modules may open a network connection: the optional local Ollama client, which refuses any
+# host that is not loopback or private, and the online-mode sync, which talks only to GitHub's API.
+NETWORK_ALLOWED = {
+    PROJECT_ROOT / "kdp_autopilot" / "ai" / "ollama.py": {"urllib.request"},
+    PROJECT_ROOT / "kdp_autopilot" / "cloud_sync.py": {"urllib.request"},
+}
 
 
 def test_no_network_calls_in_code():
@@ -61,6 +64,17 @@ def test_amazon_links_are_only_built_in_the_url_parser():
             assert "amazon.com/" not in path.read_text(encoding="utf-8"), path
 
 
+def test_cloud_sync_talks_only_to_github():
+    source = (PROJECT_ROOT / "kdp_autopilot" / "cloud_sync.py").read_text(encoding="utf-8")
+    assert re.findall(r"https?://[\w.-]+", source.split('"""', 2)[2]) == ["https://api.github.com"]
+    assert "urlopen(request" in source and "API + path" in source
+
+
 def test_streamlit_binds_to_localhost_by_default():
+    # The address is left out of config.toml so online hosts can choose it; on a PC the start scripts
+    # make the app listen on this computer only.
     config = (PROJECT_ROOT / ".streamlit" / "config.toml").read_text(encoding="utf-8")
-    assert 'address = "localhost"' in config
+    assert 'address = "0.0.0.0"' not in config
+    start = (PROJECT_ROOT / "scripts" / "windows" / "start.bat").read_text(encoding="utf-8")
+    assert "--server.address localhost" in start
+    assert "ADDRESS=localhost" in (PROJECT_ROOT / "scripts" / "run.sh").read_text(encoding="utf-8")

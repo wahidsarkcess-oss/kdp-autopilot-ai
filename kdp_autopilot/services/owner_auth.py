@@ -167,6 +167,29 @@ def set_password_locally(session: Session, password: str) -> OwnerAccount:
     return owner
 
 
+SECRET_APPLIED_KEY = "owner.secret_password_hash"
+
+
+def apply_password_secret(session: Session, password: str) -> bool:
+    """Use the password given as a secret (KDP_OWNER_PASSWORD) when it is new or has changed.
+
+    The secret sets the owner password the first time and whenever the secret itself changes. A password
+    changed later in the app is kept until the secret changes again, so changing the secret is also the
+    way to reset a forgotten password. Returns True when the password was set.
+    """
+    row = session.scalar(select(UserSetting).where(UserSetting.key == SECRET_APPLIED_KEY))
+    if row is not None and owner_exists(session) and verify_secret(password, row.value):
+        return False
+    set_password_locally(session, password)
+    if row is None:
+        session.add(UserSetting(key=SECRET_APPLIED_KEY, value=hash_secret(password)))
+    else:
+        row.value = hash_secret(password)
+    session.flush()
+    record_audit(session, "owner_password_set_from_secret", actor=OWNER, entity_type="owner")
+    return True
+
+
 def locked_for(owner: OwnerAccount) -> timedelta | None:
     until = _aware(owner.locked_until)
     if until is not None and until > _now():

@@ -186,7 +186,8 @@ def _comparison_library(ctx: AppContext) -> None:
                               format_func=COMPARISON_RIGHTS_LABELS.get)
         source = st.text_input("Source note (optional)", key="og_cmp_source")
         text = st.text_area("Text", height=160, key="og_cmp_text")
-        upload = st.file_uploader("Or upload a .txt or .md file", type=["txt", "md"], key="og_cmp_upload")
+        upload = st.file_uploader("Or upload a .txt or .md file", type=["txt", "md"],
+            key="og_cmp_upload", max_upload_size=25)
         if st.form_submit_button("Add to library"):
             try:
                 with session_scope(ctx.session_factory) as session:

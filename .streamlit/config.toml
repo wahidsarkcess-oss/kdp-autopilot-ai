@@ -1,10 +1,14 @@
-# Hardened defaults (Phase 8). The app listens on this computer only.
+# Hardened defaults (Phase 8). On a PC the start scripts (scripts\windows\start.bat and
+# scripts/run.sh) make the app listen on this computer only (--server.address localhost).
+# The address is not set here because online hosts such as Streamlit Community Cloud choose
+# their own; setting it here can stop the app from starting there.
 # To reach it from an iPhone on your home Wi-Fi use scripts\windows\start-home-wifi.bat,
 # which checks the owner password and sign-in first (see docs/DEPLOYMENT.md).
 [server]
-address = "localhost"
 headless = true
-maxUploadSize = 25
+# Upload limit in MB. Only "Restore from a backup file" accepts files this large; every
+# other upload box sets its own 25 MB limit.
+maxUploadSize = 200
 enableXsrfProtection = true
 enableCORS = true
 enableStaticServing = false
