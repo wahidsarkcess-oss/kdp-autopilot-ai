@@ -90,3 +90,33 @@ def test_env_file_comments_quotes_and_export(tmp_path):
     }
     settings = load_settings(env={}, env_file=env_file)
     assert settings.log_level == "WARNING" and settings.backup_keep == 14  # empty value keeps the default
+
+
+def _cloud_env(**extra):
+    env = {
+        "KDP_CLOUD_MODE": "true",
+        "KDP_SYNC_REPO": "someone/kdp-autopilot-data",
+        "KDP_SYNC_TOKEN": "github_pat_example",
+        "KDP_OWNER_PASSWORD": "harbour-lantern-42",
+    }
+    env.update(extra)
+    return env
+
+
+def test_sync_token_is_trimmed_of_pasted_spaces_and_newlines():
+    settings = load_settings(env=_cloud_env(KDP_SYNC_TOKEN="  github_pat_example \n"))
+    assert settings.sync_token is not None
+    assert settings.sync_token.get_secret_value() == "github_pat_example"
+
+
+def test_owner_password_keeps_its_spaces_when_the_token_is_trimmed():
+    settings = load_settings(env=_cloud_env(KDP_SYNC_TOKEN=" github_pat_example ",
+                                            KDP_OWNER_PASSWORD="  harbour-lantern-42  "))
+    assert settings.owner_password.get_secret_value() == "  harbour-lantern-42  "
+    assert settings.sync_token.get_secret_value() == "github_pat_example"
+
+
+def test_sync_token_that_is_only_spaces_counts_as_missing():
+    with pytest.raises(ConfigError) as err:
+        load_settings(env=_cloud_env(KDP_SYNC_TOKEN="   "))
+    assert "KDP_SYNC_TOKEN" in str(err.value)

@@ -266,8 +266,13 @@ def _github_problem(status: int, payload: bytes, repo: str) -> str:
     except (ValueError, UnicodeDecodeError, AttributeError):
         detail = ""
     if status == 401:
-        return ("GitHub did not accept the token in KDP_SYNC_TOKEN. Make a new token and paste it in the app's "
-                "secrets.")
+        # GitHub's own reason ("Bad credentials", "Requires authentication") tells a wrong or expired token apart
+        # from one that never arrived. GitHub never repeats the token in it; it is still cut short and kept to
+        # plain printable characters before it is shown.
+        reason = "".join(ch for ch in detail if ch.isprintable())[:120].strip()
+        said = f" (GitHub said: {reason})" if reason else ""
+        return (f"GitHub did not accept the token in KDP_SYNC_TOKEN{said}. Check that the token has not expired "
+                "and was pasted whole, or make a new token and paste it in the app's secrets.")
     if status in (403, 404):
         return (f"The token cannot reach the data repository {repo} (GitHub answered {status}). Check KDP_SYNC_REPO "
                 "and that the token has Contents: Read and write for that repository.")
