@@ -17,6 +17,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.logging_setup import get_logger
 from kdp_autopilot.services import drafts
+from kdp_autopilot.services import owner_auth as auth
 from kdp_autopilot.services.bootstrap import AppContext
 
 log = get_logger("ui.drafts")
@@ -35,8 +36,34 @@ def _start_key(key: str) -> str:
     return f"{key}__draft_start"
 
 
+SIGNED_OUT_KEEP = ("You were signed out, so this text was not kept as a draft. Sign in again, then tap outside "
+                   "the box to keep it.")
+SIGNED_OUT_DISCARD = "You were signed out, so the draft was not discarded. Sign in again first."
+
+
+def _signed_in(ctx: AppContext) -> bool:
+    """A live owner session for this browser tab (always true when sign-in is switched off, in development).
+
+    Streamlit runs a widget's callback before the page script, so before the sign-in gate in ``ui/shell.py``.
+    The callbacks therefore check the session themselves: an expired or signed-out tab never writes or deletes.
+    """
+    if not ctx.settings.require_login:
+        return True
+    from kdp_autopilot.ui.kdp_pages import TOKEN_KEY  # here, not at the top: kdp_pages imports pages using drafts
+
+    try:
+        with session_scope(ctx.session_factory) as session:
+            return auth.current_session(session, st.session_state.get(TOKEN_KEY)) is not None
+    except SQLAlchemyError as exc:
+        log.error("Could not check the sign-in for a draft: %s", exc)
+        return False
+
+
 def _autosave(ctx: AppContext, key: str, scope: str, default: str, base: str | None) -> None:
     restored, saved, error = _keys(key)
+    if not _signed_in(ctx):
+        st.session_state[error] = SIGNED_OUT_KEEP
+        return
     text = st.session_state.get(key) or ""
     try:
         with session_scope(ctx.session_factory) as session:
@@ -59,6 +86,9 @@ def _autosave(ctx: AppContext, key: str, scope: str, default: str, base: str | N
 
 
 def _discard(ctx: AppContext, key: str, scope: str, default: str) -> None:
+    if not _signed_in(ctx):
+        st.session_state[_keys(key)[2]] = SIGNED_OUT_DISCARD
+        return
     with session_scope(ctx.session_factory) as session:
         drafts.clear_draft(session, scope)
     st.session_state[key] = default

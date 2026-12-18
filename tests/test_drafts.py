@@ -13,8 +13,11 @@ from kdp_autopilot.domain.enums import RevisionSource
 from kdp_autopilot.services import book_factory as bf
 from kdp_autopilot.services import drafts
 from kdp_autopilot.services import manuscripts as ms
+from kdp_autopilot.services import owner_auth as auth
 from kdp_autopilot.services.bootstrap import bootstrap
+from kdp_autopilot.ui.kdp_pages import TOKEN_KEY
 from tests.book_data import seed_scored_niche
+from tests.kdp_flow import PASSWORD
 from tests.test_book_factory import build_to_briefs, write_all
 
 EDITOR = """
@@ -48,6 +51,23 @@ def widget(elements, label):
 
 def ok(at: AppTest) -> AppTest:
     assert not at.exception, at.exception
+    return at
+
+
+def sign_in(ctx) -> str:
+    """The owner signs in; returns the session token a browser tab would hold."""
+    with session_scope(ctx.session_factory) as s:
+        if not auth.owner_exists(s):
+            auth.set_password_locally(s, PASSWORD)
+    with session_scope(ctx.session_factory) as s:
+        return auth.login(s, PASSWORD).token
+
+
+def app(script: str, ctx, *, token: str | None = "new") -> AppTest:
+    """A new browser session (a reload, or another device), signed in unless ``token`` is None."""
+    at = AppTest.from_string(script, default_timeout=60)
+    if token is not None:
+        at.session_state[TOKEN_KEY] = sign_in(ctx) if token == "new" else token
     return at
 
 
@@ -93,14 +113,14 @@ def test_limits_and_damaged_drafts(env):
 
 def test_chapter_edit_survives_a_lost_page_and_can_be_discarded(env):
     written_book(env)
-    at = ok(AppTest.from_string(EDITOR, default_timeout=30).run())
+    at = ok(app(EDITOR, env).run())
     original = widget(at.text_area, BOX).value
     widget(at.text_area, BOX).input(original + "\n\nAn unsaved owner sentence.").run()
     ok(at)
     assert any("Draft kept automatically" in c.value for c in at.caption)
 
     # The page is lost (Safari reload, sign-in again): a new session puts the text back.
-    at = ok(AppTest.from_string(EDITOR, default_timeout=30).run())
+    at = ok(app(EDITOR, env).run())
     assert widget(at.text_area, BOX).value.endswith("An unsaved owner sentence.")
     assert any("was put back" in c.value for c in at.caption)
     widget(at.button, "Discard the draft").click().run()
@@ -112,7 +132,7 @@ def test_chapter_edit_survives_a_lost_page_and_can_be_discarded(env):
 
 def test_saving_the_chapter_removes_its_draft(env):
     written_book(env)
-    at = ok(AppTest.from_string(EDITOR, default_timeout=30).run())
+    at = ok(app(EDITOR, env).run())
     box = widget(at.text_area, BOX)
     box.input(box.value + "\n\nKept for real this time.").run()
     widget(at.button, "Save as new revision").click().run()
@@ -125,7 +145,7 @@ def test_saving_the_chapter_removes_its_draft(env):
 
 def test_editor_shows_newer_saved_text_instead_of_stale_text(env):
     pid = written_book(env)
-    at = ok(AppTest.from_string(EDITOR, default_timeout=30).run())
+    at = ok(app(EDITOR, env).run())
     with session_scope(env.session_factory) as s:
         chapter = bf.get_project(s, pid).manuscript.chapters[0]
         latest = ms.latest_revision(s, chapter.id).content
@@ -136,11 +156,73 @@ def test_editor_shows_newer_saved_text_instead_of_stale_text(env):
 
 
 def test_pasted_plan_answer_survives_a_new_session(env):
-    at = ok(AppTest.from_string(CREATE, default_timeout=60).run())
+    at = ok(app(CREATE, env).run())
     widget(at.text_input, "Topic").input("Small garden ponds").run()
     widget(at.checkbox, "Write the book without a market score").check().run()
     widget(at.button, "Start this book").click().run()
     ok(at)
     widget(at.text_area, "Paste Claude's answer here").input("{ half of Claude's plan").run()
-    at = ok(AppTest.from_string(CREATE, default_timeout=60).run())
+    at = ok(app(CREATE, env).run())
     assert widget(at.text_area, "Paste Claude's answer here").value == "{ half of Claude's plan"
+
+
+# --- signed-out tabs never write or delete drafts --------------------------------------------------
+
+def test_expired_session_does_not_keep_a_draft(env):
+    written_book(env)
+    token = sign_in(env)
+    at = ok(app(EDITOR, env, token=token).run())
+    with session_scope(env.session_factory) as s:
+        auth.logout(s, token)  # the session ends (sign-out elsewhere, idle timeout, password change)
+    box = widget(at.text_area, BOX)
+    box.input(box.value + "\n\nTyped after the session ended.").run()
+    ok(at)
+    with session_scope(env.session_factory) as s:
+        assert drafts.draft_scopes(s) == []
+    assert any("signed out" in w.value for w in at.warning)
+
+
+def test_tab_that_never_signed_in_does_not_keep_a_draft(env):
+    written_book(env)
+    at = ok(app(EDITOR, env, token=None).run())
+    box = widget(at.text_area, BOX)
+    box.input(box.value + "\n\nNo session at all.").run()
+    with session_scope(env.session_factory) as s:
+        assert drafts.draft_scopes(s) == []
+
+
+def test_signed_out_tab_cannot_discard_a_draft(env):
+    written_book(env)
+    token = sign_in(env)
+    at = ok(app(EDITOR, env, token=token).run())
+    box = widget(at.text_area, BOX)
+    box.input(box.value + "\n\nWorth keeping.").run()
+    ok(at)
+    with session_scope(env.session_factory) as s:
+        assert len(drafts.draft_scopes(s)) == 1
+        auth.logout(s, token)
+    widget(at.button, "Discard the draft").click().run()
+    ok(at)
+    with session_scope(env.session_factory) as s:
+        scopes = drafts.draft_scopes(s)
+        assert len(scopes) == 1 and drafts.load_draft(s, scopes[0]).text.endswith("Worth keeping.")
+    assert any("not discarded" in w.value for w in at.warning)
+
+    # Signed in again (same tab), discarding works.
+    at.session_state[TOKEN_KEY] = sign_in(env)
+    at.run()
+    widget(at.button, "Discard the draft").click().run()
+    ok(at)
+    with session_scope(env.session_factory) as s:
+        assert drafts.draft_scopes(s) == []
+
+
+def test_development_mode_without_sign_in_still_keeps_drafts(env, tmp_path):
+    written_book(env)
+    from kdp_autopilot.ui import drafts as ui_drafts
+
+    class NoLogin:
+        settings = Settings(environment="test", data_dir=tmp_path / "data", require_login=False)
+        session_factory = env.session_factory
+
+    assert ui_drafts._signed_in(NoLogin())

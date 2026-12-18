@@ -23,6 +23,8 @@ class FakeGitHub:
         self.calls: list[tuple[str, str]] = []
         self.uploads = 0
         self.fail_next: dict[str, int] = {}  # method -> status to return once
+        # method -> (status, headers, message) to return once, with headers (rate limits)
+        self.answer_next: dict[str, tuple[int, dict[str, str], str]] = {}
         if readme:
             self.commit_files({"README.md": b"Private data for KDP Autopilot AI\n"}, branch="main")
 
@@ -45,10 +47,13 @@ class FakeGitHub:
         return {path: self.blobs[sha] for path, sha in tree.items()}
 
     # the transport
-    def __call__(self, method: str, path: str, body: dict | None, raw: bool) -> tuple[int, bytes]:
+    def __call__(self, method: str, path: str, body: dict | None, raw: bool):
         self.calls.append((method, path))
         if method in self.fail_next:
             return self.fail_next.pop(method), b'{"message": "forced failure"}'
+        if method in self.answer_next:
+            status, headers, message = self.answer_next.pop(method)
+            return status, json.dumps({"message": message}).encode(), headers
         prefix = f"/repos/{self.repo}"
         if not path.startswith(prefix):
             return 404, b'{"message": "Not Found"}'

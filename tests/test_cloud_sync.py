@@ -446,3 +446,193 @@ def test_sidebar_line_says_when_the_online_copy_was_saved(tmp_path):
     add_niche(ctx, "Pending")
     assert "being saved online" in online_status_line()
     ctx.engine.dispose()
+
+
+# --- GitHub rate limits, backoff and overlapping saves (v0.14.1) ---------------------------------
+
+SECONDARY = "You have exceeded a secondary rate limit. Please wait a few minutes before you try again."
+
+
+def synced(tmp_path, fake):
+    """A loaded sync with a controllable clock, saved once so later saves start from a clean state."""
+    clock = Clock()
+    settings = cloud_settings(tmp_path)
+    sync = CloudSync(settings, transport=fake, clock=clock)
+    sync.github._pause = 0
+    cloud_sync._instance = sync
+    ctx = bootstrap(settings)
+    sync.stop_background()
+    sync.save()
+    return ctx, sync, clock
+
+
+def test_rate_limit_answers_are_recognised():
+    wait = cloud_sync._rate_limit_wait
+    assert wait(429, b"{}", {"retry-after": "120"}) == 120.0
+    assert wait(429, b"{}", {}) == -1.0  # a rate limit without a time
+    assert wait(403, json.dumps({"message": SECONDARY}).encode(), {}) == -1.0
+    assert wait(403, b'{"message": "API rate limit exceeded"}', {"x-ratelimit-remaining": "0",
+                                                                    "x-ratelimit-reset": "1300"}, now=1000) == 300.0
+    assert wait(403, b'{"message": "Resource not accessible by personal access token"}', {}) is None
+    assert wait(404, b"{}", {"retry-after": "5"}) is None
+    assert wait(500, b"{}", {}) is None
+
+
+def test_rate_limit_is_not_retried_at_once_and_honours_retry_after(tmp_path):
+    fake = FakeGitHub()
+    ctx, sync, clock = synced(tmp_path, fake)
+    add_niche(ctx, "Busy day")
+    fake.answer_next["POST"] = (429, {"retry-after": "600"}, "Too many requests")
+    before = len(fake.calls)
+    clock.now += 1000
+    assert sync.due() and not sync.save_if_due()
+    assert [c for c in fake.calls[before:] if c[0] == "POST"] == [("POST", f"/repos/{REPO}/git/blobs")]  # one try
+    status = sync.status()
+    assert status.rate_limited and status.failures == 1 and status.next_try_at is not None
+    assert "slow down" in status.last_error and "600 seconds" in status.last_error
+    assert "token" not in status.last_error  # not mistaken for a missing permission
+    sync.save_soon()  # an approval: still waits for GitHub
+    clock.now += cloud_sync.RETRY_SECONDS  # the normal first wait (60 s) is not enough: GitHub asked 600
+    assert not sync.due()
+    clock.now += 600
+    assert sync.due() and sync.save_if_due() and not sync.pending
+    status = sync.status()
+    assert not status.rate_limited and status.failures == 0 and status.last_error is None
+    ctx.engine.dispose()
+
+
+def test_failures_back_off_exponentially_up_to_an_hour(tmp_path):
+    fake = FakeGitHub()
+    ctx, sync, clock = synced(tmp_path, fake)
+    add_niche(ctx, "Waiting")
+    clock.now += 1000
+    waits = []
+    for _ in range(8):
+        fake.answer_next["POST"] = (403, {}, SECONDARY)
+        start = clock.now
+        assert sync.due() and not sync.save_if_due()
+        while not sync.due():
+            clock.now += 1
+        waits.append(clock.now - start)
+    assert waits == [60, 120, 240, 480, 960, 1920, 3600, 3600]
+    assert sync.status().rate_limited
+    assert sync.save_if_due() and sync.status().failures == 0
+    ctx.engine.dispose()
+
+
+def test_other_failures_back_off_too_and_report_plainly(tmp_path):
+    fake = FakeGitHub()
+    ctx, sync, clock = synced(tmp_path, fake)
+    add_niche(ctx, "Token expired")
+    clock.now += 1000
+    fake.fail_next["POST"] = 401
+    assert not sync.save_if_due()
+    status = sync.status()
+    assert not status.rate_limited and "token" in status.last_error
+    clock.now += cloud_sync.RETRY_SECONDS - 1
+    assert not sync.due()
+    clock.now += 1
+    assert sync.save_if_due()
+    ctx.engine.dispose()
+
+
+def test_draft_only_changes_use_the_longer_gap(tmp_path):
+    from kdp_autopilot.services import drafts
+
+    fake = FakeGitHub()
+    ctx, sync, clock = synced(tmp_path, fake)
+    with session_scope(ctx.session_factory) as s:
+        drafts.save_draft(s, "chapter-edit:1", "Typing on a phone")
+    assert sync.pending and not sync.pending_real
+    clock.now += cloud_sync.MIN_GAP_SECONDS + cloud_sync.SETTLE_SECONDS
+    assert not sync.due()  # a real change would be saved by now; a draft waits longer
+    clock.now += cloud_sync.DRAFT_GAP_SECONDS - cloud_sync.MIN_GAP_SECONDS
+    assert sync.due() and sync.save_if_due()
+
+    # Typing for an hour (a draft change every 10 s) makes at most one save every DRAFT_GAP seconds.
+    saves = 0
+    for i in range(360):
+        with session_scope(ctx.session_factory) as s:
+            drafts.save_draft(s, "chapter-edit:1", f"Typing on a phone {i}")
+        clock.now += 10
+        saves += sync.save_if_due()
+    assert saves <= 3600 / cloud_sync.DRAFT_GAP_SECONDS
+    assert 60 <= cloud_sync.DRAFT_GAP_SECONDS <= 120
+
+    # A real change (a niche) is saved on the short gap even while drafts are pending.
+    clock.now += cloud_sync.DRAFT_GAP_SECONDS
+    sync.save_if_due()
+    with session_scope(ctx.session_factory) as s:
+        drafts.save_draft(s, "chapter-edit:1", "More typing")
+        s.add(Niche(name="Real work"))
+    assert sync.pending_real
+    clock.now += cloud_sync.MIN_GAP_SECONDS + cloud_sync.SETTLE_SECONDS
+    assert sync.due()
+    ctx.engine.dispose()
+
+
+def test_discarding_a_draft_is_draft_only_too(tmp_path):
+    from kdp_autopilot.services import drafts
+
+    fake = FakeGitHub()
+    ctx, sync, clock = synced(tmp_path, fake)
+    with session_scope(ctx.session_factory) as s:
+        drafts.save_draft(s, "cb-plan:1", "Half a plan")
+    clock.now += 1000
+    assert sync.save_if_due()
+    with session_scope(ctx.session_factory) as s:
+        drafts.clear_draft(s, "cb-plan:1")
+    assert sync.pending and not sync.pending_real
+    ctx.engine.dispose()
+
+
+def test_overlapping_saves_never_run_together_and_keep_later_changes(tmp_path):
+    import threading
+
+    fake = FakeGitHub()
+    ctx, sync, clock = synced(tmp_path, fake)
+    add_niche(ctx, "Before the save")
+    clock.now += 1000
+    entered, release = threading.Event(), threading.Event()
+    real_transport = sync.github._transport
+
+    def slow(method, path, body, raw):
+        if method == "POST" and path.endswith("/git/commits"):
+            entered.set()
+            release.wait(10)
+        return real_transport(method, path, body, raw)
+
+    sync.github._transport = slow
+    worker = threading.Thread(target=sync.save_if_due)
+    worker.start()
+    assert entered.wait(10)
+    commits_before = len([c for c in fake.calls if c[1].endswith("/git/commits")])
+    assert not sync.save_if_due()  # a save is running: no second one queued behind it
+    add_niche(ctx, "During the save")  # changed while the first save runs
+    release.set()
+    worker.join(10)
+    # Only the running save made a commit (it is recorded once it is let through); none was added beside it.
+    assert len([c for c in fake.calls if c[1].endswith("/git/commits")]) == commits_before + 1
+    assert sync.pending  # the change made during the save is not marked saved
+    clock.now += 1000
+    assert sync.save_if_due() and not sync.pending
+    ctx.engine.dispose()
+
+
+def test_sidebar_explains_rate_limits_and_failures(tmp_path):
+    from kdp_autopilot.ui.login import online_status_line
+
+    fake = FakeGitHub()
+    ctx, sync, clock = synced(tmp_path, fake)
+    add_niche(ctx, "Pending")
+    clock.now += 1000
+    fake.answer_next["POST"] = (429, {"retry-after": "300"}, "slow down")
+    sync.save_if_due()
+    line = online_status_line()
+    assert "slow down" in line and "Next try at" in line and "token" not in line
+    clock.now += 300
+    fake.fail_next["POST"] = 401
+    sync.save_if_due()
+    line = online_status_line()
+    assert "not saved (2 tries)" in line and "Next try at" in line
+    ctx.engine.dispose()

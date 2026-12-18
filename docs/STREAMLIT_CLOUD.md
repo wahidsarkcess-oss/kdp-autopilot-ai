@@ -13,8 +13,13 @@ GitHub's private repositories are free.
   repository, `kdp-autopilot-data`:
   * it **loads** the saved copy when it starts;
   * it **saves** a new copy about 15 seconds after you change something
-    (at most every 30 seconds, and again when the app stops); after an
-    approval or a sign-out it saves within seconds;
+    (at most every 30 seconds, every 90 seconds when only drafts changed,
+    and again when the app stops); after an approval or a sign-out it saves
+    within seconds;
+  * if a save fails it tries again after 1, 2, 4 ... minutes (at most an
+    hour). If GitHub says the app is saving too often (its rate limit), the
+    app waits as long as GitHub asks and the sidebar says so; your changes
+    stay on the server meanwhile;
   * the first save of each day is also kept as a **restore point** (seven
     days, on branches named `restore-monday` ... `restore-sunday`).
 * It refuses to save to a repository that is public, and it never saves over
@@ -100,7 +105,8 @@ The PC copy never reads or writes the online copy: the two are separate.
   you sign in again, the text is put back (with a **Discard the draft**
   button). Tap outside the box before you switch apps, so the text is sent.
   The best-seller paste box is not kept: the app promises not to store pasted
-  Amazon text.
+  Amazon text. Drafts are kept only while you are signed in; after a sign-out
+  the box says the text was not kept, and you sign in again to keep it.
 
 ## If something goes wrong
 

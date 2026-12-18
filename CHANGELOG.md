@@ -17,6 +17,18 @@ using the app; this file keeps the history.
   change and at most every 30 seconds (was 2 minutes). Approving a book or
   signing out asks for a save at once. The sidebar of every page says when
   the online copy was last saved.
+- **Gentle on GitHub.** When only drafts changed, the online copy is saved at
+  most every 90 seconds, which keeps a long writing session well inside
+  GitHub's write limits. GitHub's rate-limit answers (429, or 403 about a
+  rate limit) are recognised instead of being reported as a token problem:
+  the app waits as long as GitHub asks (Retry-After or the limit's reset
+  time) and the sidebar says so. Every failed save backs off 1, 2, 4 ...
+  minutes, at most an hour; Save now is held while the rate limit lasts. A
+  save never runs beside another one, and changes made during a save stay
+  marked for the next one.
+- **Drafts need a live sign-in.** Streamlit runs a box's callback before the
+  page's sign-in check, so the draft callbacks check the session themselves:
+  an expired or signed-out tab neither keeps nor discards a draft, and says so.
 - **Pasted text shown safely.** Titles, notes and plans from pasted best-seller
   lists, CSV files and Claude's answers are shown exactly as typed. A title
   with `*`, `#` or `:red[...]` no longer changes the formatting, and Markdown
@@ -35,7 +47,7 @@ using the app; this file keeps the history.
   it skips instead of ignoring them silently.
 - **SECURITY.md** checked again for this version.
 
-Tests: 897.
+Tests: 909.
 
 ## v0.14.0: run it online from an iPhone
 

@@ -132,7 +132,13 @@ def online_status_line(now: datetime | None = None) -> str | None:
     status = sync.status()
     now = now or datetime.now(timezone.utc)
     if status.last_error:
-        return ":material/cloud_off: :red[Online copy not saved.] See Settings > Backups."
+        retry = f" Next try at {status.next_try_at:%H:%M} UTC." if status.next_try_at else " Trying again soon."
+        if status.rate_limited:
+            return (":material/hourglass_top: :orange[GitHub asked the app to slow down.] Your changes are kept and "
+                    "saved online when it allows." + retry)
+        tries = f" ({status.failures} tries)" if status.failures > 1 else ""
+        return (f":material/cloud_off: :red[Online copy not saved{tries}.]" + retry
+                + " Details in Settings > Backups.")
     if status.saving:
         return ":material/cloud_sync: Saving the online copy…"
     if status.pending:

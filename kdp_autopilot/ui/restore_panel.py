@@ -105,7 +105,12 @@ def render_online_copy(ctx: AppContext) -> None:
     c2.metric("Waiting to save", "yes" if status.pending else "no")
     if status.last_error:
         st.error(status.last_error)
-    if st.button("Save now", icon=":material/cloud_upload:"):
+        if status.next_try_at:
+            st.caption(f"Next automatic try at {status.next_try_at:%H:%M} UTC ({status.failures} failed in a row).")
+    # While GitHub's rate limit holds, a manual save would only be refused again and make the wait longer.
+    held = status.rate_limited and status.next_try_at is not None
+    if st.button("Save now", icon=":material/cloud_upload:", disabled=held,
+                 help="Not while GitHub's rate limit holds; the app tries again by itself." if held else None):
         try:
             written = sync.save(reason="saved by the owner")
         except CloudSyncError as exc:

@@ -10,8 +10,10 @@ its data in a second, **private** GitHub repository (the "data repository"):
   restores it before the database is opened.
 * **Save after changes.** Every database commit marks the data as changed. A
   background thread waits until the changes settle (15 seconds, at most one
-  save every 30 seconds) and then saves a snapshot. After an approval or a
-  sign-out the app asks for a save at once (``save_soon``).
+  save every 30 seconds; every 90 seconds when only drafts changed) and then
+  saves a snapshot. After an approval or a sign-out the app asks for a save
+  at once (``save_soon``). A failed save is tried again after 1, 2, 4 ...
+  minutes (at most an hour), or later if GitHub's rate limit says so.
   Only files that changed are uploaded; an unchanged snapshot sends nothing.
 * **One snapshot, not a growing history.** Each save is a single commit with
   no parent, so the repository stays about the size of the data. Once a day
@@ -51,7 +53,7 @@ import zipfile
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from kdp_autopilot import __version__
@@ -67,12 +69,19 @@ STATE_FILE = ".cloud-sync.json"
 POINT_PREFIX = "restore-"
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 # Save this long after the last change, and not more often than every MIN_GAP seconds. Phones lose a page
-# quickly (Safari drops a backgrounded tab, a free host restarts), so the gap is kept short.
+# quickly (Safari drops a backgrounded tab, a free host restarts), so the gap is kept short for real work.
 SETTLE_SECONDS = 15.0
 MIN_GAP_SECONDS = 30.0
+# Drafts (text kept while typing, services/drafts.py) change often and each save uploads the whole database, so
+# when only drafts changed the copy is saved at most every DRAFT_GAP seconds. GitHub limits how many writes an
+# app may make (about 500 an hour); this keeps a busy writing session well inside that.
+DRAFT_GAP_SECONDS = 90.0
 # After an important step (approval, sign-out) a save is asked for at once; this is the only wait left.
 URGENT_SECONDS = 2.0
-RETRY_SECONDS = 300.0
+# After a failed save: wait RETRY_SECONDS, then twice as long after each further failure, up to MAX_BACKOFF.
+# When GitHub says how long to wait (Retry-After, or the time its rate limit resets) that is used if longer.
+RETRY_SECONDS = 60.0
+MAX_BACKOFF_SECONDS = 3600.0
 PRIVACY_RECHECK_SECONDS = 3600.0
 MAX_BLOB_BYTES = 95 * 1024 * 1024  # GitHub refuses blobs of 100 MB and more
 _SNAPSHOT_KINDS = (MANIFEST, DB_PREFIX, FILES_PREFIX)
@@ -88,9 +97,46 @@ class GitHubError(CloudSyncError):
         self.status = status
 
 
+class GitHubRateLimited(GitHubError):
+    """GitHub asked the app to slow down (HTTP 429, or 403 with a rate-limit answer)."""
+
+    def __init__(self, status: int, retry_after: float | None):
+        wait = f" It asked to wait {int(retry_after)} seconds." if retry_after else ""
+        super().__init__(status, "GitHub asked the app to slow down (rate limit)." + wait
+                         + " Nothing was lost; the app waits before it tries GitHub again.")
+        self.retry_after = retry_after
+
+
 # --- talking to GitHub --------------------------------------------------------------------------
 
-Transport = Callable[[str, str, "dict | None", bool], tuple[int, bytes]]
+# transport(method, path, body, raw) -> (status, payload) or (status, payload, headers). Headers (names in lower
+# case) are optional so a simple transport still works; they let the app honour GitHub's Retry-After.
+Transport = Callable[[str, str, "dict | None", bool], "tuple[int, bytes] | tuple[int, bytes, dict[str, str]]"]
+
+
+def _rate_limit_wait(status: int, payload: bytes, headers: dict[str, str], now: float | None = None) -> float | None:
+    """Seconds GitHub asked to wait when this answer is a rate limit; -1.0 when it is one without a time; else None.
+
+    GitHub answers a rate limit with 429, or with 403 and either ``x-ratelimit-remaining: 0`` (primary limit) or a
+    message about a (secondary) rate limit. A 403 for missing access is not a rate limit.
+    """
+    if status not in (403, 429):
+        return None
+    try:
+        message = str(json.loads(payload.decode("utf-8")).get("message", "")).lower()
+    except (ValueError, UnicodeDecodeError, AttributeError):
+        message = ""
+    limited = (status == 429 or headers.get("x-ratelimit-remaining") == "0" or "rate limit" in message
+               or "retry-after" in headers)
+    if not limited:
+        return None
+    retry_after = headers.get("retry-after", "").strip()
+    if retry_after.isdigit():
+        return float(retry_after)
+    reset = headers.get("x-ratelimit-reset", "").strip()
+    if reset.isdigit():
+        return max(0.0, float(reset) - (time.time() if now is None else now))
+    return -1.0
 
 
 def urllib_transport(token: str, timeout: float = 60.0) -> Transport:
@@ -107,9 +153,10 @@ def urllib_transport(token: str, timeout: float = 60.0) -> Transport:
             request.add_header("Content-Type", "application/json")
         try:
             with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 (fixed https host)
-                return response.status, response.read()
+                return response.status, response.read(), {k.lower(): v for k, v in response.headers.items()}
         except urllib.error.HTTPError as exc:
-            return exc.code, exc.read()
+            headers = {k.lower(): v for k, v in exc.headers.items()} if exc.headers else {}
+            return exc.code, exc.read(), headers
 
     return call
 
@@ -133,10 +180,16 @@ class GitHub:
         last: Exception | None = None
         for attempt in range(self._retries + 1):
             try:
-                status, payload = self._transport(method, f"/repos/{self.repo}{path}", body, raw)
+                answer = self._transport(method, f"/repos/{self.repo}{path}", body, raw)
             except (OSError, TimeoutError) as exc:  # network trouble: try again
                 last = exc
             else:
+                status, payload = answer[0], answer[1]
+                headers = answer[2] if len(answer) > 2 else {}
+                wait = _rate_limit_wait(status, payload, headers)
+                if wait is not None:
+                    # Never retried here: retrying at once is what GitHub forbids. CloudSync waits and tries later.
+                    raise GitHubRateLimited(status, wait if wait >= 0 else None)
                 if status in ok or status < 500:
                     return status, payload
                 last = GitHubError(status, f"GitHub answered {status}")
@@ -235,6 +288,9 @@ class SyncStatus:
     last_saved_at: datetime | None
     last_checked_at: datetime | None
     last_error: str | None
+    rate_limited: bool = False  # the last failure was GitHub's rate limit
+    next_try_at: datetime | None = None  # when the next save may be tried after a failure
+    failures: int = 0  # failed saves in a row
 
 
 @dataclass(frozen=True)
@@ -281,6 +337,12 @@ class CloudSync:
         self._saved_changes = 0
         self._last_change = 0.0
         self._urgent = False
+        # Changes that are more than drafts (books, research, settings, approvals) get the short gap.
+        self._real_changes = 0
+        self._saved_real_changes = 0
+        self._failures = 0
+        self._retry_at = -1e12  # clock time before which no save is tried after a failure
+        self._rate_limited = False
         self._last_attempt = -1e12
         self._saving = False
         self._last_saved_at: datetime | None = None
@@ -296,18 +358,30 @@ class CloudSync:
 
     # --- state --------------------------------------------------------------------------------
     def status(self) -> SyncStatus:
+        next_try = None
+        if self._failures and self._retry_at > self._clock():
+            next_try = _now() + timedelta(seconds=self._retry_at - self._clock())
         return SyncStatus(enabled=True, repo=self.github.repo, branch=self.branch, start_result=self._start_result,
                           loaded=self._loaded, pending=self.pending, saving=self._saving,
                           last_saved_at=self._last_saved_at, last_checked_at=self._last_checked_at,
-                          last_error=self._last_error)
+                          last_error=self._last_error, rate_limited=self._rate_limited, next_try_at=next_try,
+                          failures=self._failures)
 
     @property
     def pending(self) -> bool:
         return self._changes != self._saved_changes
 
-    def mark_changed(self) -> None:
+    @property
+    def pending_real(self) -> bool:
+        """Changes other than drafts are waiting to be saved."""
+        return self._real_changes != self._saved_real_changes
+
+    def mark_changed(self, *, draft_only: bool = False) -> None:
+        """Note a database change. ``draft_only`` when the commit only kept drafts (they get a longer gap)."""
         with self._state_lock:
             self._changes += 1
+            if not draft_only:
+                self._real_changes += 1
             self._last_change = self._clock()
 
     def save_soon(self) -> None:
@@ -458,27 +532,43 @@ class CloudSync:
         with self._lock:
             if not self._loaded:
                 raise CloudSyncError("The online copy was not loaded at start, so nothing is saved over it.")
-            changes = self._changes
+            with self._state_lock:
+                changes, real_changes = self._changes, self._real_changes
             self._last_attempt = self._clock()
             self._urgent = False
             self._saving = True
             try:
                 written = self._save_locked(reason)
             except CloudSyncError as exc:
-                self._last_error = str(exc)
-                log.error("Saving the online copy failed: %s", exc)
+                self._failed(exc)
                 raise
             except (OSError, sqlite3.Error, ValueError, KeyError) as exc:
-                self._last_error = f"Saving the online copy failed: {exc}"
-                log.error(self._last_error)
-                raise CloudSyncError(self._last_error) from exc
+                error = CloudSyncError(f"Saving the online copy failed: {exc}")
+                self._failed(error)
+                raise error from exc
             finally:
                 self._saving = False
             with self._state_lock:
+                # Only what was counted before the snapshot is marked saved; later changes stay pending.
                 self._saved_changes = max(self._saved_changes, changes)
+                self._saved_real_changes = max(self._saved_real_changes, real_changes)
             self._last_error = None
+            self._failures = 0
+            self._rate_limited = False
+            self._retry_at = -1e12
             self._last_checked_at = _now()
             return written
+
+    def _failed(self, exc: CloudSyncError) -> None:
+        """Remember a failed save and when to try again: exponential backoff, or longer if GitHub asked."""
+        self._failures += 1
+        self._last_error = str(exc)
+        self._rate_limited = isinstance(exc, GitHubRateLimited)
+        wait = min(RETRY_SECONDS * 2 ** (self._failures - 1), MAX_BACKOFF_SECONDS)
+        if isinstance(exc, GitHubRateLimited) and exc.retry_after:
+            wait = max(wait, min(exc.retry_after, MAX_BACKOFF_SECONDS))
+        self._retry_at = self._clock() + wait
+        log.error("Saving the online copy failed (%s in a row, next try in %d s): %s", self._failures, wait, exc)
 
     def _save_locked(self, reason: str) -> bool:
         with tempfile.TemporaryDirectory(prefix="kdp-cloud-save-") as tmp:
@@ -568,18 +658,27 @@ class CloudSync:
         if not self._loaded or not self.pending:
             return False
         now = self._clock()
-        if self._urgent and not self._last_error:
+        if self._failures:
+            return now >= self._retry_at  # backing off after a failure: not even an urgent save goes sooner
+        if self._urgent:
             return now - self._last_attempt >= URGENT_SECONDS
-        gap = RETRY_SECONDS if self._last_error else MIN_GAP_SECONDS
+        gap = MIN_GAP_SECONDS if self.pending_real else DRAFT_GAP_SECONDS
         return now - self._last_change >= SETTLE_SECONDS and now - self._last_attempt >= gap
 
     def save_if_due(self) -> bool:
+        """Save when due. Never waits behind a save that is already running (it would only queue a second one)."""
         if not self.due():
             return False
+        if not self._lock.acquire(blocking=False):
+            return False
         try:
+            if not self.due():  # another save finished while this one checked
+                return False
             return self.save(reason="change")
         except CloudSyncError:
             return False
+        finally:
+            self._lock.release()
 
     def start_background(self, interval: float = 5.0) -> None:
         if self._thread is not None and self._thread.is_alive():
@@ -652,23 +751,39 @@ def reset_sync() -> None:
         _instance = None
 
 
+def _only_drafts(objects) -> bool:
+    """True when every changed row is a kept draft (``user_settings`` key ``draft:...``)."""
+    from kdp_autopilot.db.models import UserSetting
+    from kdp_autopilot.services.drafts import PREFIX
+
+    return all(isinstance(o, UserSetting) and (o.key or "").startswith(PREFIX) for o in objects)
+
+
 def watch_sessions(session_factory, sync: CloudSync) -> None:
-    """Mark the data as changed after every database commit that wrote something."""
+    """Mark the data as changed after every database commit that wrote something.
+
+    A commit that only kept drafts is marked ``draft_only``, so it is saved online on the longer draft gap.
+    """
     from sqlalchemy import event
 
     def after_flush(session, _context) -> None:
         session.info["kdp_wrote"] = True
+        if not _only_drafts([*session.new, *session.dirty, *session.deleted]):
+            session.info["kdp_real_write"] = True
 
     def after_commit(session) -> None:
+        real = session.info.pop("kdp_real_write", False)
         if session.info.pop("kdp_wrote", False):
-            sync.mark_changed()
+            sync.mark_changed(draft_only=not real)
 
     def after_rollback(session) -> None:
         session.info.pop("kdp_wrote", None)
+        session.info.pop("kdp_real_write", None)
 
     def do_orm_execute(state) -> None:
-        if state.is_update or state.is_delete or state.is_insert:
+        if state.is_update or state.is_delete or state.is_insert:  # bulk statements: never only drafts
             state.session.info["kdp_wrote"] = True
+            state.session.info["kdp_real_write"] = True
 
     event.listen(session_factory, "after_flush", after_flush)
     event.listen(session_factory, "after_commit", after_commit)
