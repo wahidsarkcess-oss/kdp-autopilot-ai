@@ -257,6 +257,32 @@ def test_bad_token_message_is_plain_and_has_no_token(tmp_path):
     assert "KDP_SYNC_TOKEN" in str(err.value) and TOKEN not in str(err.value)
 
 
+def test_bad_token_message_includes_githubs_reason_but_never_the_token(tmp_path):
+    fake = FakeGitHub()
+    fake.answer_next["GET"] = (401, {}, "Bad credentials")
+    settings = cloud_settings(tmp_path)
+    cloud_sync.get_sync(settings, transport=fake)
+    with pytest.raises(CloudSyncError) as err:
+        bootstrap(settings)
+    message = str(err.value)
+    assert "KDP_SYNC_TOKEN" in message
+    assert "(GitHub said: Bad credentials)" in message
+    assert TOKEN not in message
+
+
+def test_bad_token_message_without_a_reason_from_github_stays_plain():
+    message = cloud_sync._github_problem(401, b"not json", "someone/kdp-autopilot-data")
+    assert "KDP_SYNC_TOKEN" in message and "GitHub said" not in message
+
+
+def test_bad_token_reason_is_cut_short_and_kept_printable():
+    payload = json.dumps({"message": "Bad\ncredentials\x1b[31m" + "x" * 500}).encode()
+    message = cloud_sync._github_problem(401, payload, "someone/kdp-autopilot-data")
+    assert "\n" not in message and "\x1b" not in message
+    assert "GitHub said: Badcredentials[31m" in message
+    assert len(message) < 400
+
+
 def test_passing_server_errors_are_retried(tmp_path):
     fake = FakeGitHub()
     sync = CloudSync(cloud_settings(tmp_path), transport=fake)

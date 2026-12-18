@@ -205,8 +205,9 @@ _FIELD_ENV = {
     "owner_password": "OWNER_PASSWORD",
 }
 _BOOL_FIELDS = {"external_ai_enabled", "require_login", "auto_backup", "cloud_mode"}
-# Values that are never stripped, so a password with spaces at either end still works.
-_RAW_FIELDS = {"owner_password", "sync_token"}
+# Values that are never stripped, so a password with spaces at either end still works. The sync token is stripped
+# like other settings: GitHub tokens never contain spaces, and a space pasted around one makes GitHub refuse it.
+_RAW_FIELDS = {"owner_password"}
 
 
 def _env_value(raw: str) -> str:
