@@ -37,32 +37,59 @@ KIND_LABELS = {WRITTEN: "Written book", COLORING: "Coloring book", PUZZLE: "Puzz
                JOURNAL: "Journal or planner"}
 KIND_ICONS = {COLORING: ":material/brush:", PUZZLE: ":material/extension:", JOURNAL: ":material/menu_book:"}
 TOKEN_KEY = "owner_session_token"
+# A "Next" button on another page leaves (kind, book id) under these keys; the page opens on that book.
+OPEN_BOOK_KEYS = {"kdp-listing-builder": "lb_open_book", "publishing-manager": "pm_open_book"}
 
 
-def book_kind(ctx: AppContext, key: str, *, has_written: bool) -> str:
+def open_book_button(page_key: str, label: str, kind: str, book_id: str, *, key: str) -> None:
+    """A button that opens the KDP Listing Builder or the Publishing Manager on this book, with no menu or
+    "Which book?" choice to make (plain text where the menu isn't built, as in tests)."""
+    nav = st.session_state.get("_nav_pages") or {}
+    if page_key not in nav:
+        st.caption(f"→ {label}")
+        return
+    if st.button(label, key=key, type="primary", icon=":material/arrow_forward:", width="stretch"):
+        st.session_state[OPEN_BOOK_KEYS[page_key]] = (kind, book_id)
+        st.switch_page(nav[page_key])
+
+
+def book_kind(ctx: AppContext, key: str, *, has_written: bool, open_key: str | None = None) -> str:
     """'Which book?' choice, shown only when there are coloring books, puzzle books or journals. The first of
-    those is preselected when there is no written book to work on."""
+    those is preselected when there is no written book to work on, or the kind of the book a "Next" button
+    asked for (``open_key``)."""
     with session_scope(ctx.session_factory) as session:
         present = {cs.kind_of(b).key for b in cs.list_books(session)}
     kinds = [WRITTEN] + [k for k in MADE_KINDS if k in present]
+    index = 0 if has_written else 1
+    wanted = st.session_state.get(open_key) if open_key else None
+    if wanted and wanted[0] in kinds:
+        index = kinds.index(wanted[0])
+        st.session_state.pop(key, None)  # a choice left from an earlier visit must not win over the button
+    elif wanted:
+        st.session_state.pop(open_key, None)  # that book is gone
     if len(kinds) == 1:
         return WRITTEN
-    return st.radio("Which book?", kinds, index=0 if has_written else 1, horizontal=True, key=key,
-                    format_func=KIND_LABELS.get)
+    return st.radio("Which book?", kinds, index=index, horizontal=True, key=key, format_func=KIND_LABELS.get)
 
 
 def _key(base: str, kind: str) -> str:
     return base if kind == COLORING else f"{base}_{kind}"
 
 
-def _pick_book(ctx: AppContext, key: str, kind: str) -> str | None:
+def _pick_book(ctx: AppContext, key: str, kind: str, open_key: str | None = None) -> str | None:
     with session_scope(ctx.session_factory) as session:
         options = [(b.id, f"{b.title} · {PUBLICATION_STATUS_LABELS[cp.status_of(session, b.id)]}")
                    for b in cs.list_books(session, kind)]
+    wanted = st.session_state.pop(open_key, None) if open_key else None
     if not options:
         return None
+    ids = [i for i, _ in options]
+    index = 0
+    if wanted and wanted[0] == kind and wanted[1] in ids:
+        index = ids.index(wanted[1])
+        st.session_state.pop(_key(key, kind), None)
     names = dict(options)
-    return st.selectbox(KIND_LABELS[kind], [i for i, _ in options], key=_key(key, kind), format_func=names.get)
+    return st.selectbox(KIND_LABELS[kind], ids, index=index, key=_key(key, kind), format_func=names.get)
 
 
 def _none_yet(kind: str) -> None:
@@ -87,7 +114,7 @@ def _token() -> str | None:
 # --- KDP Listing Builder ------------------------------------------------------------------------
 
 def render_coloring_listing(ctx: AppContext, kind: str = COLORING) -> None:
-    book_id = _pick_book(ctx, "lbc_book", kind)
+    book_id = _pick_book(ctx, "lbc_book", kind, OPEN_BOOK_KEYS["kdp-listing-builder"])
     if book_id is None:
         _none_yet(kind)
         return
@@ -144,12 +171,28 @@ def render_coloring_listing(ctx: AppContext, kind: str = COLORING) -> None:
                                file_name=f"listing-{saved['no']}-metadata.json", mime="application/json",
                                key="lbc_dl_meta")
         if not any(c.blocks_approval for c in saved["checks"]) and not saved["stale"]:
-            st.success(f"Next: open **Publishing Manager**, choose **{KIND_LABELS[kind]}** and approve it there.")
+            st.success("This listing is ready. Next, approve the book with your password.")
+            open_book_button("publishing-manager", "Next: approve it in Publishing Manager", kind, book_id,
+                             key=f"lbc_next_{book_id}")
+
+
+def price_line(rules, paper, pages: int, price: float | None) -> str:
+    """What a paperback earns at ``price``, with the printing cost and KDP's minimum price (estimates from the
+    saved listing rules; KDP shows the real figures)."""
+    from kdp_autopilot.listing.rules import minimum_paperback_price, paperback_royalty, printing_cost
+
+    tail = (f"printing about ${printing_cost(rules, paper, pages):.2f} · KDP minimum about "
+            f"${minimum_paperback_price(rules, paper, pages):.2f} for {pages} pages (estimates from your listing "
+            "rules; KDP shows the real figures).")
+    if not price:
+        return tail[0].upper() + tail[1:]
+    royalty = paperback_royalty(rules, price, paper, pages)
+    earn = (f"At ${price:.2f} you earn about ${royalty:.2f} per sale" if royalty > 0 else
+            f"At ${price:.2f} you would earn nothing per sale: raise the price")
+    return f"{earn} · {tail}"
 
 
 def _listing_form(ctx: AppContext, book_id: str, start: ColoringListingData, facts, rules, seed: str) -> None:
-    from kdp_autopilot.listing.rules import minimum_paperback_price, printing_cost
-
     ai_values = [a.value for a in AIDisclosure]
     with st.form(f"lbc_form_{seed}"):
         st.text_input("Title (from the book)", facts.title, disabled=True)
@@ -176,9 +219,7 @@ def _listing_form(ctx: AppContext, book_id: str, start: ColoringListingData, fac
         st.markdown(f"**Paperback price** ({rules.marketplace}, {rules.currency}). This book is sold as a "
                     "paperback only.")
         price = st.number_input("Paperback price", 0.0, 1000.0, float(start.paperback_price or 0.0), step=0.5)
-        st.caption(f"{facts.page_count} pages: printing about ${printing_cost(rules, facts.paper, facts.page_count):.2f}, "
-                   f"minimum price about ${minimum_paperback_price(rules, facts.paper, facts.page_count):.2f} "
-                   "(your rules; KDP shows the real figures).")
+        st.caption(price_line(rules, facts.paper, facts.page_count, start.paperback_price))
         isbn_help = ("Your own ISBN-13 (KDP gives no free ISBN to journals and planners; leave empty to publish "
                      "without one)" if facts.kind == JOURNAL else "Your own ISBN-13 (leave empty for KDP's free ISBN)")
         isbn = st.text_input(isbn_help, start.paperback_isbn or "")
@@ -231,7 +272,7 @@ def _listing_form(ctx: AppContext, book_id: str, start: ColoringListingData, fac
 # --- Publishing Manager ------------------------------------------------------------------------
 
 def render_coloring_publishing(ctx: AppContext, signed_in: bool, kind: str = COLORING) -> None:
-    book_id = _pick_book(ctx, "pmc_book", kind)
+    book_id = _pick_book(ctx, "pmc_book", kind, OPEN_BOOK_KEYS["publishing-manager"])
     if book_id is None:
         _none_yet(kind)
         return

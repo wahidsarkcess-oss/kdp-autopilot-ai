@@ -17,6 +17,7 @@ from kdp_autopilot.services import coloring as cs
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.services.production import load_spec
 from kdp_autopilot.ui import theme
+from kdp_autopilot.ui.coloring_kdp_pages import open_book_button
 
 NEW_BOOK = "__new__"
 PER_SCREEN = 12
@@ -273,21 +274,22 @@ def _puzzles(ctx: AppContext, book_id: str, pages, data: dict) -> None:
         screen = labels.index(picked) + 1
     first = (screen - 1) * PER_SCREEN
     shown = list(range(first, min(first + PER_SCREEN, len(pages))))
-    for start in range(0, len(shown), COLUMNS):
-        columns = st.columns(COLUMNS)
-        for offset, column in enumerate(columns):
-            if start + offset >= len(shown):
-                break
-            index = shown[start + offset]
-            page = pages[index]
-            with column:
-                picture = _page_png(ctx, book_id, data["pages_json"], data["level"], data["trim"], data["options_json"],
-                                    index, solved)
-                st.image(picture, caption=f"Puzzle {index + 1} · {info.style_labels[page.style]}"
-                                          + (f" · {wordlists.theme_label(page.theme)}" if page.theme else ""),
-                         width="stretch")
-                if st.button("New puzzle", key=f"pz_new_{book_id}_{index}", width="stretch"):
-                    _act(ctx, PUZZLE, book_id, lambda s, b, i=index: cs.redraw_page(s, b, i))
+    with st.container(key=f"kdp_grid_pz_{book_id}"):  # two puzzles per row on a phone (theme.CSS)
+        for start in range(0, len(shown), COLUMNS):
+            columns = st.columns(COLUMNS)
+            for offset, column in enumerate(columns):
+                if start + offset >= len(shown):
+                    break
+                index = shown[start + offset]
+                page = pages[index]
+                with column:
+                    picture = _page_png(ctx, book_id, data["pages_json"], data["level"], data["trim"], data["options_json"],
+                                        index, solved)
+                    st.image(picture, caption=f"Puzzle {index + 1} · {info.style_labels[page.style]}"
+                                              + (f" · {wordlists.theme_label(page.theme)}" if page.theme else ""),
+                             width="stretch")
+                    if st.button("New puzzle", key=f"pz_new_{book_id}_{index}", width="stretch"):
+                        _act(ctx, PUZZLE, book_id, lambda s, b, i=index: cs.redraw_page(s, b, i))
 
 
 def _journal_pages(ctx: AppContext, book_id: str, pages, data: dict) -> None:
@@ -299,12 +301,13 @@ def _journal_pages(ctx: AppContext, book_id: str, pages, data: dict) -> None:
         counts[page.style] = counts.get(page.style, 0) + 1
         firsts.setdefault(page.style, index)
     st.caption("The pages come in sections, in the order you picked the types. One page of each type is shown.")
-    columns = st.columns(min(len(counts), COLUMNS) or 1)
-    for k, (style, number) in enumerate(counts.items()):
-        with columns[k % len(columns)]:
-            picture = _page_png(ctx, book_id, data["pages_json"], data["level"], data["trim"], None, firsts[style],
-                                False)
-            st.image(picture, caption=f"{info.style_labels[style]} · {number} pages", width="stretch")
+    with st.container(key=f"kdp_grid_jr_{book_id}"):  # two pages per row on a phone (theme.CSS)
+        columns = st.columns(min(len(counts), COLUMNS) or 1)
+        for k, (style, number) in enumerate(counts.items()):
+            with columns[k % len(columns)]:
+                picture = _page_png(ctx, book_id, data["pages_json"], data["level"], data["trim"], None, firsts[style],
+                                    False)
+                st.image(picture, caption=f"{info.style_labels[style]} · {number} pages", width="stretch")
 
 
 def _cover(ctx: AppContext, kind: str, book_id: str, data: dict, cover_png: bytes | None) -> None:
@@ -372,6 +375,11 @@ def _files(ctx: AppContext, kind: str, book_id: str, data: dict) -> None:
     for file_kind, label, name, payload, media in downloads:
         st.download_button(f"Download {label}", data=payload, file_name=name, mime=media,
                            key=f"{p}_dl_{book_id}_{file_kind}")
-    st.info(f"Next: open **KDP Listing Builder** and choose **{info.label}** to write the description, keywords "
-            "and price. Then approve it in **Publishing Manager** and download the package with the KDP steps. "
-            "The app never uploads anything for you.")
+    if data["built"] and not fails:
+        open_book_button("kdp-listing-builder", "Next: write the KDP listing", kind, book_id,
+                         key=f"{p}_next_{book_id}")
+        st.caption("The listing is the description, keywords and price. After it, you approve the book and "
+                   "download the package with the KDP steps. The app never uploads anything for you.")
+    else:
+        st.info("Make the book files again once the book is as you want it and every check passes. Then the "
+                "button to write the KDP listing shows here.")

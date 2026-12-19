@@ -27,7 +27,7 @@ from dataclasses import dataclass, field, replace
 from kdp_autopilot.domain.enums import AIDisclosure, CheckStatus, PaperType, RightsBasis
 from kdp_autopilot.listing.draft import Draft
 from kdp_autopilot.listing.model import AI_LABELS, BuildInfo, CompetitorInfo, ListingContext, ListingData
-from kdp_autopilot.listing.rules import ListingRules, median_price, minimum_paperback_price
+from kdp_autopilot.listing.rules import ListingRules, median_price, minimum_paperback_price, paperback_royalty
 from kdp_autopilot.listing.validate import (
     ListingCheck,
     _d,
@@ -690,15 +690,16 @@ def draft(facts: ColoringFacts, rules: ListingRules) -> Draft:
         prices = [c.price_cents for c in competitors if c.price_cents and c.is_paperback is not False]
         mid = median_price(prices, rules.min_competitor_prices)
         if mid is not None:
-            price = max(mid, minimum)
-            notes.append(f"Paperback price: the middle price of {len(prices)} {what} in your research "
-                         f"(${mid:.2f}), not below the minimum for {facts.page_count} pages.")
+            price = round(max(mid, minimum), 2)
+            why = (f"the middle price of {len(prices)} {what} in your research (${mid:.2f}), not below KDP's "
+                   "minimum.")
         else:
-            price = max(math.ceil(minimum + 2) - 0.01, 6.99)
-            notes.append(f"Paperback price: a starting point a little above the minimum price (about "
-                         f"${minimum:.2f} for {facts.page_count} pages, from your listing rules). Record a few "
-                         f"{what} in the Market Scanner for a price based on real books.")
-        price = round(price, 2)
+            price = round(max(math.ceil(minimum + 2) - 0.01, 6.99), 2)
+            why = (f"a starting point above KDP's minimum. Record a few {what} in the Market Scanner for a price "
+                   "based on real books.")
+        royalty = paperback_royalty(rules, price, facts.paper, facts.page_count)
+        notes.append(f"Suggested paperback price: ${price:.2f} · KDP minimum about ${minimum:.2f} for "
+                     f"{facts.page_count} pages · you earn about ${royalty:.2f} per sale. This is {why}")
     else:
         notes.append("Make the book files first, so the page count and the minimum price are known.")
     notes.append(low_content_note(facts.kind))

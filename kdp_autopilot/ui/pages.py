@@ -9,7 +9,7 @@ import streamlit as st
 from kdp_autopilot import APP_NAME, __version__, backup
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.domain.enums import CheckStatus
-from kdp_autopilot.services import home
+from kdp_autopilot.services import home, ui_prefs
 from kdp_autopilot.services.audit import recent_audit_entries, record_audit
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.services.dashboard import research_card
@@ -265,7 +265,25 @@ def render_settings(ctx: AppContext) -> None:
         _render_security(ctx)
 
 
+def _render_menu_choice(ctx: AppContext) -> None:
+    from kdp_autopilot.ui.navigation import short_menu
+
+    with session_scope(ctx.session_factory) as session:
+        full = ui_prefs.full_menu(session)
+    st.markdown("**Menu**")
+    shown = ", ".join(s.title for s in short_menu())
+    st.caption(f"The menu shows the pages you use for every book ({shown}). The others are under “View more” "
+               "at the bottom of the menu.")
+    wanted = st.toggle("Always show every page in the menu", value=full, key="settings_full_menu")
+    if wanted != full:
+        with session_scope(ctx.session_factory) as session:
+            ui_prefs.set_full_menu(session, wanted)
+        st.rerun()
+
+
 def _render_configuration(ctx: AppContext) -> None:
+    _render_menu_choice(ctx)
+    st.divider()
     st.caption("Change values with environment variables or a local .env file, then restart the app.")
     rows = [{"Setting": k, "Value": v} for k, v in ctx.settings.public_summary().items()]
     st.dataframe(rows, hide_index=True, width="stretch")

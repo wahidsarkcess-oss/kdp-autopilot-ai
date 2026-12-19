@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.14.1.** All eight phases of the build specification are built,
+> **Status: v0.14.2.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -95,17 +95,19 @@ or account is needed, and it works on any computer.
    picture, then checks them: page size, page count, designs inside the
    margins, one design per right-hand page with a blank back, fonts embedded,
    cover size for the page count, and cover picture resolution.
-5. **Listing.** Open **KDP Listing Builder** and choose **Coloring book** under
-   "Which book?". The app drafts the description (design count, styles,
+5. **Listing.** Press **Next: write the KDP listing** under the files (or open
+   **KDP Listing Builder** and choose **Coloring book** under "Which book?").
+   The app drafts the description (design count, styles,
    detail level, size, paper), keywords, categories and a paperback price
-   from the real page count. Tick the rights and AI checklists, read the
+   from the real page count, and says what one sale earns at that price. Tick the rights and AI checklists, read the
    description and press **Check and save listing**. The checks are made for
    coloring books: the title must match the cover, the description's design
    and page numbers must match the book, no Kindle or "printable" claims, no
    trademarks, KDP's keyword and category rules, and a price above the
    printing cost. The text originality checks for written books are skipped.
-6. **Approve and publish.** Open **Publishing Manager**, choose **Coloring
-   book**, sign in as the owner and re-enter your password to approve. Download
+6. **Approve and publish.** Press **Next: approve it in Publishing Manager**
+   under the saved listing (or open **Publishing Manager** and choose
+   **Coloring book**), sign in as the owner and re-enter your password to approve. Download
    the approved package (interior PDF, cover PDF, front cover picture,
    description, listing details and the KDP steps), tick the checklist and
    record what happened on KDP: submitted, published with its ASIN, or
@@ -761,7 +763,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (914 tests at v0.14.1).
+v0.13.0 and the online mode of v0.14.0 are built and tested (936 tests at v0.14.2).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.

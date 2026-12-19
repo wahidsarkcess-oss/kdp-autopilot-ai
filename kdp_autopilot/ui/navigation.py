@@ -20,8 +20,11 @@ class Section:
     group: str = "Workspace"  # the heading this page sits under in the sidebar menu
 
 
-# Sidebar headings, in menu order. Most people only need the first group.
-GROUPS: tuple[str, ...] = ("Start here", "Research", "Write and design", "Check", "Publish and sell", "System")
+# Sidebar headings, in menu order. The everyday path comes first: make a book, then list, approve and sell it,
+# then research. The menu shows the first ``SHORT_MENU`` pages and puts the rest behind "View more", unless the
+# owner chose to always see every page (Settings).
+GROUPS: tuple[str, ...] = ("Start here", "Publish and sell", "Research", "Write and design", "Check", "System")
+SHORT_MENU = 10  # how many pages Streamlit shows before its "View more" button
 
 
 SECTIONS: tuple[Section, ...] = (
@@ -108,3 +111,8 @@ def menu() -> dict[str, list[Section]]:
     for section in all_sections():
         grouped[section.group].append(section)
     return {g: items for g, items in grouped.items() if items}
+
+
+def short_menu() -> list[Section]:
+    """The pages shown before "View more": the first ``SHORT_MENU`` pages of the menu, in order."""
+    return [s for items in menu().values() for s in items][:SHORT_MENU]

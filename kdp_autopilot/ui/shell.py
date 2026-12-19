@@ -11,6 +11,8 @@ from kdp_autopilot.backup import heartbeat
 from kdp_autopilot.cloud_sync import CloudSyncError
 from kdp_autopilot.config import ConfigError
 from kdp_autopilot.db.migrations import MigrationError
+from kdp_autopilot.db.session import session_scope
+from kdp_autopilot.services import ui_prefs
 from kdp_autopilot.services.bootstrap import AppContext, bootstrap
 from kdp_autopilot.ui import (analytics_pages, coloring_page, create_book_page, dashboard_pages, factory_pages,
                               kdp_pages, login, maker_pages, pages, production_pages, quality_pages, research_flow_page,
@@ -84,4 +86,6 @@ def run() -> None:
     built = {s.key: _page_for(s, ctx) for s in all_sections()}
     st.session_state["_nav_pages"] = built  # lets a page link to another page of the menu
     navigation = {group: [built[s.key] for s in sections] for group, sections in menu().items()}
-    st.navigation(navigation).run()
+    with session_scope(ctx.session_factory) as session:
+        full = ui_prefs.full_menu(session)
+    st.navigation(navigation, expanded=full).run()

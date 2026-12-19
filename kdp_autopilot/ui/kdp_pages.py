@@ -80,7 +80,8 @@ def render_listing_builder(ctx: AppContext) -> None:
     _show_flash()
     st.caption("Build the details you will enter on KDP: description, keywords, categories, reading age, prices "
                "and the rights and AI checklists. Every save is checked and kept as a version. " + NO_PUBLISH)
-    kind = ckp.book_kind(ctx, "lb_kind", has_written=_has_projects(ctx, approved_only=True))
+    kind = ckp.book_kind(ctx, "lb_kind", has_written=_has_projects(ctx, approved_only=True),
+                         open_key=ckp.OPEN_BOOK_KEYS["kdp-listing-builder"])
     if kind != ckp.WRITTEN:
         ckp.render_coloring_listing(ctx, kind)
         _rules_editor(ctx)
@@ -324,7 +325,8 @@ def render_publishing_manager(ctx: AppContext) -> None:
     _show_flash()
     st.caption("Approve a book for publication, follow the checklist, and record what happened on KDP. " + NO_PUBLISH)
     signed_in = owner_panel(ctx)
-    kind = ckp.book_kind(ctx, "pm_kind", has_written=_has_projects(ctx, approved_only=False))
+    kind = ckp.book_kind(ctx, "pm_kind", has_written=_has_projects(ctx, approved_only=False),
+                         open_key=ckp.OPEN_BOOK_KEYS["publishing-manager"])
     if kind != ckp.WRITTEN:
         ckp.render_coloring_publishing(ctx, signed_in, kind)
         return

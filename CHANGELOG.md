@@ -3,6 +3,32 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.14.2: a shorter path from a made book to KDP
+
+- **Next buttons.** After the files of a coloring book, puzzle book or
+  journal are made and pass their checks, a **Next: write the KDP listing**
+  button opens the KDP Listing Builder on that book. After the listing is
+  saved and ready, **Next: approve it in Publishing Manager** opens the
+  approval for that book. No menu, and no "Which book?" choice to make.
+- **Menu in working order.** KDP Listing Builder, Publishing Manager and
+  Sales Analytics now come right after the book makers, so the pages used
+  for every book are no longer behind "View more". Settings has a new
+  switch, **Always show every page in the menu**, kept in the database
+  (the same on the phone and the computer).
+- **Two previews per row on phones.** Coloring designs, puzzles and journal
+  pages show two per row on a phone instead of one long column (a 30-design
+  coloring page is about a third as long). Computers keep four per row.
+- **Price says what you earn.** The listing draft now reads "Suggested
+  paperback price: $6.99 · KDP minimum about $4.60 · you earn about $1.20
+  per sale", and the price box says what one sale earns at the price
+  shown (estimates from the saved listing rules; KDP shows the real
+  figures).
+- **Token check.** Spaces or a new line pasted around `KDP_SYNC_TOKEN` are
+  removed. When GitHub refuses the token, the message includes GitHub's own
+  reason (for example "Bad credentials"), never the token.
+
+Tests: 936.
+
 ## v0.14.1: drafts, faster online saves and fixes from the code audit
 
 - **Drafts kept automatically.** Claude's answers in Create a book and the

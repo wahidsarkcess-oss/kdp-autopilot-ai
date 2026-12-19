@@ -15,6 +15,7 @@ from kdp_autopilot.domain.enums import PAPER_TYPE_LABELS, CheckStatus, PaperType
 from kdp_autopilot.services import coloring as cs
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.services.production import load_spec
+from kdp_autopilot.ui.coloring_kdp_pages import open_book_button
 
 NEW_BOOK = "__new__"
 INTRO = ("The app draws the coloring pages itself: mandalas, geometric tiles, doodle patterns and quilt blocks. "
@@ -187,23 +188,25 @@ def _designs(ctx: AppContext, book_id: str, pages, level: str, width_pt: float, 
     st.caption("Each design gets its own page with a blank back. Press “New design” under any page you don't like.")
     if st.button("Draw all pages again", key=f"cl_all_{book_id}"):
         _act(ctx, book_id, lambda s, b: cs.redraw_all(s, b), "Every page has a new design.")
-    for start in range(0, len(pages), COLUMNS):
-        columns = st.columns(COLUMNS)
-        for offset, column in enumerate(columns):
-            index = start + offset
-            if index >= len(pages):
-                break
-            page = pages[index]
-            with column:
-                st.image(_design_png(page.style, page.seed, level, width_pt, height_pt),
-                         caption=f"Design {index + 1} · {STYLE_NAMES[page.style]}", width="stretch")
-                if st.button("New design", key=f"cl_new_{book_id}_{index}", width="stretch"):
-                    _act(ctx, book_id, lambda s, b, i=index: cs.redraw_page(s, b, i))
-                other = st.selectbox("Style", STYLE_KEYS, index=STYLE_KEYS.index(page.style),
-                                     format_func=lambda k: STYLE_NAMES[k], key=f"cl_style_{book_id}_{index}_{page.seed}",
-                                     label_visibility="collapsed")
-                if other != page.style:
-                    _act(ctx, book_id, lambda s, b, i=index, st_=other: cs.redraw_page(s, b, i, style=st_))
+    with st.container(key=f"kdp_grid_cl_{book_id}"):  # two designs per row on a phone (theme.CSS)
+        for start in range(0, len(pages), COLUMNS):
+            columns = st.columns(COLUMNS)
+            for offset, column in enumerate(columns):
+                index = start + offset
+                if index >= len(pages):
+                    break
+                page = pages[index]
+                with column:
+                    st.image(_design_png(page.style, page.seed, level, width_pt, height_pt),
+                             caption=f"Design {index + 1} · {STYLE_NAMES[page.style]}", width="stretch")
+                    if st.button("New design", key=f"cl_new_{book_id}_{index}", width="stretch"):
+                        _act(ctx, book_id, lambda s, b, i=index: cs.redraw_page(s, b, i))
+                    other = st.selectbox("Style", STYLE_KEYS, index=STYLE_KEYS.index(page.style),
+                                         format_func=lambda k: STYLE_NAMES[k],
+                                         key=f"cl_style_{book_id}_{index}_{page.seed}",
+                                         label_visibility="collapsed")
+                    if other != page.style:
+                        _act(ctx, book_id, lambda s, b, i=index, st_=other: cs.redraw_page(s, b, i, style=st_))
 
 
 def _cover(ctx: AppContext, book_id: str, info: dict, cover_png: bytes | None) -> None:
@@ -264,6 +267,11 @@ def _files(ctx: AppContext, book_id: str, info: dict) -> None:
                 st.error(str(exc))
     for kind, label, name, data, media in downloads:
         st.download_button(f"Download {label}", data=data, file_name=name, mime=media, key=f"cl_dl_{book_id}_{kind}")
-    st.info("Next: open **KDP Listing Builder** and choose **Coloring book** to write the description, keywords "
-            "and price. Then approve it in **Publishing Manager** and download the package with the KDP steps. "
-            "The app never uploads anything for you.")
+    if info["built"] and not fails:
+        open_book_button("kdp-listing-builder", "Next: write the KDP listing", "coloring", book_id,
+                         key=f"cl_next_{book_id}")
+        st.caption("The listing is the description, keywords and price. After it, you approve the book and "
+                   "download the package with the KDP steps. The app never uploads anything for you.")
+    else:
+        st.info("Make the book files again once the book is as you want it and every check passes. Then the "
+                "button to write the KDP listing shows here.")

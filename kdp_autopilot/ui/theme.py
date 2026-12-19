@@ -125,6 +125,13 @@ h1 { letter-spacing: -0.02em; }
   .kdp-hero { padding: 1.2rem 1.15rem; border-radius: 0.9rem; }
   .kdp-hero h2 { font-size: 1.35rem; }
   [data-testid="stMetric"] { padding: 0.65rem 0.8rem; }
+  /* Page previews (coloring designs, puzzles, journal pages): two per row instead of one long column. */
+  [class*="st-key-kdp_grid_"] [data-testid="stHorizontalBlock"] { flex-wrap: wrap; gap: 0.6rem; }
+  [class*="st-key-kdp_grid_"] [data-testid="stColumn"] {
+    flex: 0 0 calc(50% - 0.3rem) !important; width: calc(50% - 0.3rem) !important;
+    min-width: calc(50% - 0.3rem) !important;
+  }
+  [class*="st-key-kdp_grid_"] [data-testid="stColumn"]:empty { display: none; }
 }
 </style>
 """
