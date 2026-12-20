@@ -34,6 +34,7 @@ from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui.pages import STATUS_BADGE
 from kdp_autopilot.ui.research_pages import _flash, _show_flash
 from kdp_autopilot.ui import theme
+from kdp_autopilot.ui.claims_panel import render_claims
 
 LEGAL_NOTE = (
     "These checks look for risks. They are not legal advice, and a clean result does not prove the book is free "
@@ -262,9 +263,11 @@ def render_quality_control(ctx: AppContext) -> None:
         return
     _readiness(ctx, project_id)
     version_id = _version_picker(ctx, project_id, "qc_version")
-    report_tab, declaration_tab = st.tabs(["Report", "Rights and AI declaration"])
+    report_tab, claims_tab, declaration_tab = st.tabs(["Report", "Claims to verify", "Rights and AI declaration"])
     with report_tab:
         _quality_report(ctx, version_id)
+    with claims_tab:
+        render_claims(ctx, project_id, version_id)
     with declaration_tab:
         _declaration(ctx, project_id)
     _allowlist(ctx)

@@ -684,6 +684,35 @@ class ComplianceDeclaration(Base):
     declared_by: Mapped[str] = mapped_column(String(100), nullable=False)
 
 
+class ClaimReview(Base):
+    """The owner's verdict on one factual claim in a project's text (schema v15). Append-only: the newest row for
+    a claim applies.
+
+    A claim is found by ``quality.claims`` and identified by a hash of its normalised sentence, so a verdict stays
+    with the sentence in later manuscript versions while it is unchanged, and is asked for again when the
+    sentence is reworded. ``VERIFIED`` needs a source; ``NOT_A_CLAIM`` needs a note; ``REOPENED`` withdraws an
+    earlier verdict.
+    """
+
+    __tablename__ = "claim_reviews"
+    __table_args__ = (
+        CheckConstraint("verdict IN ('VERIFIED', 'NOT_A_CLAIM', 'REOPENED')", name="verdict_known"),
+        CheckConstraint("length(claim_key) = 32", name="claim_key_length"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="RESTRICT"), nullable=False, index=True)
+    claim_key: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    chapter_title: Mapped[str] = mapped_column(String(300), nullable=False)
+    claim_text: Mapped[str] = mapped_column(Text, nullable=False)
+    kinds: Mapped[str] = mapped_column(String(100), nullable=False)
+    verdict: Mapped[str] = mapped_column(String(20), nullable=False)
+    source: Mapped[str | None] = mapped_column(Text)
+    note: Mapped[str | None] = mapped_column(Text)
+    reviewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    reviewed_by: Mapped[str] = mapped_column(String(100), nullable=False)
+
+
 class Asset(Base):
     """A stored file. Files live under the data folder, named by their SHA-256 hash. Append-only."""
 

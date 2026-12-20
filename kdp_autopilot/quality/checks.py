@@ -17,7 +17,7 @@ from __future__ import annotations
 import re
 import statistics
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from functools import lru_cache
 
@@ -32,6 +32,7 @@ from kdp_autopilot.domain.enums import (
 from kdp_autopilot.factory.guards import STYLE_IMITATION, find_boilerplate, find_placeholders, normalize_title
 from kdp_autopilot.quality.originality import FICTION_TYPES, citation_inventory, title_score, worst
 from kdp_autopilot.quality.reference_lists import ADULT_THEMES
+from kdp_autopilot.quality import claims as qclaims
 from kdp_autopilot.quality.text import (
     ChapterText,
     normalize,
@@ -117,6 +118,9 @@ class QualityInput:
     formatting: Sequence[QualityCheck] | None = None
     # Phase 6: the newest KDP listing saved for this version (None = no listing).
     listing: ListingResults | None = None
+    # v0.15: the owner's verdict for each claim key (VERIFIED or NOT_A_CLAIM); missing = unverified.
+    claim_verdicts: Mapping[str, str] = field(default_factory=dict)
+    clinical: bool = False  # clinical or health material: figures must be verified too
 
 
 @dataclass(frozen=True)
@@ -354,6 +358,7 @@ def check_citation_integrity(data: QualityInput) -> QualityCheck:
     problems_warn += [f"Footnote [^{k}] is never used" for k in inv["unused_defs"]]
     if inv["author_year"] and not inv["has_reference_section"]:
         problems_warn.append("Author-year citations but no References section")
+    problems_warn += qclaims.reference_problems(data.chapters)
     total = len(inv["footnote_refs"]) + len(inv["links"]) + len(inv["author_year"])
     if problems_fail:
         return _c("citations", name, CheckStatus.FAIL, "Citations are incomplete.", problems_fail + problems_warn)
@@ -426,10 +431,58 @@ def check_consistency(data: QualityInput) -> QualityCheck:
               f"({len(data.chapters)} chapters).")
 
 
+def check_claims_verified(data: QualityInput) -> QualityCheck:
+    """Each factual claim needs the owner's verdict; health, medical, research and science claims block approval."""
+    name = "Claims verified"
+    if not data.chapters:
+        return _c("claims_verified", name, CheckStatus.NOT_EVALUABLE, "No chapter text to check.", confirmable=True)
+    found = qclaims.extract_claims(data.chapters)
+    settled = {k for k, v in data.claim_verdicts.items() if v in ("VERIFIED", "NOT_A_CLAIM")}
+    open_claims = [c for c in found if c.key not in settled]
+
+    def strict(claim: qclaims.Claim) -> bool:
+        return claim.strict or (data.clinical and qclaims.STATISTIC in claim.kinds)
+
+    blocking = [c for c in open_claims if strict(c)]
+    other = [c for c in open_claims if not strict(c)]
+    evidence = [f"{c.chapter}: [{', '.join(qclaims.KIND_LABELS[k] for k in c.kinds)}] {c.text[:110]}"
+                for c in blocking + other][:20]
+    if blocking:
+        what = "health, medical, research or science claim(s)" + (" or figures (clinical material)"
+                                                                   if data.clinical else "")
+        return _c("claims_verified", name, CheckStatus.FAIL,
+                  f"{len(blocking)} {what} are not verified. Verify each one with a source on the Quality "
+                  f"Control page, or reword or remove it. {len(other)} other claim(s) are also open.", evidence)
+    if other:
+        return _c("claims_verified", name, CheckStatus.WARNING,
+                  f"{len(other)} claim(s) have no verdict yet: verify them with a source or mark them as not "
+                  "factual claims.", evidence)
+    if not found:
+        return _c("claims_verified", name, CheckStatus.PASS,
+                  "No factual claims found by the rule-based screen. It misses claims worded plainly, so still "
+                  "check every fact yourself.")
+    return _c("claims_verified", name, CheckStatus.PASS,
+              f"All {len(found)} claim(s) found have your verdict. The app does not check that a claim is true.")
+
+
+def check_contradictions(data: QualityInput) -> QualityCheck:
+    name = "Contradictions between chapters"
+    if not data.chapters:
+        return _c("contradictions", name, CheckStatus.NOT_EVALUABLE, "No chapter text to check.", confirmable=True)
+    found = qclaims.contradictions(data.chapters)
+    if found:
+        return _c("contradictions", name, CheckStatus.WARNING,
+                  f"{len(found)} subject(s) are given different figures. Make them agree, or explain the "
+                  "difference in the text.", [c.describe() for c in found[:15]])
+    return _c("contradictions", name, CheckStatus.PASS,
+              "No subject is given two different figures (rule-based screen; it compares exact wording only).")
+
+
 def content_checks(data: QualityInput) -> list[QualityCheck]:
     return [check_grammar(data), check_spelling(data), check_readability(data), check_completeness(data),
             check_repetition(data), check_accuracy(data), check_unsupported_claims(data),
-            check_citation_integrity(data), check_audience(data), check_consistency(data)]
+            check_citation_integrity(data), check_audience(data), check_consistency(data),
+            check_claims_verified(data), check_contradictions(data)]
 
 
 # --- formatting (worked out from the Phase 5 production files) -----------------------------

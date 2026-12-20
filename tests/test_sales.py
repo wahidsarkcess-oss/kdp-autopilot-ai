@@ -408,7 +408,7 @@ def test_phase6_database_upgrades_to_v7_and_keeps_data(tmp_path):
     con.close()
     engine = create_db_engine(db)
     result = upgrade_database(engine, db, settings.backup_dir)
-    assert LATEST_VERSION == 14 and result.from_version == 6 and result.applied == (7, 8, 9, 10, 11, 12, 13, 14)
+    assert LATEST_VERSION == 15 and result.from_version == 6 and result.applied == (7, 8, 9, 10, 11, 12, 13, 14, 15)
     assert result.backup_path is not None and "pre-v7" in result.backup_path.name
     factory = make_session_factory(engine)
     with session_scope(factory) as s:

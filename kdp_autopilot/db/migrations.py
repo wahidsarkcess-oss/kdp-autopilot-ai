@@ -295,6 +295,11 @@ def _v14_remembered_sign_in(connection: Connection) -> None:
             connection.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
 
 
+def _v15_claim_reviews(connection: Connection) -> None:
+    """Claim verification: the owner's verdict and source for each factual claim found in a project's text."""
+    models.ClaimReview.__table__.create(connection, checkfirst=True)
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(1, "Phase 1 baseline: settings, audit, AI usage, niches, research, competitors, projects", _baseline),
     Migration(
@@ -346,6 +351,8 @@ MIGRATIONS: tuple[Migration, ...] = (
                   "on each competitor (the owner's choice is never overwritten)", _v13_competitor_classes),
     Migration(14, "Keep me signed in: remembered sign-ins, their device and when their token last changed",
               _v14_remembered_sign_in),
+    Migration(15, "Claim verification: the owner's verdict and source for each factual claim in a book's text",
+              _v15_claim_reviews),
 )
 LATEST_VERSION = MIGRATIONS[-1].version
 

@@ -58,8 +58,16 @@ V13_COLUMNS = {
 V14_COLUMNS = ("remembered", "device", "token_set_at")
 
 
+def make_like_v14(con: sqlite3.Connection) -> None:
+    """Remove the v15 claim verification table."""
+    con.execute("DROP TABLE IF EXISTS claim_reviews")
+    con.execute("DELETE FROM schema_version WHERE version = 15")
+    con.commit()
+
+
 def make_like_v13(con: sqlite3.Connection) -> None:
-    """Remove the v14 "keep me signed in" columns from owner sessions."""
+    """Remove the v15 claim table and the v14 "keep me signed in" columns from owner sessions."""
+    make_like_v14(con)
     present = {row[1] for row in con.execute("PRAGMA table_info(owner_sessions)")}
     for column in V14_COLUMNS:
         if column in present:

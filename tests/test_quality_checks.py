@@ -46,7 +46,7 @@ def by_key(result):
 
 def test_every_check_has_a_valid_status_and_category():
     result = run_quality(data())
-    assert len(result.checks) == 28
+    assert len(result.checks) == 30  # v0.15 added claims_verified and contradictions
     assert {c.category for c in result.checks} == set(QualityCategory)
     assert all(isinstance(c.status, CheckStatus) for c in result.checks)
     assert len({c.key for c in result.checks}) == len(result.checks)
@@ -56,7 +56,7 @@ def test_clean_text_passes_content_checks():
     checks = by_key(run_quality(data()))
     for key in ("grammar", "spelling", "readability", "completeness", "repetition", "unsupported_claims",
                 "citations", "audience", "consistency", "rights", "ai_disclosure", "metadata_title",
-                "ip_risk", "target_audience"):
+                "ip_risk", "target_audience", "claims_verified", "contradictions"):
         assert checks[key].status == CheckStatus.PASS, (key, checks[key].detail, checks[key].evidence)
     assert checks["accuracy"].status == CheckStatus.NOT_EVALUABLE and checks["accuracy"].owner_confirmable
     assert not checks["accuracy"].blocks_approval

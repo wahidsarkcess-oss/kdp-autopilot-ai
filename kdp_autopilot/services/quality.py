@@ -44,6 +44,7 @@ from kdp_autopilot.quality.checks import (
     QualityInput,
     run_quality,
 )
+from kdp_autopilot.services import claims as claims_svc
 from kdp_autopilot.services import listing as lst
 from kdp_autopilot.services import manuscripts as ms
 from kdp_autopilot.services import originality as og
@@ -165,6 +166,8 @@ def build_input(session: Session, version: ManuscriptVersion, files_root: Path |
         competitor_authors=[c.author for c in competitors if c.author],
         spelling_allowlist=frozenset(load_spelling_allowlist(session)),
         formatting=formatting.checks, listing=listing,
+        claim_verdicts=claims_svc.verdict_map(session, project.id),
+        clinical=claims_svc.is_clinical(session, project.id),
     )
     return data, orig, decl_row
 
@@ -250,6 +253,9 @@ def stale_reasons(session: Session, report: QualityReport) -> list[str]:
     listing = lst.listing_for_version(session, report.manuscript_version_id)
     if (listing.id if listing else None) != report.listing_version_id:
         reasons.append("A newer KDP listing was saved after this report.")
+    verdict_at = _aware(claims_svc.last_verdict_at(session, report.project_id))
+    if verdict_at is not None and verdict_at > _aware(report.created_at):
+        reasons.append("Claim verdicts changed after this report.")
     return reasons
 
 
