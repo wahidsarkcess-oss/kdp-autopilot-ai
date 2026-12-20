@@ -224,6 +224,25 @@ button[data-testid^="stBaseButton"] { transition: all 0.18s var(--kdp-ease); }
   box-shadow: 0 4px 14px -4px rgba(79, 70, 229, 0.35); }
 .kdp-step.now .n { background: linear-gradient(135deg, #818CF8, #4338CA); color: #FFFFFF; }
 
+/* ---- book page: header card and numbered sections ---------------------------------- */
+[class*="st-key-kdp_head_"] {
+  background: linear-gradient(180deg, #FFFFFF 0%, #FBFBFF 100%); border-radius: 1.1rem;
+  border-color: var(--kdp-line) !important; box-shadow: var(--kdp-shadow-md); padding: 0.4rem 0.3rem;
+}
+[class*="st-key-kdp_head_"] [data-testid="stImage"] img {
+  border-radius: 0.35rem; box-shadow: 0 2px 4px rgba(17, 21, 43, 0.08), 0 14px 28px -14px rgba(17, 21, 43, 0.45);
+}
+.kdp-head-title {
+  font-weight: 800; font-size: 1.5rem; line-height: 1.2; letter-spacing: -0.02em; color: var(--kdp-ink);
+}
+.kdp-section { display: flex; align-items: center; gap: 0.7rem; margin: 1.6rem 0 0.2rem; }
+.kdp-section .n {
+  display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 2rem; height: 2rem;
+  border-radius: 999px; font-weight: 800; font-size: 0.95rem; color: #FFFFFF;
+  background: linear-gradient(135deg, #818CF8, #4338CA); box-shadow: 0 6px 14px -6px rgba(79, 70, 229, 0.6);
+}
+.kdp-section .t { font-weight: 700; font-size: 1.45rem; letter-spacing: -0.02em; color: var(--kdp-ink); }
+
 /* ---- footer line ----------------------------------------------------------------------- */
 .kdp-footer {
   margin-top: 1.6rem; padding-top: 1rem; border-top: 1px solid var(--kdp-line); color: #8A90A6;
@@ -255,6 +274,18 @@ button[data-testid^="stBaseButton"] { transition: all 0.18s var(--kdp-ease); }
   [data-testid="stMainBlockContainer"] { padding-top: 1.2rem; padding-left: 0.9rem; padding-right: 0.9rem; }
   .kdp-hero { padding: 1.3rem 1.2rem; border-radius: 1rem; }
   .kdp-hero h2 { font-size: 1.45rem; }
+  .kdp-head-title { font-size: 1.25rem; }
+  .kdp-section .t { font-size: 1.25rem; }
+  /* Book header: the cover stays beside the title instead of on its own row. */
+  [class*="st-key-kdp_head_"] > [data-testid="stHorizontalBlock"],
+  [class*="st-key-kdp_head_"] > div > [data-testid="stHorizontalBlock"] { flex-wrap: nowrap; gap: 0.8rem; }
+  [class*="st-key-kdp_head_"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:first-child {
+    flex: 0 0 88px !important; width: 88px !important; min-width: 88px !important;
+  }
+  [class*="st-key-kdp_head_"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:last-child {
+    flex: 1 1 auto !important; width: auto !important; min-width: 0 !important;
+  }
+  [class*="st-key-kdp_head_"] [data-testid="stColumn"]:first-child [data-testid="stImage"] img { width: 88px; }
   [data-testid="stMetric"] { padding: 0.7rem 0.85rem; }
   /* Page previews (coloring designs, puzzles, journal pages): two per row instead of one long column. */
   [class*="st-key-kdp_grid_"] [data-testid="stHorizontalBlock"] { flex-wrap: wrap; gap: 0.6rem; }
@@ -282,6 +313,11 @@ def brand_mark() -> str:
     """The app icon as a picture for the sign-in card. Streamlit removes inline SVG, so it goes in as a data URI."""
     data = base64.b64encode(ICON.read_bytes()).decode("ascii")
     return f'<img src="data:image/svg+xml;base64,{data}" alt="" width="58" height="58">'
+
+
+def section(number: int, title: str) -> None:
+    """A numbered section heading on a book's page: a round badge and the title (escaped)."""
+    st.html(f'<div class="kdp-section"><span class="n">{int(number)}</span><span class="t">{esc(title)}</span></div>')
 
 
 def footer(*parts: str) -> None:

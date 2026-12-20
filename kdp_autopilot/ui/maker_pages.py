@@ -17,6 +17,7 @@ from kdp_autopilot.services import coloring as cs
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.services.production import load_spec
 from kdp_autopilot.ui import theme
+from kdp_autopilot.ui.book_header import render_book_header
 from kdp_autopilot.ui.coloring_kdp_pages import open_book_button
 from kdp_autopilot.ui.series import render_make_another
 
@@ -190,8 +191,10 @@ def _book_view(ctx: AppContext, kind: str, book_id: str, trims: dict[str, str]) 
     if padded:
         added = (f" ({padded} Notes page(s) added at the end)" if kind == PUZZLE else
                  " (one more page added to make an even count)")
-    st.markdown(f"**{len(pages)} {info.items}** · {trims.get(data['trim'], data['trim'])} · "
-                f"{info.level_labels[data['level']].split(' - ')[0]} · the book will have **{total} pages**{added}")
+    render_book_header(ctx, kind, book_id,
+                       f"**{len(pages)} {info.items}** · {trims.get(data['trim'], data['trim'])} · "
+                       f"{info.level_labels[data['level']].split(' - ')[0]} · the book will have **{total} pages**"
+                       f"{added}", cover_png)
 
     _details(ctx, kind, book_id, data, len(pages), trims)
     if kind == PUZZLE:
@@ -220,7 +223,9 @@ def _details(ctx: AppContext, kind: str, book_id: str, data: dict, count: int, t
     p = _p(kind)
     styles_all = [k for k, _ in info.styles]
     levels = [k for k, _ in info.levels]
-    with st.expander("1. Book details", expanded=False):
+    theme.section(1, "Book details")
+    types = "puzzle types" if kind == PUZZLE else "page types"
+    with st.expander(f"Change the title, author, {types}, size or paper", icon=":material/edit:", expanded=False):
         with st.form(f"{p}_details_{book_id}"):
             title = st.text_input("Title", value=data["title"])
             subtitle = st.text_input("Subtitle (optional)", value=data["subtitle"])
@@ -259,7 +264,7 @@ def _details(ctx: AppContext, kind: str, book_id: str, data: dict, count: int, t
 
 def _puzzles(ctx: AppContext, book_id: str, pages, data: dict) -> None:
     info = get_kind(PUZZLE)
-    st.subheader("2. Your puzzles")
+    theme.section(2, "Your puzzles")
     st.caption("One puzzle on each page, numbered, with the answers at the back. Press “New puzzle” under any "
                "puzzle you don't like.")
     left, right = st.columns([1, 1])
@@ -296,7 +301,7 @@ def _puzzles(ctx: AppContext, book_id: str, pages, data: dict) -> None:
 
 def _journal_pages(ctx: AppContext, book_id: str, pages, data: dict) -> None:
     info = get_kind(JOURNAL)
-    st.subheader("2. Your pages")
+    theme.section(2, "Your pages")
     counts: dict[str, int] = {}
     firsts: dict[str, int] = {}
     for index, page in enumerate(pages):
@@ -314,7 +319,7 @@ def _journal_pages(ctx: AppContext, book_id: str, pages, data: dict) -> None:
 
 def _cover(ctx: AppContext, kind: str, book_id: str, data: dict, cover_png: bytes | None) -> None:
     p = _p(kind)
-    st.subheader("3. Cover")
+    theme.section(3, "Cover")
     left, right = st.columns([1, 1])
     with left:
         if cover_png:
@@ -338,7 +343,7 @@ def _cover(ctx: AppContext, kind: str, book_id: str, data: dict, cover_png: byte
 def _files(ctx: AppContext, kind: str, book_id: str, data: dict) -> None:
     info = get_kind(kind)
     p = _p(kind)
-    st.subheader("4. Make the book files")
+    theme.section(4, "Make the book files")
     st.caption("Makes the print interior PDF, the full paperback cover PDF (back, spine and front) and a front "
                "cover picture, then checks them against the KDP sizes saved in this app.")
     if st.button("Make the book files", type="primary", key=f"{p}_build_{book_id}"):

@@ -15,6 +15,8 @@ from kdp_autopilot.domain.enums import PAPER_TYPE_LABELS, CheckStatus, PaperType
 from kdp_autopilot.services import coloring as cs
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.services.production import load_spec
+from kdp_autopilot.ui import theme
+from kdp_autopilot.ui.book_header import render_book_header
 from kdp_autopilot.ui.coloring_kdp_pages import open_book_button
 from kdp_autopilot.ui.series import render_make_another
 
@@ -130,9 +132,11 @@ def _book_view(ctx: AppContext, book_id: str, trims: dict[str, str]) -> None:
         except Exception:  # noqa: BLE001 - a preview problem must not hide the rest of the page
             cover_png = None
 
-    st.markdown(f"**{len(pages)} designs** · {trims.get(info['trim'], info['trim'])} · "
-                f"{cs.LEVEL_LABELS[info['level']].split(' - ')[0]} · the book will have **{total} pages**"
-                + (f" ({padded} blank pages added at the end to reach KDP's minimum)" if padded else ""))
+    render_book_header(ctx, "coloring", book_id,
+                       f"**{len(pages)} designs** · {trims.get(info['trim'], info['trim'])} · "
+                       f"{cs.LEVEL_LABELS[info['level']].split(' - ')[0]} · the book will have **{total} pages**"
+                       + (f" ({padded} blank pages added at the end to reach KDP's minimum)" if padded else ""),
+                       cover_png)
 
     _details(ctx, book_id, info, styles, len(pages), trims)
     _designs(ctx, book_id, pages, info["level"], width_pt, height_pt)
@@ -155,7 +159,8 @@ def _book_view(ctx: AppContext, book_id: str, trims: dict[str, str]) -> None:
 
 def _details(ctx: AppContext, book_id: str, info: dict, styles: tuple[str, ...], count: int,
              trims: dict[str, str]) -> None:
-    with st.expander("1. Book details", expanded=False):
+    theme.section(1, "Book details")
+    with st.expander("Change the title, author, styles, size or paper", icon=":material/edit:", expanded=False):
         with st.form(f"cl_details_{book_id}"):
             title = st.text_input("Title", value=info["title"])
             subtitle = st.text_input("Subtitle (optional)", value=info["subtitle"])
@@ -186,7 +191,7 @@ def _details(ctx: AppContext, book_id: str, info: dict, styles: tuple[str, ...],
 
 
 def _designs(ctx: AppContext, book_id: str, pages, level: str, width_pt: float, height_pt: float) -> None:
-    st.subheader("2. Your designs")
+    theme.section(2, "Your designs")
     st.caption("Each design gets its own page with a blank back. Press “New design” under any page you don't like.")
     if st.button("Draw all pages again", key=f"cl_all_{book_id}"):
         _act(ctx, book_id, lambda s, b: cs.redraw_all(s, b), "Every page has a new design.")
@@ -212,7 +217,7 @@ def _designs(ctx: AppContext, book_id: str, pages, level: str, width_pt: float, 
 
 
 def _cover(ctx: AppContext, book_id: str, info: dict, cover_png: bytes | None) -> None:
-    st.subheader("3. Cover")
+    theme.section(3, "Cover")
     left, right = st.columns([1, 1])
     with left:
         if cover_png:
@@ -233,7 +238,7 @@ def _cover(ctx: AppContext, book_id: str, info: dict, cover_png: bytes | None) -
 
 
 def _files(ctx: AppContext, book_id: str, info: dict) -> None:
-    st.subheader("4. Make the book files")
+    theme.section(4, "Make the book files")
     st.caption("Makes the print interior PDF, the full paperback cover PDF (back, spine and front) and a front "
                "cover picture, then checks them against the KDP sizes saved in this app.")
     if st.button("Make the book files", type="primary", key=f"cl_build_{book_id}"):

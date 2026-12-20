@@ -135,6 +135,41 @@ def _coloring_card(session: Session, book: ColoringBook) -> BookCard:
     return BookCard(kind, book.id, book.title, stage, detail, step, page, progress, tone, book.updated_at)
 
 
+def made_book_card(session: Session, book: ColoringBook) -> BookCard:
+    """The Home card of one coloring, puzzle or journal book (its stage, next step and page)."""
+    return _coloring_card(session, book)
+
+
+JOURNEY = ("Pages", "Files", "Listing", "Approve", "Submit on KDP", "Published")
+
+
+@dataclass(frozen=True)
+class Journey:
+    steps: tuple[str, ...]
+    current: int  # index into steps; len(steps) when every step is done
+    done: frozenset[int]
+
+
+def made_book_journey(session: Session, book: ColoringBook) -> Journey:
+    """Where a made book is on its way to Amazon, for the bar at the top of its page.
+
+    Uses the same facts as the Home card: the files, a saved listing, then the publishing status.
+    """
+    status = cp.status_of(session, book.id)
+    after = {S.OWNER_APPROVED: 4, S.SUBMISSION_IN_PROGRESS: 4, S.SUBMITTED: 5, S.PUBLISHED: len(JOURNEY),
+             S.REJECTED: 3, S.ON_HOLD: 4}
+    if status in after:
+        current = after[status]
+    elif book.built_at is None:
+        current = 1
+    elif not (session.scalar(select(func.count()).select_from(ColoringListing)
+                             .where(ColoringListing.book_id == book.id)) or 0):
+        current = 2
+    else:
+        current = 3
+    return Journey(JOURNEY, current, frozenset(range(current)))
+
+
 def overview(session: Session) -> Overview:
     """Every book (written, coloring, puzzle, journal), most recently changed first."""
     cards = [_text_card(session, p) for p in bf.list_projects(session)]

@@ -62,7 +62,7 @@ def test_owner_makes_a_coloring_book_from_the_page(env):
     assert any("4 designs drawn" in s.value for s in at.success)
     book_id, pages, _ = _pages(env)
     assert len(pages) == 4 and {p.style for p in pages} == {"mandala", "quilt"}
-    assert [n.type for n in at.main].count("image") == 5  # four design previews and the cover preview
+    assert [n.type for n in at.main].count("image") == 6  # four design previews, the cover preview and the cover in the header
 
     at.button(key=f"cl_new_{book_id}_1").click().run()
     ok(at)

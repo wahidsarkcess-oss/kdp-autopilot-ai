@@ -3,6 +3,22 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.14.6: book page header and numbered sections
+
+- **Book header.** The Coloring book, Puzzle book and Journal pages open
+  with a header for the chosen book: its cover, title, author, stage, the
+  book's facts, and a journey bar (Pages, Files, Listing, Approve, Submit
+  on KDP, Published) with the done steps ticked. Under it is the next step
+  and, when that step is on another page, a button that opens it with the
+  book already chosen. It uses the same facts as the book's card on Home,
+  so the two always agree.
+- **Numbered sections.** Book details, the pages, the cover and the files
+  have matching numbered headings. Book details is now a heading with a
+  "Change the title, author…" panel under it, like the other sections.
+- On a phone the cover stays beside the title, and the journey wraps.
+- Styling and layout only; no database change.
+- Tests: 996.
+
 ## v0.14.5: a more premium look
 
 - **Brand.** The "KDP Autopilot AI" wordmark is drawn as outlines from the
