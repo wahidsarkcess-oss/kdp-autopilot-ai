@@ -57,6 +57,7 @@ from kdp_autopilot.services import book_factory as bf
 from kdp_autopilot.services import manuscripts as ms
 from kdp_autopilot.services import production as prod
 from kdp_autopilot.services import research
+from kdp_autopilot.services import templates as tpl
 from kdp_autopilot.services.audit import record_audit
 
 OWNER = "owner"
@@ -288,6 +289,7 @@ class PlanOptions:
     words_per_chapter: int = 1800
     book_type: BookType | None = None
     notes: str | None = None
+    template: str | None = None  # a key of services/templates.TEMPLATES, or None for a free structure
 
     def checked(self) -> "PlanOptions":
         if not MIN_CHAPTERS <= self.chapters <= MAX_CHAPTERS:
@@ -295,7 +297,12 @@ class PlanOptions:
         if not MIN_WORDS <= self.words_per_chapter <= MAX_WORDS:
             raise QuickBookError(f"Choose between {MIN_WORDS:,} and {MAX_WORDS:,} words per chapter.")
         notes = " ".join((self.notes or "").split())[:1000] or None
-        return PlanOptions(self.chapters, self.words_per_chapter, self.book_type, notes)
+        try:
+            chosen = tpl.template(self.template)
+        except ValueError as exc:
+            raise QuickBookError(str(exc)) from None
+        book_type = self.book_type or (chosen.book_type if chosen else None)
+        return PlanOptions(self.chapters, self.words_per_chapter, book_type, notes, self.template)
 
 
 def plan_request(session: Session, project_id: str, options: PlanOptions) -> GenerationRequest:
@@ -333,6 +340,9 @@ def plan_request(session: Session, project_id: str, options: PlanOptions) -> Gen
         }],
     }
     extra = f"\nThe author's own wishes for this book: {options.notes}\n" if options.notes else ""
+    chosen = tpl.template(options.template)
+    if chosen is not None:
+        extra += "\n" + chosen.plan_guidance() + "\n"
     prompt = f"""Task: plan a complete, original book in one go.
 
 {prompts._niche_section(ctx)}
@@ -447,6 +457,8 @@ def apply_plan(session: Session, project_id: str, request: GenerationRequest, an
     session.flush()
     session.expire(m, ["chapters"])
     session.expire(project, ["ideas"])
+    if options is not None:
+        tpl.set_template(session, project.id, options.template, actor=actor)
     record_audit(session, "book_plan_accepted", actor=actor, entity_type="project", entity_id=project.id,
                  details={"generation_id": record.id, "title": title.title, "chapters": len(outline.chapters),
                           "book_type": concept.book_type.value, "provider": provider.value,
@@ -610,6 +622,8 @@ def chapters_request(session: Session, project_id: str, chapter_ids: list[int],
                       + (f"\nAn earlier draft of this chapter was not usable ({'; '.join(redo[c.id])}). Write it again "
                          f"from the start, in full, at the target length." if redo.get(c.id) else ""))
     headings = "\n".join(f"# {c.title}" for c in chosen)
+    book_template = tpl.template_for(session, project_id)
+    structure = f"\n{book_template.chapter_guidance()}\n" if book_template is not None else ""
     many = len(chosen) > 1
     what = (f"chapters {chosen[0].position} to {chosen[-1].position}" if many else f"chapter {chosen[0].position}")
     prompt = f"""Task: write {what} of this book in full.
@@ -623,7 +637,7 @@ Chapters written before (do not repeat their material):
 {earlier}
 
 {chr(10).join(briefs)}
-
+{structure}
 Write the finished text, ready for a reader, in Markdown. Start {'each chapter' if many else 'the chapter'} with its heading line exactly as shown here{' and write them in this order' if many else ''}:
 {headings}
 Use ## for subheadings (never a single # inside a chapter) and end every chapter on a complete sentence. Mark any statement that needs a source as [SOURCE NEEDED: what to verify]. Reply with the chapter text only, with nothing before or after it."""

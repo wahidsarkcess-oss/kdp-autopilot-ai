@@ -17,6 +17,7 @@ from kdp_autopilot.services import manuscripts as ms
 from kdp_autopilot.services import production as prod
 from kdp_autopilot.services import quality as qc
 from kdp_autopilot.services import quick_book as qb
+from kdp_autopilot.services import templates as tpl
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui import theme
 from kdp_autopilot.ui.drafts import draft_text_area, forget
@@ -175,11 +176,24 @@ def _step_plan(ctx: AppContext, project_id: str) -> None:
     book_type = cols[1].selectbox("Kind of book", kinds, key="cb_kind",
                                   format_func=lambda k: "Let Claude choose" if k is None
                                   else BOOK_TYPE_LABELS.get(k, k.value))
+    templates = [None] + [t.key for t in tpl.TEMPLATES]
+    template = st.selectbox("Structure", templates, key="cb_template",
+                            format_func=lambda k: "Free structure (Claude decides)" if k is None
+                            else tpl.BY_KEY[k].label,
+                            help="A template gives every chapter the same sections, such as objectives, exercises "
+                                 "and a checklist, with an answer key at the end.")
+    if template is not None:
+        chosen = tpl.BY_KEY[template]
+        st.caption(f"{chosen.summary} Every chapter: {', '.join(chosen.parts)}.")
+        if chosen.clinical:
+            st.warning("Clinical material: every clinical statement and figure must be checked against a current "
+                       "authoritative source on the Quality Control page before you can approve the book. The "
+                       "app never marks medical content as verified by itself.", icon=":material/medical_services:")
     notes = st.text_area("Anything Claude should know? (optional)", key="cb_notes", max_chars=1500,
                          placeholder="for example: for complete beginners, UK spelling, include checklists")
     preset = qb.length_preset(length)
     options = qb.PlanOptions(chapters=preset.chapters, words_per_chapter=preset.words,
-                             book_type=book_type, notes=notes)
+                             book_type=book_type, notes=notes, template=template)
     how = _how("cb_how_plan")
     try:
         with session_scope(ctx.session_factory) as session:
