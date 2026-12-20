@@ -30,10 +30,12 @@ from kdp_autopilot.services import book_factory as bf
 from kdp_autopilot.services import listing as lst
 from kdp_autopilot.services import owner_auth as auth
 from kdp_autopilot.services import publishing as pub
+from kdp_autopilot.services import rules_age as ra
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui import coloring_kdp_pages as ckp
 from kdp_autopilot.ui.pages import STATUS_BADGE
 from kdp_autopilot.ui.research_pages import _flash, _show_flash, _validation_message
+from kdp_autopilot.ui.rules_panel import rules_freshness
 from kdp_autopilot.ui import theme
 
 TOKEN_KEY = "owner_session_token"
@@ -228,6 +230,7 @@ def _rules_editor(ctx: AppContext) -> None:
     with st.expander("KDP listing rules (limits, royalty rates, printing costs)", expanded=False):
         st.caption(rules.profile_note + (" You have changed these values." if custom else " These are the "
                                          "starting values."))
+        rules_freshness(ctx, ra.LISTING, "lb_rules_checked")
         raw = st.text_area("Rules (JSON)", json.dumps(json.loads(rules.model_dump_json()), indent=2), height=300,
                            key="lb_rules")
         c1, c2 = st.columns(2)

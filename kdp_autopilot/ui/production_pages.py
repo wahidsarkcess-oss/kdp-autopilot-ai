@@ -26,10 +26,12 @@ from kdp_autopilot.production.cover import CoverDesign, design_warnings, preview
 from kdp_autopilot.production.fonts import available_families, get_family
 from kdp_autopilot.production.kdp_specs import calculate, spec_from_json
 from kdp_autopilot.services import production as prod
+from kdp_autopilot.services import rules_age as ra
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui.pages import STATUS_BADGE
 from kdp_autopilot.ui.quality_pages import _project_with_versions, _version_picker
 from kdp_autopilot.ui.research_pages import _flash, _show_flash, _validation_message
+from kdp_autopilot.ui.rules_panel import rules_freshness
 from kdp_autopilot.ui import theme
 
 NOTICE = ("Cover Studio makes files for you to check and download. It never uploads to KDP or publishes anything. "
@@ -320,6 +322,7 @@ def _spec_editor(ctx: AppContext) -> None:
         customised = prod.spec_is_customised(session)
     st.markdown("##### KDP spec profile")
     st.caption(("You edited this profile. " if customised else "These are the starting values. ") + spec.profile_note)
+    rules_freshness(ctx, ra.SPEC, "cs_spec_checked")
     rows = [{"Paper": PAPER_TYPE_LABELS[p], "Min pages": lim.min_pages, "Max pages": lim.max_pages,
              "Inches per page": lim.page_thickness_in} for p, lim in spec.paper.items()]
     st.dataframe(rows, hide_index=True, width="stretch")
