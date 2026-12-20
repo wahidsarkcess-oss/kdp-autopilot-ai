@@ -31,13 +31,15 @@ import hashlib
 import io
 import json
 import re
+import zipfile
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date
 
 from kdp_autopilot.analytics import values as v
 from kdp_autopilot.domain.enums import BookFormat, PeriodGranularity, SalesReportKind
-from kdp_autopilot.files import check_text_upload
+from kdp_autopilot.analytics import xlsx
+from kdp_autopilot.files import UploadError, check_text_upload, sanitize_filename
 
 MAX_REPORT_BYTES = 10 * 1024 * 1024
 MAX_REPORT_ROWS = 50_000
@@ -285,14 +287,95 @@ def parse_sales_report(
     default_format: BookFormat | None = None,
     default_marketplace: str | None = None,
     today: date | None = None,
+    sheet: str | None = None,
 ) -> ReportPreview:
-    """Validate a KDP report saved as CSV. Raises UploadError / ReportError when the whole file is unusable."""
-    upload = check_text_upload(filename, data, allowed_extensions=("csv",), max_bytes=MAX_REPORT_BYTES)
-    file_sha = hashlib.sha256(data).hexdigest()
+    """Validate a KDP report saved as CSV, or one sheet of KDP's Excel download (.xlsx).
+
+    For a workbook, ``sheet`` names the sheet to read (it may be left out when the workbook has one sheet;
+    see ``workbook_sheets``). Raises UploadError / ReportError when the whole file is unusable.
+    """
+    safe = sanitize_filename(filename)
+    if xlsx.is_xlsx(data) and not safe.lower().endswith(".xlsx"):
+        raise UploadError("This is an Excel workbook saved with another name. Upload it with its .xlsx name, as "
+                          "KDP gives it")
+    if safe.lower().endswith(".xlsx"):
+        rows, label, file_sha = _workbook_rows(safe, data, sheet)
+    else:
+        upload = check_text_upload(filename, data, allowed_extensions=("csv", "xlsx"), max_bytes=MAX_REPORT_BYTES)
+        file_sha = hashlib.sha256(data).hexdigest()
+        label = upload.filename
+        try:
+            rows = list(csv.reader(io.StringIO(upload.text, newline="")))
+        except csv.Error as exc:
+            raise ReportError(f"The file could not be read as CSV: {exc}") from None
+    return _preview_from_rows(label, file_sha, rows, default_format=default_format,
+                              default_marketplace=default_marketplace, today=today)
+
+
+def _check_workbook(filename: str, data: bytes) -> None:
+    if not data:
+        raise UploadError("The file is empty")
+    if len(data) > MAX_REPORT_BYTES:
+        raise UploadError(f"The file is larger than {MAX_REPORT_BYTES // 1024} KB")
+    if not xlsx.is_xlsx(data) or not zipfile.is_zipfile(io.BytesIO(data)):
+        raise UploadError("The file is named .xlsx but is not an Excel workbook, or it is damaged")
+
+
+def workbook_sheets(filename: str, data: bytes) -> list[tuple[str, SalesReportKind | None]]:
+    """The sheets of a KDP Excel download, each with the report kind its header row shows (None: not a report).
+
+    Lets the owner pick the sheet to import (KDP's monthly download holds several, for example eBook royalty,
+    paperback royalty and KENP read).
+    """
+    _check_workbook(filename, data)
     try:
-        rows = list(csv.reader(io.StringIO(upload.text, newline="")))
-    except csv.Error as exc:
-        raise ReportError(f"The file could not be read as CSV: {exc}") from None
+        sheets = xlsx.read_sheets(data, max_rows=MAX_REPORT_ROWS + 50)
+    except xlsx.XlsxError as exc:
+        raise ReportError(str(exc)) from None
+    out = []
+    for sheet in sheets:
+        kind = None
+        if any(any(c.strip() for c in r) for r in sheet.rows):
+            try:
+                header = _find_header(sheet.rows)
+            except ReportError:
+                out.append((sheet.name, None))  # a notes or summary sheet
+                continue
+            mapping, _ = map_columns(sheet.rows[header])
+            fields = set(mapping.values())
+            if fields & {"title", "identifier"}:
+                try:
+                    kind = detect_kind(fields)
+                except ReportError:
+                    kind = None
+        out.append((sheet.name, kind))
+    return out
+
+
+def _workbook_rows(safe: str, data: bytes, sheet: str | None) -> tuple[list[list[str]], str, str]:
+    _check_workbook(safe, data)
+    try:
+        sheets = xlsx.read_sheets(data, max_rows=MAX_REPORT_ROWS + 50)
+    except xlsx.XlsxError as exc:
+        raise ReportError(str(exc)) from None
+    if sheet is None:
+        if len(sheets) > 1:
+            raise ReportError("The workbook has more than one sheet. Choose the sheet to import")
+        chosen = sheets[0]
+    else:
+        chosen = next((s for s in sheets if s.name == sheet), None)
+        if chosen is None:
+            raise ReportError(f"The workbook has no sheet named '{sheet}'")
+    # Each sheet is its own import: the fingerprint covers the file and the sheet, so importing the eBook sheet
+    # does not block the paperback sheet of the same download, and the same sheet cannot be imported twice.
+    file_sha = hashlib.sha256(data + b"\x00sheet:" + chosen.name.encode("utf-8")).hexdigest()
+    label = f"{safe} [{sanitize_filename(chosen.name, 'sheet')}]"[:200]
+    return chosen.rows, label, file_sha
+
+
+def _preview_from_rows(label: str, file_sha: str, rows: list[list[str]], *,
+                       default_format: BookFormat | None, default_marketplace: str | None,
+                       today: date | None) -> ReportPreview:
     if not any(any(c.strip() for c in r) for r in rows):
         raise ReportError("The file is empty")
     header_index = _find_header(rows)
@@ -310,7 +393,7 @@ def parse_sales_report(
     if missing:
         raise ReportError("This report needs a column for: " + ", ".join(missing))
 
-    preview = ReportPreview(filename=upload.filename, file_sha256=file_sha, kind=kind, header_row=header_index + 1,
+    preview = ReportPreview(filename=label, file_sha256=file_sha, kind=kind, header_row=header_index + 1,
                             total_rows=0, column_map=mapping)
     if ignored:
         preview.warnings.append("Ignored columns: " + ", ".join(ignored))
@@ -478,5 +561,5 @@ def template_csv(kind: SalesReportKind) -> str:
 
 __all__ = [
     "COLUMN_ALIASES", "ReportError", "ReportPreview", "RowError", "SalesLine", "map_columns", "detect_kind",
-    "parse_sales_report", "template_csv", "MAX_REPORT_BYTES", "MAX_REPORT_ROWS",
+    "parse_sales_report", "template_csv", "workbook_sheets", "MAX_REPORT_BYTES", "MAX_REPORT_ROWS",
 ]

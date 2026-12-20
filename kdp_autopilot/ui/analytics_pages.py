@@ -15,7 +15,7 @@ import streamlit as st
 from kdp_autopilot.analytics import aggregate as agg
 from kdp_autopilot.analytics import export
 from kdp_autopilot.analytics import values as v
-from kdp_autopilot.analytics.kdp_reports import ReportError, parse_sales_report, template_csv
+from kdp_autopilot.analytics.kdp_reports import ReportError, parse_sales_report, template_csv, workbook_sheets
 from kdp_autopilot.analytics.ledger_csv import (
     LedgerError,
     expense_template_csv,
@@ -260,7 +260,7 @@ def _show_profit(profit: pd.DataFrame) -> pd.DataFrame:
 def _imports(ctx: AppContext) -> None:
     st.subheader("Import a KDP report")
     st.caption("Accepted: the royalty report (units and royalties), the KENP read report and the orders report, "
-               "each saved as CSV (KDP gives XLSX files; open them and save each sheet as CSV). The same file "
+               "as KDP's Excel download (.xlsx, choose the sheet) or saved as CSV. The same file or sheet "
                "cannot be imported twice, and lines already counted from another file are not counted again. "
                + NOT_FETCHED)
     cols = st.columns(3)
@@ -268,7 +268,8 @@ def _imports(ctx: AppContext) -> None:
         col.download_button(f"Template: {SALES_REPORT_KIND_LABELS[kind]}", template_csv(kind),
                             file_name=f"{kind.value.lower()}_report_template.csv", mime="text/csv",
                             key=f"tpl_{kind.value}")
-    upload = st.file_uploader("Report CSV", type=["csv"], key="sales_upload", max_upload_size=25)
+    upload = st.file_uploader("Report file (.xlsx or .csv)", type=["xlsx", "csv"], key="sales_upload",
+                              max_upload_size=25)
     c1, c2 = st.columns(2)
     fmt_label = c1.selectbox("Format, if the file has no format column", list(FORMAT_CHOICES), key="sales_fmt")
     market = c2.selectbox("Marketplace, if the file has no marketplace column", ["Use the file"] + MARKETPLACES,
@@ -276,9 +277,27 @@ def _imports(ctx: AppContext) -> None:
     if upload is None:
         _import_history(ctx)
         return
+    sheet = None
+    if upload.name.lower().endswith(".xlsx"):
+        try:
+            sheets = workbook_sheets(upload.name, upload.getvalue())
+        except (UploadError, ReportError, ValueError) as exc:
+            st.error(str(exc))
+            _import_history(ctx)
+            return
+        names = [name for name, _ in sheets]
+        kinds = dict(sheets)
+        first = next((i for i, (_, kind) in enumerate(sheets) if kind is not None), 0)
+        sheet = st.selectbox("Sheet to import", names, index=first, key="sales_sheet",
+                             format_func=lambda n: f"{n} · {SALES_REPORT_KIND_LABELS[kinds[n]]}" if kinds[n]
+                             else f"{n} · not a sales report")
+        if kinds[sheet] is None:
+            st.warning("This sheet has no report header the app knows. Choose another sheet.")
+            _import_history(ctx)
+            return
     try:
         preview = parse_sales_report(upload.name, upload.getvalue(), default_format=FORMAT_CHOICES[fmt_label],
-                                     default_marketplace=None if market == "Use the file" else market)
+                                     default_marketplace=None if market == "Use the file" else market, sheet=sheet)
     except (UploadError, ReportError, ValueError) as exc:
         st.error(str(exc))
         _import_history(ctx)
