@@ -151,3 +151,37 @@ def test_the_quality_report_lists_a_missing_numbered_entry():
     check = by_key(result)["citations"]
     assert check.status == CheckStatus.WARNING
     assert "Reference [7] is cited but no entry is numbered 7." in " ".join(check.evidence)
+
+
+# --- found in the rehearsal on the synthetic clinical manuscript -------------------------------------------------
+
+def test_figures_in_words_after_a_time_word_count():
+    found = qc_extract("Pressure injuries can form within two hours of lying still.")
+    assert found and "MEDICAL" in found[0].kinds
+
+
+def test_a_hedged_always_is_not_a_directive():
+    assert qc_extract("It's a long shift and the nurses' notes don't always say what's changed.") == []
+    assert qc_extract("Nurses must always check the wristband before a dose.")  # an unhedged directive still is
+
+
+def test_care_instructions_are_offered_as_possible_misses_but_ordinary_ones_are_not():
+    from kdp_autopilot.quality import claims as qc
+    text = ("Lie the person on their side so they do not choke on vomit. Keep the injured arm raised above the heart. "
+            "Keep your head up and your shoulders relaxed while you draw. Put a cushion behind your neck if needed.")
+    hints = [t for _, t, _ in qc.possible_missed_claims([one(text)])]
+    assert hints == ["Lie the person on their side so they do not choke on vomit.",
+                     "Keep the injured arm raised above the heart."]
+
+
+def test_numbering_gaps_and_duplicates_show_their_detail_in_the_report():
+    refs = [REFS[0], REFS[1], "2. Second entry with number two. 2020.", REFS[3]]
+    result = run_quality(data(chapters=vancouver("Turn patients [1]. Wash hands [2]. Hand over [4].", refs),
+                              toc_titles=["One"]))
+    items = " ".join(by_key(result)["citations"].evidence)
+    assert "Two reference entries are numbered 2." in items and "skips" in items
+
+
+def qc_extract(sentence: str):
+    from kdp_autopilot.quality import claims as qc
+    return qc.extract_claims([one(sentence)])

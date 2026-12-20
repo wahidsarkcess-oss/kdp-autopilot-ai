@@ -47,6 +47,9 @@ _ASSERTIVE = re.compile(
     r"\b(?:should|must|never|always|is safe|are safe|is effective|are effective|reduces?|prevents?|causes?|"
     r"treats?|cures?|lowers?|raises?|increases?|decreases?|protects?|recommended|normal|maximum|minimum|"
     r"at least|no more than|every \d+|within \d+|per (?:day|hour|minute|kg)|times a day|daily|"
+    # figures in words after a time or limit word: "within two hours", "every four hours", "up to three days"
+    r"(?:within|every|after|for|up to|at least|no more than) (?:one|two|three|four|five|six|seven|eight|nine|ten|"
+    r"twelve|fifteen|twenty|thirty|forty|sixty) (?:hours?|minutes?|days?|seconds?|weeks?)|"
     r"\d+\s?(?:to|-|–)\s?\d+|\d+\s?(?:puffs?|tablets?|drops?|breaths?)|"
     r"\d+(?:\.\d+)?\s?(?:mg|mcg|ml|units?|%|percent|hours?|minutes?|mmhg|bpm|mmol|seconds?))\b", re.I)
 _SCIENCE = re.compile(
@@ -79,9 +82,21 @@ def claim_key(sentence: str) -> str:
     return hashlib.sha256(" ".join(normalize(sentence).split()).encode("utf-8")).hexdigest()[:32]
 
 
+_HEDGE_BEFORE = re.compile(r"(?:n't|\bnot)\s+$", re.I)
+
+
+def _assertive(sentence: str) -> str | None:
+    """The first directive or figure, skipping a hedged "always" ("don't always", "not always")."""
+    for m in _ASSERTIVE.finditer(sentence):
+        if m.group(0).lower() == "always" and _HEDGE_BEFORE.search(sentence[:m.start()]):
+            continue
+        return m.group(0)
+    return None
+
+
 def _kinds(sentence: str) -> tuple[str, ...]:
     kinds = []
-    if _MEDICAL_TERMS.search(sentence) and _ASSERTIVE.search(sentence):
+    if _MEDICAL_TERMS.search(sentence) and _assertive(sentence):
         kinds.append(MEDICAL)
     if _SCIENCE.search(sentence):
         kinds.append(SCIENTIFIC)
@@ -100,7 +115,7 @@ def _hit(pattern: re.Pattern, sentence: str) -> str | None:
 def detection_reasons(sentence: str) -> tuple[str, ...]:
     """Why the screen picked this sentence, in words the owner can check against the text."""
     reasons = []
-    if (term := _hit(_MEDICAL_TERMS, sentence)) and (word := _hit(_ASSERTIVE, sentence)):
+    if (term := _hit(_MEDICAL_TERMS, sentence)) and (word := _assertive(sentence)):
         reasons.append(f"Health or medical term '{term}' with a directive or figure '{word}'")
     if term := _hit(_SCIENCE, sentence):
         reasons.append(f"Research wording '{term}'")
@@ -160,6 +175,15 @@ _CLINICAL_FIGURE = re.compile(r"\b\d+(?:\.\d+)?\s?(?:mg|mcg|ml|mmhg|bpm|mmol|uni
                               r"|\b\d+\s?(?:to|-|–)\s?\d+\s?(?:mg|ml|mmhg|bpm|mmol|hours?|minutes?)\b", re.I)
 _PLAIN_FACT = re.compile(r"\b(?:is|are) (?:safe|unsafe|dangerous|harmless|effective|proven|recommended)\b"
                          r"|\b(?:safe|effective) (?:for|in|during)\b", re.I)
+# A first-aid or care instruction worded as a plain imperative ("Lie the person on their side ...", "Keep the arm
+# raised above the heart ..."): the screen does not count these as claims (a care book is full of instructions), so
+# they are offered as possible misses, one click from being tracked as claims.
+_CARE_IMPERATIVE = re.compile(
+    r"^(?:lie|lay|keep|place|put|raise|press|apply|give|turn|roll|tilt|loosen|cool|cover|clean|hold|sit|move|"
+    r"remove|call|check|support|elevate|do not|don't|never)\b", re.I)
+_CARE_TERMS = re.compile(
+    r"\b(?:chok\w*|vomit\w*|unconscious|breathing|recovery position|wound|burns?|bleed\w*|injur\w+|swelling|"
+    r"bandage|fracture\w*|sling|splint|casualty|faint\w*)\b", re.I)
 MAX_CANDIDATES = 200
 
 
@@ -179,6 +203,8 @@ def possible_missed_claims(chapters: Sequence, found: Sequence[Claim] = ()) -> l
                 reason = f"Clinical figure '{m.group(0)}'"
             elif m := _PLAIN_FACT.search(text):
                 reason = f"Plain statement of fact '{m.group(0)}'"
+            elif _CARE_IMPERATIVE.search(text) and (m := _CARE_TERMS.search(text)):
+                reason = f"Care or first-aid instruction ('{m.group(0)}')"
             elif (m := _MEDICAL_TERMS.search(text)) and not _LOOSE_HEALTH.fullmatch(m.group(0)):
                 reason = f"Health or medical term '{m.group(0)}' without a directive or figure"
             else:

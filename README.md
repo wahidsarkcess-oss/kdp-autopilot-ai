@@ -389,7 +389,9 @@ backup or a copy of the database: `python -m kdp_autopilot.rehearsal --backup
 FILE.zip --version 1 --hash <first 16 characters> --old-csv findings-v1.csv
 --expect claims_blocking=75 claims_other=12 citations=56 quotations=21`. It
 works in a temporary folder, confirms your file is unchanged, and lists the
-findings only in the old report and only in the new one for you to read.
+findings only in the old report and only in the new one for you to read. A synthetic clinical-nursing manuscript with known answers
+(`tests/clinical_benchmark.py`) is checked on every test run, so false
+positives and misses that were fixed can't quietly return.
 
 ### Using Cover Studio
 
@@ -847,7 +849,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (1,175 tests at v0.16.0).
+v0.13.0 and the online mode of v0.14.0 are built and tested (1,184 tests at v0.16.0).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.

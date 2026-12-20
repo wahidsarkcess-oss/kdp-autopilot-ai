@@ -375,7 +375,10 @@ def check_citation_integrity(data: QualityInput) -> QualityCheck:
         if problem.kind == qcitations.MISSING_ENTRY:
             problems_warn.append(f"{problem.chapter}: {problem.detail}")
             continue
-        problems_warn.append(f"{problem.chapter}: {problem.label}: {problem.passage[:90]}")
+        line = f"{problem.chapter}: {problem.label}: {problem.passage[:90]}"
+        if problem.kind in (qcitations.MALFORMED_ENTRY, qcitations.DUPLICATE_ENTRY) and problem.detail:
+            line += f" ({problem.detail})"
+        problems_warn.append(line)
     total = (len(inv["footnote_refs"]) + len(inv["links"]) + len(inv["author_year"])
              + qcitations.numeric_citation_count(data.chapters))
     if problems_fail:

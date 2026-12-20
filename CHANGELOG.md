@@ -78,7 +78,18 @@ open that backup).
   temporary copy of a backup or database, finds the version by number and
   hash, compares counts with expected ones and with an older findings CSV,
   and confirms the given file is unchanged.
-- Tests: 1,175 (all passed, including the real-EPUBCheck test); a real
+- **Rehearsal benchmark.** The owner chose not to share a backup, so the real
+  manuscript was not rehearsed. Instead a synthetic clinical-nursing
+  manuscript with known answers is run through the screens (and kept as a
+  regression test). Against the first v0.16.0 commit: external quotations
+  found 3/3 (was 1/3, single quotes missed); numbered references cited as
+  [1], [2,3], [4-6] and [7] no longer reported as never cited (7 false
+  positives removed); a missing entry, duplicate number, numbering gap,
+  unused and malformed entry all reported. It also found, and this version
+  fixes: a clinical figure written in words ("within two hours") missed; a
+  hedged "don't always" taken as a directive; plain first-aid instructions
+  not even offered as possible misses (now hints, one click from a claim).
+- Tests: 1,184 (all passed, including the real-EPUBCheck test); a real
   v0.15.1 database upgraded with every row kept, and v0.15.1 opens the pre-v17
   backup.
 
