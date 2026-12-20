@@ -666,3 +666,14 @@ def test_page_source_checks_are_off_until_switched_on(page_ctx, monkeypatch):
         assert s.scalar(select(SourceCheck)).outcome == sc.REACHABLE
     assert calls == ["https://www.example.org/hh"]
     assert any("Reachable" in c.value and "does not show that the source supports" in c.value for c in at.caption)
+
+
+def test_citations_tab_survives_repeated_problems(page_ctx):
+    """A repeated marker, link or sentence used to give two repair forms the same key and crash the page."""
+    _version_with(page_ctx.session_factory,
+                  "Give 2 puffs of the inhaler [SOURCE NEEDED] when breathing is hard [SOURCE NEEDED].",
+                  "See http://example.org/a and again http://example.org/a for details.",
+                  "Hand hygiene reduces infections on the ward.", "Hand hygiene reduces infections on the ward.")
+    at = _page()
+    assert not at.exception, at.exception
+    assert any("Still marked SOURCE NEEDED" in h.proto.body for h in at.get("html"))

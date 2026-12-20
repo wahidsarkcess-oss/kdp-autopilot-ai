@@ -849,7 +849,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (1,184 tests at v0.16.0).
+v0.13.0 and the online mode of v0.14.0 are built and tested (1,189 tests at v0.16.0).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.

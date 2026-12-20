@@ -89,7 +89,11 @@ open that backup).
   fixes: a clinical figure written in words ("within two hours") missed; a
   hedged "don't always" taken as a directive; plain first-aid instructions
   not even offered as possible misses (now hints, one click from a claim).
-- Tests: 1,184 (all passed, including the real-EPUBCheck test); a real
+- **Fix: Citations tab crash.** A problem that repeated word for word (a
+  SOURCE NEEDED marker twice in a sentence, a repeated link, entry or
+  sentence) gave two repair forms the same key and stopped the page with
+  StreamlitDuplicateElementKey. Identical problems are now listed once.
+- Tests: 1,189 (all passed, including the real-EPUBCheck test); a real
   v0.15.1 database upgraded with every row kept, and v0.15.1 opens the pre-v17
   backup.
 

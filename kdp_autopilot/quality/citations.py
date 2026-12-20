@@ -341,7 +341,12 @@ def problems(chapters: Sequence, *, clinical: bool = False, verdicts: Mapping[st
                     found.append(CitationProblem(CLAIM_NO_CITATION, chapter.title, text[:600],
                                                  "No citation in this sentence or the ones beside it. A citation is "
                                                  "not proof: the claim still needs a checked source."))
-    return found
+    # The same problem at the same passage is reported once (a marker, link, entry or sentence that repeats word
+    # for word): one repair fixes every copy, and each problem's key must be unique on the page.
+    unique: dict[str, CitationProblem] = {}
+    for problem in found:
+        unique.setdefault(problem.key, problem)
+    return list(unique.values())
 
 
 def numeric_citation_count(chapters: Sequence) -> int:

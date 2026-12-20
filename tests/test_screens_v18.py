@@ -185,3 +185,16 @@ def test_numbering_gaps_and_duplicates_show_their_detail_in_the_report():
 def qc_extract(sentence: str):
     from kdp_autopilot.quality import claims as qc
     return qc.extract_claims([one(sentence)])
+
+
+# --- repeated problems are listed once (a live crash: StreamlitDuplicateElementKey on the Citations tab) ----------
+
+@pytest.mark.parametrize("body", [
+    "Give 2 puffs of the inhaler [SOURCE NEEDED] when breathing is hard [SOURCE NEEDED].",
+    "See http://example.org/a and again http://example.org/a for details.",
+    "Cited [1].\n\n## References\n\n1. Smith J, Brown K. Title. J Nurs. 2019;1:1-2.\n2. see the web\n2. see the web",
+    "Hand hygiene reduces infections on the ward.\n\nHand hygiene reduces infections on the ward.",
+])
+def test_identical_citation_problems_are_reported_once(body):
+    found = qcit.problems([one(body)], clinical=True)
+    assert found and len({p.key for p in found}) == len(found)
