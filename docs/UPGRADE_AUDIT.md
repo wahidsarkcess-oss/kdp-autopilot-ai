@@ -96,7 +96,8 @@ versions), `services/home.py` (stages), `analytics/kdp_reports.py` (row parser),
 * **Schema change (v15)** for the claim register: one new table only, added by a migration that backs up the
   database first, like every earlier one. No existing table changes.
 * **XLSX files are zip archives.** They are size- and entry-checked before parsing.
-* **EPUBCheck runs an external program** only when the owner installed it; it is never downloaded.
+* **EPUBCheck needs Java.** The app never starts other programs (a hardening test forbids it), so the owner
+  runs EPUBCheck and uploads its report, which is matched to the exact EPUB before it is read.
 * Rule-based screens (claims, contradictions) miss things and flag some harmless text. They support the
   owner's review and never replace it.
 

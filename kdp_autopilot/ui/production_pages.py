@@ -329,7 +329,7 @@ def _epubcheck(ctx: AppContext, build_id: int, epub: tuple[str, bytes | None] | 
     st.caption("The check above is the app's own. For the official W3C validator, download the EPUB, install "
                f"EPUBCheck (free, needs Java: {epubcheck.DOWNLOAD_URL}) and run this in the folder with the EPUB, "
                "then upload the report it makes. The app checks that the report is for this exact file.")
-    st.code(epubcheck.command_for(filename), language=None)
+    st.code(epubcheck.command_for(filename), language=None, wrap_lines=True)
     key = f"cs_epubcheck_{build_id}"
     upload = st.file_uploader("EPUBCheck report (.json)", type=["json"], key=f"{key}_upload", max_upload_size=25)
     if upload is not None and st.button("Read the EPUBCheck report", key=f"{key}_read", icon=":material/fact_check:"):

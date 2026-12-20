@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.14.6.** All eight phases of the build specification are built,
+> **Status: v0.15.0.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -46,7 +46,11 @@ finished book files in six steps, with one thing to do in each step:
    asks Claude for the whole plan at once: title, subtitle, reader, every
    chapter and what each one covers. Copy it into claude.ai, paste the answer
    back, press **Save the plan**. You can plan again until the first chapter
-   is written.
+   is written. Under **Structure** you can pick a template (educational
+   workbook, nursing clinical skills manual, practice exercises, case
+   studies, assessment checklists): every chapter then gets the same
+   sections, with an answer key at the end. The clinical template also makes
+   every clinical statement and figure need checking before approval.
 3. **Write the chapters.** Each prompt asks for several chapters at once (as
    many as fit in one Claude answer). Paste the whole answer: the app splits
    it into chapters, removes Claude's chat lines ("Here are the chapters…",
@@ -63,6 +67,10 @@ finished book files in six steps, with one thing to do in each step:
 6. **Get it ready for KDP.** Download the files. The page lists what is
    still needed before publishing (originality check, quality checks, the
    KDP listing and your password approval) with links to those pages.
+
+Under each book, **The whole way to Amazon** lists its sixteen stages, from
+researching the niche to recording the KDP status, ticks the ones done,
+names anything that went wrong or out of date, and links to the next stage.
 
 With **Ollama** installed on your computer, steps 2 and 3 can run by
 themselves instead of copy and paste. The other pages (Book Factory,
@@ -328,7 +336,11 @@ often fail the JSON checks, and a refused answer can simply be generated again.
 2. Originality Guard: add comparison texts if you have any, then press
    "Run originality review". Read each finding; dismiss only with a real reason,
    or change the text and save a new version. Mark the report reviewed.
-3. Quality Control: save the rights and AI declaration, press "Run quality
+3. Quality Control, **Claims to verify**: for each factual claim, record the
+   source you checked it against, or mark it as not a claim with a reason.
+   Medical and scientific claims must be verified (switch on "clinical
+   material" for health books to include every figure).
+4. Quality Control: save the rights and AI declaration, press "Run quality
    checks", work through the warnings, then confirm your review.
 
 ### Using Cover Studio
@@ -341,13 +353,20 @@ often fail the JSON checks, and a refused answer can simply be generated again.
    spacing and margins, then press "Build production files". The cover
    calculator shows spine width and cover size for any page count.
 4. **Files and checks**: download the files and read each formatting check.
+   For the official EPUBCheck (optional, needs Java), run the command shown
+   on your computer and upload its report; the app checks the report is for
+   this exact EPUB.
 5. Run Quality Control again so it uses the new build.
+6. Under **KDP spec profile**, after comparing the numbers with KDP's help
+   pages, press "I checked these against KDP's help pages today".
 
 ### Using the KDP pages
 
 1. In Quality Control, record the rights and AI declaration. In Cover Studio,
    build the production files.
-2. **KDP Listing Builder**: start from the draft, add keywords and categories,
+2. **KDP Listing Builder**: after comparing the listing rules with KDP's help
+   pages, record the day ("I checked these against KDP's help pages today";
+   a date older than 180 days shows a warning). Start from the draft, add keywords and categories,
    set prices, tick the rights and AI checklists yourself, read the
    description and confirm it, then "Check and save listing". Download the
    description TXT and metadata JSON if you want them.
@@ -361,9 +380,8 @@ often fail the JSON checks, and a refused answer can simply be generated again.
 ### Using Sales Analytics
 
 1. On KDP's Reports page, download your royalty report (and the KENP and
-   orders reports if you want them). Open each in a spreadsheet and save the
-   sheet you need as CSV.
-2. **Import reports**: upload the CSV, read the preview (new lines, lines
+   orders reports if you want them).
+2. **Import reports**: upload the .xlsx file (or a CSV), pick the sheet, read the preview (new lines, lines
    already counted, lines with different figures, rows with problems), choose
    which figures count if asked, then "Import report".
 3. **Royalties and payments**: enter the KENP per-page rate KDP published for
@@ -545,7 +563,7 @@ transaction, after the file is backed up to `data/backups/`. To add a
 migration, append a `Migration` to `MIGRATIONS` in `kdp_autopilot/db/migrations.py`
 with explicit DDL, and add a test that upgrades from the previous version.
 
-Current schema version: **13**. Version 2 adds ASIN, Best Sellers Rank, page
+Current schema version: **15**. Version 2 adds ASIN, Best Sellers Rank, page
 count and publication date to `competitors` (unique ASIN per niche) and the
 `competitor_snapshots`, `niche_evidence` and `opportunity_scores` tables.
 Version 3 links `projects` to the opportunity score they started from and adds
@@ -573,7 +591,9 @@ tables, and `maker_identifiers` for your own sales links to those books.
 Version 11 adds the list position, list name, rank store and import note to
 competitors. Version 12 adds the niche's Amazon category. Version 13 adds the
 planned book (kind, subject, audience, keywords) to niches and the class,
-who set it and why to competitors.
+who set it and why to competitors. Version 14 adds remembered sign-ins
+("Keep me signed in"). Version 15 adds `claim_reviews`: the owner's verdict
+and source for each factual claim (append-only).
 Older databases upgrade automatically on first start, after a backup.
 
 ## Safety rules built in from the start
@@ -617,7 +637,7 @@ Older databases upgrade automatically on first start, after a backup.
 - Listing checks are rule-based (word lists, patterns and comparisons with your book and research). They cannot judge whether a description is fair or appealing; you confirm that yourself.
 - The draft description is plain and built from your own premise and chapter titles; expect to rewrite it.
 - Settings are read-only in the UI; change them through environment variables.
-- Sales Analytics reads CSV only. KDP gives XLSX workbooks: save each sheet as CSV first. The column names it accepts come from KDP's report layout as known when this was written and were not checked against live KDP downloads; a renamed column is reported as missing rather than guessed. Report layouts in other languages are not read.
+- Sales Analytics reads KDP's .xlsx workbooks and CSV files (not the old .xls format, and not password-protected workbooks). The column names it accepts come from KDP's report layout as known when this was written and were not checked against live KDP downloads; a renamed column is reported as missing rather than guessed. Report layouts in other languages are not read.
 - Royalty recalculation uses the published plan percentages and the prices in the report. VAT, KDP's own rounding, price changes within a period, expanded distribution and region-specific rules can make it differ; a difference is a prompt to check, not proof of an error.
 - No currency conversion: profit is USD only and other currencies are listed separately. KENP royalties need you to enter the KDP Select per-page rate for each month and marketplace.
 - Estimated royalties are what the reports say was earned, not what KDP paid; paid royalties are only what you record. The app cannot tell whether a month's report is complete, and it treats a month as covered once any royalty report line for it is imported.
@@ -627,9 +647,9 @@ Older databases upgrade automatically on first start, after a backup.
 - Originality checks only compare against what the app holds: your comparison library, your other books and recorded competitor titles. They cannot search the web or other published books, so a clean result is not proof of originality and never legal clearance.
 - The trademark and character lists are short and not complete; add your own terms to the watch list.
 - Grammar checks are rule-based (repeated words, a/an, spacing, sentence case, long sentences), not a full grammar review. Spelling uses a US English dictionary; names and capitalised words are skipped.
-- Facts are never verified automatically and links are never opened; accuracy is confirmed by you in the review.
+- Facts are never verified automatically and links are never opened; accuracy is confirmed by you in the review. The claim list comes from patterns (figures, medical and scientific words, absolutes): it misses some claims and lists some harmless sentences. The contradiction check only compares figures with the same subject and unit.
 - The KDP numbers in the spec profile are starting values from KDP's published guidance as known when this was written. They were not checked against KDP's live site; compare them with KDP's current help pages before publishing and edit the profile where they differ.
-- The EPUB check is the app's own structural check, not the official EPUBCheck tool (which needs Java). KDP's previewer may still find problems it does not.
+- The EPUB check is the app's own structural check. The official EPUBCheck needs Java, which the app never starts itself: run it on your computer and upload its report in Cover Studio. KDP's previewer may still find problems either misses.
 - The formatting checks cannot see the page the way a person does: they do not judge overlapping text, widows and orphans, or how a cover looks. Use KDP's previewer and look at the files yourself.
 - The paperback cover PDF is one 300 dpi picture, so its text is not selectable and the file is larger than a vector cover would be.
 - DOCX files do not embed fonts; they use the font name, and Word substitutes it if the font is not installed.
@@ -777,7 +797,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (996 tests at v0.14.6).
+v0.13.0 and the online mode of v0.14.0 are built and tested (1,056 tests at v0.15.0).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.

@@ -3,6 +3,51 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.15.0: intelligence and production upgrade
+
+Started from a gap audit of the whole app against the upgrade brief
+(`docs/UPGRADE_AUDIT.md`): what already existed was kept and reused, and
+only the missing parts were added.
+
+- **Excel sales reports.** Sales Analytics imports KDP's .xlsx reports
+  directly (pick the sheet; the kind of report is shown for each). The
+  workbook is read by the app's own reader with size, entry and XML-entity
+  limits; the same sheet is never counted twice.
+- **Claims to verify.** Quality Control has a new tab listing every factual
+  claim in the approved text (medical, scientific, statistics, absolutes).
+  Record each as verified with its source, or as not a claim with a reason.
+  Unverified medical and scientific claims fail the quality check and block
+  approval; they can never be dismissed. A "clinical material" switch makes
+  every figure need verifying too. The app never marks a claim as verified
+  itself. Schema v15 adds the `claim_reviews` table (append-only verdicts).
+- **Contradictions and references.** The quality report warns when two
+  chapters give different figures for the same thing, and when a citation
+  has no reference entry or an entry is never cited.
+- **The whole way to Amazon.** Each written book on Create a book shows its
+  sixteen stages (research to the KDP status), worked out from what the
+  other pages already record, with problems named (for example an edit
+  after approval) and a link to the next stage. Home cards name the next
+  stage once files are made.
+- **Book templates.** The plan step offers templates: educational workbook,
+  nursing clinical skills manual, practice exercises, case studies and
+  assessment checklists. Each gives every chapter the same sections and an
+  answer key at the end. The clinical template tells Claude never to invent
+  doses or values and turns on the strict claim check.
+- **KDP rules last checked.** Record the day you compared the listing rules
+  and the print spec with KDP's help pages. No date, or one older than 180
+  days, shows as a warning; it never counts as a pass.
+- **Opportunity trend.** The score history on Opportunities says whether a
+  niche is improving, declining or steady between your scoring runs, or
+  that there is not enough data. It compares your own evidence, never
+  Amazon sales.
+- **Official EPUBCheck.** Cover Studio shows the command to run W3C
+  EPUBCheck on your computer and reads the report you upload, after
+  checking it belongs to this exact EPUB. Without a report the result is
+  Not evaluable, never a pass. EPUBCheck 5.1.0 found that the EPUB's cover
+  page was marked non-linear with no link to it; that is fixed, and it now
+  accepts the app's EPUB.
+- Tests: 1,056 (1,055 run here; the real-EPUBCheck test runs when EPUBCHECK_JAR is set, and passed with EPUBCheck 5.1.0).
+
 ## v0.14.6: book page header and numbered sections
 
 - **Book header.** The Coloring book, Puzzle book and Journal pages open
