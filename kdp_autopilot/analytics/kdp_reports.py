@@ -1,9 +1,9 @@
-"""Reading KDP sales reports saved as CSV.
+"""Reading KDP sales reports: KDP's Excel downloads (.xlsx) or reports saved as CSV.
 
-KDP offers its reports as Excel downloads. Open the file, then save each sheet
-you want (eBook royalty, paperback royalty, KENP read, orders) as "CSV UTF-8"
-and import it here. Three kinds of report are recognised from their column
-headers:
+KDP offers its reports as Excel downloads. Import the .xlsx file directly and
+choose the sheet (eBook royalty, paperback royalty, KENP read, orders), or save
+a sheet as "CSV UTF-8" and import that. Three kinds of report are recognised
+from their column headers:
 
 * **Royalty** reports: date, title, ASIN/ISBN, marketplace, royalty type,
   transaction type, units sold / refunded / net, average prices, delivery or
@@ -226,7 +226,7 @@ def detect_kind(fields: set[str]) -> SalesReportKind:
         return SalesReportKind.ORDERS
     raise ReportError(
         "This does not look like a KDP royalty, KENP or orders report: no column for royalty, KENP pages read "
-        "or units ordered was found. Check that the file is a KDP report saved as CSV, or use the template"
+        "or units ordered was found. Check that the file (or the chosen sheet) is a KDP report, or use the template"
     )
 
 

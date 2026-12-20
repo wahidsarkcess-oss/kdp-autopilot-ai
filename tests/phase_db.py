@@ -58,8 +58,17 @@ V13_COLUMNS = {
 V14_COLUMNS = ("remembered", "device", "token_set_at")
 
 
+def make_like_v15(con: sqlite3.Connection) -> None:
+    """Remove the v16 triggers that make claim verdicts append-only (the table and its rows stay)."""
+    con.execute("DROP TRIGGER IF EXISTS trg_claim_reviews_no_update")
+    con.execute("DROP TRIGGER IF EXISTS trg_claim_reviews_no_delete")
+    con.execute("DELETE FROM schema_version WHERE version = 16")
+    con.commit()
+
+
 def make_like_v14(con: sqlite3.Connection) -> None:
-    """Remove the v15 claim verification table."""
+    """Remove the v16 triggers and the v15 claim verification table."""
+    make_like_v15(con)
     con.execute("DROP TABLE IF EXISTS claim_reviews")
     con.execute("DELETE FROM schema_version WHERE version = 15")
     con.commit()

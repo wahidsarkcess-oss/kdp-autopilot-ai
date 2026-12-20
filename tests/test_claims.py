@@ -232,7 +232,7 @@ def test_v14_database_upgrades_to_v15_with_the_claims_table(tmp_path, settings):
     con.close()
     engine = create_db_engine(db)
     result = upgrade_database(engine, db, tmp_path / "backups")
-    assert result.from_version == 14 and result.applied == (15,)
+    assert result.from_version == 14 and result.applied == (15, 16)
     assert any((tmp_path / "backups").iterdir())  # backed up before the change
     with engine.connect() as conn:
         assert conn.execute(text("SELECT count(*) FROM claim_reviews")).scalar() == 0

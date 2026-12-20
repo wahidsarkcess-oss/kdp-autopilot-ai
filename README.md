@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.15.0.** All eight phases of the build specification are built,
+> **Status: v0.15.1.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -563,7 +563,7 @@ transaction, after the file is backed up to `data/backups/`. To add a
 migration, append a `Migration` to `MIGRATIONS` in `kdp_autopilot/db/migrations.py`
 with explicit DDL, and add a test that upgrades from the previous version.
 
-Current schema version: **15**. Version 2 adds ASIN, Best Sellers Rank, page
+Current schema version: **16**. Version 2 adds ASIN, Best Sellers Rank, page
 count and publication date to `competitors` (unique ASIN per niche) and the
 `competitor_snapshots`, `niche_evidence` and `opportunity_scores` tables.
 Version 3 links `projects` to the opportunity score they started from and adds
@@ -593,7 +593,8 @@ competitors. Version 12 adds the niche's Amazon category. Version 13 adds the
 planned book (kind, subject, audience, keywords) to niches and the class,
 who set it and why to competitors. Version 14 adds remembered sign-ins
 ("Keep me signed in"). Version 15 adds `claim_reviews`: the owner's verdict
-and source for each factual claim (append-only).
+and source for each factual claim. Version 16 makes those verdicts append-only
+with triggers (no change or delete).
 Older databases upgrade automatically on first start, after a backup.
 
 ## Safety rules built in from the start
@@ -797,7 +798,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (1,056 tests at v0.15.0).
+v0.13.0 and the online mode of v0.14.0 are built and tested (1,061 tests at v0.15.1).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.

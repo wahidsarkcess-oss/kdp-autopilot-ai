@@ -300,6 +300,12 @@ def _v15_claim_reviews(connection: Connection) -> None:
     models.ClaimReview.__table__.create(connection, checkfirst=True)
 
 
+def _v16_claim_review_triggers(connection: Connection) -> None:
+    """Claim verdicts become append-only in the database itself: no row can be changed or deleted."""
+    for statement in models.CLAIM_REVIEW_TRIGGERS:
+        connection.execute(text(statement))
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(1, "Phase 1 baseline: settings, audit, AI usage, niches, research, competitors, projects", _baseline),
     Migration(
@@ -353,6 +359,8 @@ MIGRATIONS: tuple[Migration, ...] = (
               _v14_remembered_sign_in),
     Migration(15, "Claim verification: the owner's verdict and source for each factual claim in a book's text",
               _v15_claim_reviews),
+    Migration(16, "Claim verdicts are append-only: triggers refuse changing or deleting a recorded verdict",
+              _v16_claim_review_triggers),
 )
 LATEST_VERSION = MIGRATIONS[-1].version
 

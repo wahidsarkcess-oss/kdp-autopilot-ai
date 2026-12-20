@@ -39,8 +39,8 @@ from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui import theme
 from kdp_autopilot.ui.research_pages import _flash, _show_flash
 
-NOT_FETCHED = ("Nothing here contacts Amazon or KDP. Download your reports from KDP's Reports page, save each sheet "
-               "as CSV, and import them here.")
+NOT_FETCHED = ("Nothing here contacts Amazon or KDP. Download your reports from KDP's Reports page and import the "
+               "Excel file (.xlsx) here as it is, choosing the sheet; a report saved as CSV works too.")
 MARKETPLACES = list(v.MARKETPLACE_CURRENCY)
 FORMAT_CHOICES = {"Let the file decide": None, "Kindle eBook": BookFormat.KINDLE,
                   "Paperback": BookFormat.PAPERBACK, "Hardcover": BookFormat.HARDCOVER}

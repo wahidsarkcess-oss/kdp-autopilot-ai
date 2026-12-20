@@ -3,6 +3,22 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.15.1: claim verdicts locked, Sales Analytics guidance
+
+The two small findings of the v0.15.0 pre-deployment audit.
+
+- **Claim verdicts are append-only in the database.** Schema v16 adds two
+  triggers to `claim_reviews` that refuse changing or deleting a recorded
+  verdict, like the other append-only records (sales lines, approvals,
+  declarations). The app only ever adds verdicts (a withdrawn one is a new
+  "reopened" row), so nothing it does changes. The upgrade keeps every
+  existing verdict and backs up the database first; v0.15.0 can still open
+  that backup.
+- **Sales Analytics guidance.** The page no longer says to save each sheet
+  as CSV: import KDP's Excel (.xlsx) file as it is and choose the sheet, or
+  import a CSV. The "not a KDP report" message no longer assumes a CSV.
+- Tests: 1,061 (all passed, including the real-EPUBCheck test).
+
 ## v0.15.0: intelligence and production upgrade
 
 Started from a gap audit of the whole app against the upgrade brief

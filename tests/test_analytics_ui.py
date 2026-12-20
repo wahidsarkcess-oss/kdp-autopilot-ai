@@ -71,6 +71,9 @@ def test_empty_page_explains_and_offers_templates(env):
     assert at.title[0].value == "Sales Analytics"
     body = texts(at)
     assert "No sales reports, expenses or payments yet" in body and "Nothing here contacts Amazon or KDP" in body
+    # The guidance matches what the importer reads: KDP's .xlsx as it is, or a CSV.
+    assert "Excel file (.xlsx) here as it is" in body and "saved as CSV works too" in body
+    assert "save each sheet as CSV" not in body
     labels = [b.label for b in at.get("download_button")]
     assert "Template: Royalty report (estimated royalties)" in labels
     assert "Expenses template" in labels and "Payments template" in labels

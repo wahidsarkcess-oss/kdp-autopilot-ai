@@ -685,8 +685,8 @@ class ComplianceDeclaration(Base):
 
 
 class ClaimReview(Base):
-    """The owner's verdict on one factual claim in a project's text (schema v15). Append-only: the newest row for
-    a claim applies.
+    """The owner's verdict on one factual claim in a project's text (schema v15). Append-only, enforced by
+    triggers since schema v16: the newest row for a claim applies, and a withdrawn verdict is a new REOPENED row.
 
     A claim is found by ``quality.claims`` and identified by a hash of its normalised sentence, so a verdict stays
     with the sentence in later manuscript versions while it is unchanged, and is asked for again when the
@@ -1416,6 +1416,16 @@ IMMUTABILITY_TRIGGERS: dict[str, tuple[str, ...]] = {
         "BEGIN SELECT RAISE(ABORT, 'manuscript versions cannot be deleted'); END",
     ),
 }
+
+# Claim verdicts (schema v16). IF NOT EXISTS: the v15 migration creates the table (which fires these too) and v16
+# then adds them to databases whose table was made before the triggers existed.
+CLAIM_REVIEW_TRIGGERS: tuple[str, ...] = (
+    "CREATE TRIGGER IF NOT EXISTS trg_claim_reviews_no_update BEFORE UPDATE ON claim_reviews "
+    "BEGIN SELECT RAISE(ABORT, 'claim verdicts are append-only; record a new verdict instead'); END",
+    "CREATE TRIGGER IF NOT EXISTS trg_claim_reviews_no_delete BEFORE DELETE ON claim_reviews "
+    "BEGIN SELECT RAISE(ABORT, 'claim verdicts cannot be deleted; reopen the claim instead'); END",
+)
+IMMUTABILITY_TRIGGERS["claim_reviews"] = CLAIM_REVIEW_TRIGGERS
 
 for _table_name, _statements in IMMUTABILITY_TRIGGERS.items():
     _table = Base.metadata.tables[_table_name]
