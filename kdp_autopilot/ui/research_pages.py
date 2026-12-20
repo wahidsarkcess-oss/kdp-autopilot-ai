@@ -44,7 +44,7 @@ from kdp_autopilot.research.schemas import (
     ScoringWeights,
 )
 from kdp_autopilot.research.scoring import DISCLAIMER, OpportunityResult
-from kdp_autopilot.services import opportunities, research
+from kdp_autopilot.services import opportunities, research, trends
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui import theme
 
@@ -873,8 +873,14 @@ def _history(ctx: AppContext, niche_id: int) -> None:
              "Competitors": h.competitor_count, "Weight scored": f"{h.weight_coverage:.0%}"}
             for h in opportunities.score_history(session, niche_id)
         ]
+        trend = trends.opportunity_trend(session, niche_id)
     if rows:
-        with st.expander(f"Score history ({len(rows)})"):
+        with st.expander(f"Score history ({len(rows)}) · trend: {trends.LABELS[trend.status].lower()}"):
+            st.markdown(f"**Trend.** {theme.md(trend.summary)}")
+            for item in trend.factor_changes:
+                st.markdown(f"- {theme.md(item)}")
+            for note in trend.notes:
+                st.caption(theme.md(note))
             st.dataframe(rows, hide_index=True, width="stretch")
 
 
