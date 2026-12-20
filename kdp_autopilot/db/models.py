@@ -711,6 +711,145 @@ class ClaimReview(Base):
     note: Mapped[str | None] = mapped_column(Text)
     reviewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     reviewed_by: Mapped[str] = mapped_column(String(100), nullable=False)
+    # v17: the checked claim_evidence row a VERIFIED verdict rests on (NULL for verdicts with a free-text source,
+    # including every verdict recorded before v17). A plain integer, checked by the service, so the column can
+    # be added to the append-only table with ALTER TABLE.
+    evidence_id: Mapped[int | None] = mapped_column(Integer)
+
+
+EVIDENCE_SOURCE_TYPES = ("GUIDELINE", "JOURNAL_ARTICLE", "BOOK", "GOVERNMENT", "PROFESSIONAL_BODY", "WEBSITE",
+                         "OTHER")
+
+
+class EvidenceSource(Base):
+    """One entry of the owner's reusable reference library (schema v17).
+
+    Everything in it is typed by the owner from a source they hold: the app never looks anything up, and never
+    fills in an author, date, DOI or page. A source can support several claims, but each link is a separate
+    ``ClaimEvidence`` row the owner confirms claim by claim. Entries can be corrected (audited) or retired, never
+    deleted: claim evidence keeps a snapshot of the citation as it was when it was linked.
+    """
+
+    __tablename__ = "evidence_sources"
+    __table_args__ = (
+        CheckConstraint("source_type IN ('GUIDELINE', 'JOURNAL_ARTICLE', 'BOOK', 'GOVERNMENT', "
+                        "'PROFESSIONAL_BODY', 'WEBSITE', 'OTHER')", name="source_type_known"),
+        CheckConstraint("length(trim(author_org)) > 0 AND length(trim(title)) > 0", name="source_named"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    author_org: Mapped[str] = mapped_column(String(300), nullable=False)
+    title: Mapped[str] = mapped_column(String(500), nullable=False)
+    published: Mapped[str | None] = mapped_column(String(40))  # as the source gives it: "2023", "March 2024"
+    locator: Mapped[str | None] = mapped_column(String(1000))  # https URL or DOI
+    source_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    passage: Mapped[str | None] = mapped_column(Text)  # the relevant passage, page or section
+    last_checked_on: Mapped[date | None] = mapped_column(Date)
+    notes: Mapped[str | None] = mapped_column(Text)
+    retired: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    created_by: Mapped[str] = mapped_column(String(100), nullable=False)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ClaimEvidence(Base):
+    """A source attached to one claim (schema v17). Append-only: the newest row per claim and source applies.
+
+    ``SUPPLIED`` means the owner named the source but has not confirmed it says this; ``CHECKED`` means they
+    opened it and confirmed that it supports this exact sentence (at ``section``); ``WITHDRAWN`` removes it.
+    Only a CHECKED source lets a health, medical, research or science claim be verified.
+    """
+
+    __tablename__ = "claim_evidence"
+    __table_args__ = (
+        CheckConstraint("status IN ('SUPPLIED', 'CHECKED', 'WITHDRAWN')", name="evidence_status_known"),
+        CheckConstraint("length(claim_key) = 32", name="evidence_claim_key_length"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="RESTRICT"), nullable=False, index=True)
+    claim_key: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("evidence_sources.id", ondelete="RESTRICT"), nullable=False,
+                                           index=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    section: Mapped[str | None] = mapped_column(String(300))  # page, section or table in the source
+    citation: Mapped[str] = mapped_column(Text, nullable=False)  # snapshot of the source when this row was made
+    note: Mapped[str | None] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    recorded_by: Mapped[str] = mapped_column(String(100), nullable=False)
+
+
+QUOTE_DISPOSITIONS = ("ORIGINAL", "ATTRIBUTED", "PUBLIC_DOMAIN", "LICENSED", "PERMISSION", "NEEDS_REWRITE",
+                      "NEEDS_REVIEW", "REOPENED")
+
+
+class QuotationReview(Base):
+    """The owner's decision on one quoted passage (schema v17). Append-only: the newest row per quote applies.
+
+    The app classifies quotations (dialogue, terminology, block quotation...) but never decides that one is cleared:
+    the owner records what it is. Recording a decision never dismisses an originality finding.
+    """
+
+    __tablename__ = "quotation_reviews"
+    __table_args__ = (
+        CheckConstraint("disposition IN ('ORIGINAL', 'ATTRIBUTED', 'PUBLIC_DOMAIN', 'LICENSED', 'PERMISSION', "
+                        "'NEEDS_REWRITE', 'NEEDS_REVIEW', 'REOPENED')", name="disposition_known"),
+        CheckConstraint("length(quote_key) = 32", name="quote_key_length"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="RESTRICT"), nullable=False, index=True)
+    quote_key: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    chapter_title: Mapped[str] = mapped_column(String(300), nullable=False)
+    passage: Mapped[str] = mapped_column(Text, nullable=False)
+    category: Mapped[str] = mapped_column(String(30), nullable=False)  # what the screen classified it as
+    word_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    disposition: Mapped[str] = mapped_column(String(20), nullable=False)
+    note: Mapped[str | None] = mapped_column(Text)
+    reviewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    reviewed_by: Mapped[str] = mapped_column(String(100), nullable=False)
+
+
+CORRECTION_STATUSES = ("PROPOSED", "ACCEPTED", "REJECTED", "APPLIED")
+
+
+class ManuscriptCorrection(Base):
+    """One proposed change to a chapter, made from a finding (schema v17).
+
+    The owner writes the replacement text; nothing is replaced automatically. Accepted corrections are applied as
+    new chapter revisions and a new manuscript version, so the approved version and its content hash stay as
+    they were. Triggers keep the original passage and its finding unchangeable, let a decided correction move
+    only from ACCEPTED to APPLIED, and refuse deletes.
+    """
+
+    __tablename__ = "manuscript_corrections"
+    __table_args__ = (
+        CheckConstraint("status IN ('PROPOSED', 'ACCEPTED', 'REJECTED', 'APPLIED')", name="correction_status_known"),
+        CheckConstraint("status = 'PROPOSED' OR decided_at IS NOT NULL", name="correction_decided_at"),
+        CheckConstraint("status <> 'APPLIED' OR applied_version_id IS NOT NULL", name="correction_applied_version"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="RESTRICT"), nullable=False, index=True)
+    base_version_id: Mapped[int] = mapped_column(ForeignKey("manuscript_versions.id", ondelete="RESTRICT"),
+                                                 nullable=False, index=True)
+    chapter_id: Mapped[int] = mapped_column(ForeignKey("chapters.id", ondelete="RESTRICT"), nullable=False,
+                                            index=True)
+    finding_kind: Mapped[str] = mapped_column(String(30), nullable=False)  # CLAIM, CITATION, QUOTATION, ...
+    finding_key: Mapped[str | None] = mapped_column(String(64))
+    finding_summary: Mapped[str] = mapped_column(String(500), nullable=False)
+    original_text: Mapped[str] = mapped_column(Text, nullable=False)
+    proposed_text: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="PROPOSED", nullable=False)
+    decision_note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    created_by: Mapped[str] = mapped_column(String(100), nullable=False)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decided_by: Mapped[str | None] = mapped_column(String(100))
+    applied_revision_id: Mapped[int | None] = mapped_column(ForeignKey("chapter_revisions.id",
+                                                                       ondelete="RESTRICT"))
+    applied_version_id: Mapped[int | None] = mapped_column(ForeignKey("manuscript_versions.id",
+                                                                      ondelete="RESTRICT"))
 
 
 class Asset(Base):
@@ -1426,6 +1565,38 @@ CLAIM_REVIEW_TRIGGERS: tuple[str, ...] = (
     "BEGIN SELECT RAISE(ABORT, 'claim verdicts cannot be deleted; reopen the claim instead'); END",
 )
 IMMUTABILITY_TRIGGERS["claim_reviews"] = CLAIM_REVIEW_TRIGGERS
+
+# Schema v17: evidence, quotation decisions and corrections.
+IMMUTABILITY_TRIGGERS["claim_evidence"] = (
+    "CREATE TRIGGER IF NOT EXISTS trg_claim_evidence_no_update BEFORE UPDATE ON claim_evidence "
+    "BEGIN SELECT RAISE(ABORT, 'claim evidence is append-only; record a new entry instead'); END",
+    "CREATE TRIGGER IF NOT EXISTS trg_claim_evidence_no_delete BEFORE DELETE ON claim_evidence "
+    "BEGIN SELECT RAISE(ABORT, 'claim evidence cannot be deleted; withdraw it instead'); END",
+)
+IMMUTABILITY_TRIGGERS["quotation_reviews"] = (
+    "CREATE TRIGGER IF NOT EXISTS trg_quotation_reviews_no_update BEFORE UPDATE ON quotation_reviews "
+    "BEGIN SELECT RAISE(ABORT, 'quotation decisions are append-only; record a new decision instead'); END",
+    "CREATE TRIGGER IF NOT EXISTS trg_quotation_reviews_no_delete BEFORE DELETE ON quotation_reviews "
+    "BEGIN SELECT RAISE(ABORT, 'quotation decisions cannot be deleted; reopen the quotation instead'); END",
+)
+IMMUTABILITY_TRIGGERS["evidence_sources"] = (
+    "CREATE TRIGGER IF NOT EXISTS trg_evidence_sources_no_delete BEFORE DELETE ON evidence_sources "
+    "BEGIN SELECT RAISE(ABORT, 'library sources cannot be deleted; retire them instead'); END",
+)
+IMMUTABILITY_TRIGGERS["manuscript_corrections"] = (
+    "CREATE TRIGGER IF NOT EXISTS trg_corrections_no_delete BEFORE DELETE ON manuscript_corrections "
+    "BEGIN SELECT RAISE(ABORT, 'corrections cannot be deleted; reject them instead'); END",
+    "CREATE TRIGGER IF NOT EXISTS trg_corrections_fixed BEFORE UPDATE ON manuscript_corrections "
+    "WHEN NEW.original_text IS NOT OLD.original_text OR NEW.base_version_id IS NOT OLD.base_version_id "
+    "OR NEW.chapter_id IS NOT OLD.chapter_id OR NEW.project_id IS NOT OLD.project_id "
+    "OR NEW.finding_kind IS NOT OLD.finding_kind OR NEW.finding_key IS NOT OLD.finding_key "
+    "OR NEW.created_at IS NOT OLD.created_at "
+    "BEGIN SELECT RAISE(ABORT, 'the original passage of a correction cannot be changed'); END",
+    "CREATE TRIGGER IF NOT EXISTS trg_corrections_decided BEFORE UPDATE ON manuscript_corrections "
+    "WHEN OLD.status IN ('REJECTED', 'APPLIED') "
+    "OR (OLD.status = 'ACCEPTED' AND (NEW.status <> 'APPLIED' OR NEW.proposed_text IS NOT OLD.proposed_text)) "
+    "BEGIN SELECT RAISE(ABORT, 'a decided correction cannot be changed'); END",
+)
 
 for _table_name, _statements in IMMUTABILITY_TRIGGERS.items():
     _table = Base.metadata.tables[_table_name]

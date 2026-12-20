@@ -149,6 +149,16 @@ def _version_with(factory, *texts: str) -> tuple[str, int]:
         return pid, ms.create_version(s, manuscript.id).id
 
 
+def verify(session, version_id: int, key: str, title: str = "National formulary, dosing table, 2026 edition",
+           section: str = "Section 4.2, adult dosing table"):
+    """Verify a claim the v0.16 way: a library source, marked as checked for this sentence at a page or section."""
+    from kdp_autopilot.services import evidence as ev
+    source = ev.add_source(session, author_org="National Formulary Committee", title=title, published="2026",
+                           locator="https://formulary.example.org/paracetamol", source_type="GUIDELINE")
+    row = ev.attach(session, version_id, key, source.id, checked=True, section=section)
+    return svc.record_verdict(session, version_id, key, svc.VERIFIED, evidence_id=row.id)
+
+
 def _new_version(factory, pid: str, replace: tuple[str, str]) -> int:
     with session_scope(factory) as s:
         manuscript = bf.get_project(s, pid).manuscript
@@ -175,7 +185,7 @@ def test_verdicts_are_checked_recorded_and_follow_unchanged_sentences(session_fa
             svc.record_verdict(s, vid, key_stat, svc.REOPENED)
         with pytest.raises(svc.ClaimError, match="not in this manuscript version"):
             svc.record_verdict(s, vid, "0" * 32, svc.VERIFIED, source="Somewhere reliable 2026")
-        svc.record_verdict(s, vid, key_med, svc.VERIFIED, source="National formulary, dosing table, 2026 edition")
+        verify(s, vid, key_med)
         svc.record_verdict(s, vid, key_stat, svc.NOT_A_CLAIM, note="Illustrative, marked as an example")
         assert s.scalar(select(func.count()).select_from(AuditLog).where(
             AuditLog.action == "claim_verdict_recorded")) == 2
@@ -204,8 +214,7 @@ def test_quality_report_uses_verdicts_and_goes_stale_when_they_change(session_fa
         check = next(c for c in qsvc.report_checks(report) if c["key"] == "claims_verified")
         assert check["status"] == "FAIL" and check["blocks_approval"]
         assert qsvc.stale_reasons(s, report) == []
-        svc.record_verdict(s, vid, qc.claim_key(MEDICAL), svc.VERIFIED,
-                           source="National formulary, dosing table, 2026 edition")
+        verify(s, vid, qc.claim_key(MEDICAL))
         assert "Claim verdicts changed after this report." in qsvc.stale_reasons(s, report)
         fresh = qsvc.run_review(s, vid, files_root=root)
         check = next(c for c in qsvc.report_checks(fresh) if c["key"] == "claims_verified")
@@ -232,7 +241,7 @@ def test_v14_database_upgrades_to_v15_with_the_claims_table(tmp_path, settings):
     con.close()
     engine = create_db_engine(db)
     result = upgrade_database(engine, db, tmp_path / "backups")
-    assert result.from_version == 14 and result.applied == (15, 16)
+    assert result.from_version == 14 and result.applied == (15, 16, 17)
     assert any((tmp_path / "backups").iterdir())  # backed up before the change
     with engine.connect() as conn:
         assert conn.execute(text("SELECT count(*) FROM claim_reviews")).scalar() == 0
@@ -261,13 +270,23 @@ def test_quality_control_lists_claims_and_saves_a_verdict(tmp_path, monkeypatch)
     assert [t.label for t in at.tabs][:3] == ["Report", "Claims to verify", "Rights and AI declaration"]
     assert [m.value for m in at.metric][:1] == ["1"]  # one claim must be verified
     key = qc.claim_key(MEDICAL)
-    radio = next(r for r in at.radio if r.key == f"claim_v_{key}")
-    assert radio.options == ["Verified with a source"]  # a health claim can't be dismissed
-    next(t for t in at.text_input if t.key == f"claim_s_{key}").set_value("National formulary, 2026 edition")
-    next(b for b in at.button if b.label == "Save verdict").click().run()
+    # A health claim can't be dismissed: there is no "not a factual claim" choice and no free-text verdict.
+    assert not any(r.key == f"claim_v_{key}" for r in at.radio)
+    assert not any(b.label == "Mark verified" for b in at.button)  # nothing checked yet
+    # v0.16: attach a new library source, ticked as checked at a page, then mark the claim verified with it.
+    next(t for t in at.text_input if t.key == f"claim_new_{key}_author").set_value("National Formulary Committee")
+    next(t for t in at.text_input if t.key == f"claim_new_{key}_title").set_value("National formulary")
+    next(t for t in at.text_input if t.key == f"claim_new_{key}_published").set_value("2026")
+    next(t for t in at.text_input if t.key == f"claim_src_section_{key}").set_value("Section 4.2")
+    next(c for c in at.checkbox if c.key == f"claim_src_ok_{key}").check()
+    next(b for b in at.button if b.label == "Save source").click().run()
+    assert not at.exception, at.exception
+    assert any("saved as checked" in m.value for m in at.success)
+    next(b for b in at.button if b.label == "Mark verified").click().run()
     assert not at.exception, at.exception
     with session_scope(ctx.session_factory) as s:
         row = s.scalar(select(ClaimReview))
-        assert row.verdict == svc.VERIFIED and row.source == "National formulary, 2026 edition"
+        assert row.verdict == svc.VERIFIED and row.evidence_id is not None
+        assert row.source == "National Formulary Committee (2026). National formulary. At: Section 4.2"
     assert [m.value for m in at.metric][:3] == ["0", "0", "1"]
     ctx.engine.dispose()

@@ -34,11 +34,21 @@ _MEDICAL_TERMS = re.compile(
     r"symptoms?|disease|disorders?|infections?|antibiotics?|vaccines?|insulin|blood pressure|blood sugar|"
     r"cholesterol|heart rate|pulse|patients?|clinical|contraindicat\w+|side effects?|overdose|toxic|"
     r"pregnan\w+|cancer|diabet\w+|asthma|depression|anxiety disorder|therapy|treatments?|cures?|heal\w*|"
-    r"immune|wound|sterile|aseptic|iv\b|intravenous|injection|vital signs|oxygen saturation|sepsis)\b", re.I)
+    r"immune|wound|sterile|aseptic|iv\b|intravenous|injection|vital signs|oxygen saturation|sepsis|"
+    # v0.16: nursing, first-aid and clinical-skills vocabulary
+    r"mmhg|bpm|mmol|mg/dl|glucose|catheter\w*|pressure (?:ulcers?|injur\w+|sores?)|dehydrat\w+|"
+    r"hand hygiene|ppe|triage|cpr|chest compressions?|defibrillat\w+|aed|anaphyla\w+|allerg\w+|"
+    r"epinephrine|adrenaline|epipen|fever|body temperature|respiratory rate|breaths? per minute|saline|"
+    r"inhaler|nebuli[sz]\w+|stroke|seizures?|concussion|fractures?|bleeding|haemorrhage|hemorrhage|"
+    r"tourniquet|dementia|delirium|fall risk|nurs(?:e|es|ing)|midwi\w+|analgesi\w+|paracetamol|"
+    r"acetaminophen|ibuprofen|aspirin|opioids?|morphine|sedat\w+|supplements?|vitamins?|hypertension|"
+    r"hypoglyc\w+|hyperglyc\w+|cardiac|resuscitat\w+|airway|infection control)\b", re.I)
 _ASSERTIVE = re.compile(
     r"\b(?:should|must|never|always|is safe|are safe|is effective|are effective|reduces?|prevents?|causes?|"
     r"treats?|cures?|lowers?|raises?|increases?|decreases?|protects?|recommended|normal|maximum|minimum|"
-    r"at least|no more than|every \d+|\d+(?:\.\d+)?\s?(?:mg|mcg|ml|units?|%|percent|hours?|minutes?))\b", re.I)
+    r"at least|no more than|every \d+|within \d+|per (?:day|hour|minute|kg)|times a day|daily|"
+    r"\d+\s?(?:to|-|–)\s?\d+|\d+\s?(?:puffs?|tablets?|drops?|breaths?)|"
+    r"\d+(?:\.\d+)?\s?(?:mg|mcg|ml|units?|%|percent|hours?|minutes?|mmhg|bpm|mmol|seconds?))\b", re.I)
 _SCIENCE = re.compile(
     r"\b(?:stud(?:y|ies) (?:shows?|found|prove[sd]?|suggests?)|research (?:shows?|proves?|found|suggests?)|"
     r"science (?:shows?|says|proves?)|scientists? (?:say|found|agree)|(?:scientifically|clinically) proven|"
@@ -79,6 +89,103 @@ def _kinds(sentence: str) -> tuple[str, ...]:
     if _ABSOLUTE.search(sentence):
         kinds.append(ABSOLUTE)
     return tuple(kinds)
+
+
+def _hit(pattern: re.Pattern, sentence: str) -> str | None:
+    m = pattern.search(sentence)
+    return m.group(0) if m else None
+
+
+def detection_reasons(sentence: str) -> tuple[str, ...]:
+    """Why the screen picked this sentence, in words the owner can check against the text."""
+    reasons = []
+    if (term := _hit(_MEDICAL_TERMS, sentence)) and (word := _hit(_ASSERTIVE, sentence)):
+        reasons.append(f"Health or medical term '{term}' with a directive or figure '{word}'")
+    if term := _hit(_SCIENCE, sentence):
+        reasons.append(f"Research wording '{term}'")
+    if term := _hit(_STAT, sentence):
+        reasons.append(f"Figure '{term}'")
+    if term := _hit(_ABSOLUTE, sentence):
+        reasons.append(f"Absolute wording '{term}'")
+    return tuple(reasons)
+
+
+BLOCKING, HIGH, MEDIUM = "BLOCKING", "HIGH", "MEDIUM"
+SEVERITY_LABELS = {BLOCKING: "Must verify before approval", HIGH: "High: absolute promise",
+                   MEDIUM: "Medium: figure to check"}
+
+
+def must_verify(claim: Claim, clinical: bool) -> bool:
+    """Health, medical, research and science claims always; every figure too in clinical or health material.
+    Only a verdict of VERIFIED settles these: they can't be marked as not a claim."""
+    return claim.strict or (clinical and STATISTIC in claim.kinds)
+
+
+def severity(claim: Claim, clinical: bool) -> str:
+    if must_verify(claim, clinical):
+        return BLOCKING
+    return HIGH if ABSOLUTE in claim.kinds else MEDIUM
+
+
+_QUESTION = re.compile(r"\?\s*[\"”’']?\s*$")
+_HYPOTHETICAL = re.compile(r"\b(?:for example|for instance|e\.g\.|imagine|suppose|pretend|let's say|as if|"
+                           r"in this story|once upon)\b", re.I)
+_NON_FIGURE = re.compile(r"\b(?:chapter|page|step|part|section|table|figure|lesson|day|week|level|"
+                         r"verse|grade|year)\s+\d+\b|\b(?:1[5-9]|20)\d{2}\b", re.I)
+_LOOSE_HEALTH = re.compile(r"\b(?:healthy|health|healing|heal|nursery|nursing home)\b", re.I)
+
+
+def false_positive_hints(claim: Claim) -> tuple[str, ...]:
+    """Signs the sentence may not be a factual claim. Hints only: they never settle or hide a claim."""
+    text = claim.text
+    hints = []
+    if _QUESTION.search(text):
+        hints.append("It is a question.")
+    if text.lstrip()[:1] in "\"“":
+        hints.append("It may be dialogue or a quotation.")
+    if _HYPOTHETICAL.search(text):
+        hints.append("It may be an example or a hypothetical.")
+    if claim.kinds == (STATISTIC,) and _NON_FIGURE.search(text) and not re.search(r"%|percent| in \d+", text, re.I):
+        hints.append("The figure may be a chapter, page, step or year rather than a statistic.")
+    if MEDICAL in claim.kinds:
+        terms = {m.group(0).lower() for m in _MEDICAL_TERMS.finditer(text)}
+        if terms and all(_LOOSE_HEALTH.fullmatch(t) for t in terms):
+            hints.append("The only health word is a general one ('health', 'healthy', 'heal'); it may not be a "
+                         "medical statement.")
+    return tuple(hints)
+
+
+_CLINICAL_FIGURE = re.compile(r"\b\d+(?:\.\d+)?\s?(?:mg|mcg|ml|mmhg|bpm|mmol|units?|°\s?[cf]|degrees)\b"
+                              r"|\b\d+\s?(?:to|-|–)\s?\d+\s?(?:mg|ml|mmhg|bpm|mmol|hours?|minutes?)\b", re.I)
+_PLAIN_FACT = re.compile(r"\b(?:is|are) (?:safe|unsafe|dangerous|harmless|effective|proven|recommended)\b"
+                         r"|\b(?:safe|effective) (?:for|in|during)\b", re.I)
+MAX_CANDIDATES = 200
+
+
+def possible_missed_claims(chapters: Sequence, found: Sequence[Claim] = ()) -> list[tuple[str, str, str]]:
+    """(chapter, sentence, reason) for sentences the claim screen did not count but a careful editor might check.
+
+    They are not claims and never block approval; the owner reads them and rewords, cites or ignores them.
+    """
+    known = {c.key for c in found}
+    out = []
+    for chapter in chapters:
+        for sentence in sentences(_prose(chapter.content)):
+            text = " ".join(sentence.split())
+            if len(text.split()) < 4 or claim_key(text) in known or _kinds(text):
+                continue
+            if m := _CLINICAL_FIGURE.search(text):
+                reason = f"Clinical figure '{m.group(0)}'"
+            elif m := _PLAIN_FACT.search(text):
+                reason = f"Plain statement of fact '{m.group(0)}'"
+            elif (m := _MEDICAL_TERMS.search(text)) and not _LOOSE_HEALTH.fullmatch(m.group(0)):
+                reason = f"Health or medical term '{m.group(0)}' without a directive or figure"
+            else:
+                continue
+            out.append((chapter.title, text[:600], reason))
+            if len(out) >= MAX_CANDIDATES:
+                return out
+    return out
 
 
 def _prose(content: str) -> str:
@@ -226,13 +333,30 @@ def reference_entries(chapters: Sequence) -> list[tuple[str, str, str]]:
     return out
 
 
+def _entry_names(surname: str, text: str) -> set[str]:
+    """The names an entry can be cited by: its first word, an acronym in brackets ("(WHO)") and, for an
+    organisation, its initials ("World Health Organization" -> "who")."""
+    names = {surname}
+    body = re.sub(r"^\s*(?:[-*]\s+|\d+[.)]\s+)", "", text)
+    if m := re.search(r"\(([A-Z]{2,10})\)", body[:200]):
+        names.add(m.group(1).lower())
+    if m := re.match(r"((?:[A-Z][A-Za-z&'\-]*\s+){1,8}[A-Z][A-Za-z&'\-]*)\s*(?:\(|[.,])", body):
+        words_ = [w for w in m.group(1).split() if w.lower() not in ("of", "for", "and", "the", "on", "in", "&")]
+        if len(words_) >= 2 and not re.match(r"^[A-Z][a-z]+,", body):
+            names.add("".join(w[0] for w in words_).lower())
+    return names
+
+
 def reference_problems(chapters: Sequence) -> list[str]:
-    """Citations with no reference entry, and entries never cited. Empty when the book uses no author-year style."""
+    """Citations with no reference entry, and entries never cited. Empty when the book uses no author-year style.
+    Institutional authors match by name, bracketed acronym or initials: (WHO, 2023) cites "World Health
+    Organization (WHO). (2023)"."""
     cited = citations(chapters)
     entries = reference_entries(chapters)
     if not entries:
         return []  # no reference list: the citation check already reports author-year citations without one
-    listed = {(s, y) for s, y, _ in entries}
+    names = [(_entry_names(s, text), y, text) for s, y, text in entries]
+    listed = {(n, y) for ns, y, _ in names for n in ns}
     problems = []
     seen = set()
     for surname, year, chapter in cited:
@@ -240,7 +364,7 @@ def reference_problems(chapters: Sequence) -> list[str]:
             seen.add((surname, year))
             problems.append(f"{chapter}: ({surname.title()}, {year}) has no entry in the reference list")
     used = {(s, y) for s, y, _ in cited}
-    for surname, year, text in entries:
-        if (surname, year) not in used:
+    for ns, year, text in names:
+        if not any((n, year) in used for n in ns):
             problems.append(f"Reference never cited in the text: {text[:100]}")
     return problems

@@ -130,7 +130,10 @@ def test_quality_control_declaration_run_and_review(env):
     assert any("marked as reviewed" in s.value for s in at.success)
     with session_scope(env.session_factory) as s:
         assert s.query(QualityReport).one().reviewed_at is not None
-    assert len(at.get("download_button")) == 3  # Markdown, JSON and (Phase 5) PDF
+    # The report tab's downloads: Markdown, JSON and (Phase 5) PDF. v0.16 adds the Exports tab's own reports.
+    assert len([d for d in at.get("download_button") if d.key.startswith("qc_dl")]) == 3
+    assert {d.key.split("_")[1] for d in at.get("download_button") if d.key.startswith("exp_")} == {
+        "csv", "claims", "citations", "quotations", "repetition", "sources", "corrections"}
     assert any("Quality review" in m.value for m in at.markdown)
 
 

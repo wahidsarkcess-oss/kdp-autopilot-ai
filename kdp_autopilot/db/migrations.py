@@ -306,6 +306,19 @@ def _v16_claim_review_triggers(connection: Connection) -> None:
         connection.execute(text(statement))
 
 
+V17_TABLES = ("evidence_sources", "claim_evidence", "quotation_reviews", "manuscript_corrections")
+
+
+def _v17_quality_workspaces(connection: Connection) -> None:
+    """Reference library, claim evidence (supplied or checked), quotation decisions and chapter corrections.
+    New tables only, plus one nullable column on claim verdicts; every existing row stays as it is."""
+    for name in V17_TABLES:  # creating a table also creates its triggers (after_create)
+        Base.metadata.tables[name].create(connection, checkfirst=True)
+    existing = {c["name"] for c in inspect(connection).get_columns("claim_reviews")}
+    if "evidence_id" not in existing:
+        connection.exec_driver_sql("ALTER TABLE claim_reviews ADD COLUMN evidence_id INTEGER")
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(1, "Phase 1 baseline: settings, audit, AI usage, niches, research, competitors, projects", _baseline),
     Migration(
@@ -361,6 +374,8 @@ MIGRATIONS: tuple[Migration, ...] = (
               _v15_claim_reviews),
     Migration(16, "Claim verdicts are append-only: triggers refuse changing or deleting a recorded verdict",
               _v16_claim_review_triggers),
+    Migration(17, "Quality workspaces: reference library, claim evidence, quotation decisions and corrections",
+              _v17_quality_workspaces),
 )
 LATEST_VERSION = MIGRATIONS[-1].version
 

@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.15.1.** All eight phases of the build specification are built,
+> **Status: v0.16.0.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -336,12 +336,36 @@ often fail the JSON checks, and a refused answer can simply be generated again.
 2. Originality Guard: add comparison texts if you have any, then press
    "Run originality review". Read each finding; dismiss only with a real reason,
    or change the text and save a new version. Mark the report reviewed.
-3. Quality Control, **Claims to verify**: for each factual claim, record the
-   source you checked it against, or mark it as not a claim with a reason.
-   Medical and scientific claims must be verified (switch on "clinical
-   material" for health books to include every figure).
-4. Quality Control: save the rights and AI declaration, press "Run quality
-   checks", work through the warnings, then confirm your review.
+3. Quality Control, **Claims to verify**: every claim found, with search and
+   chapter, type and status filters, the reason it was found and its severity.
+   Attach a source from your **Reference library** (or type a new one from the
+   source itself), and tick that you opened it and it supports the sentence,
+   with the page or section; then mark the claim verified. A source that is
+   only "supplied" is not enough. Health, medical, research and science
+   claims (and every figure, once "clinical material" is switched on) can only
+   be verified this way and never dismissed. Possible false positives and
+   possible missed claims are shown as hints; nothing is decided for you.
+4. **Citations**: citations against the reference list (APA/Harvard,
+   institutional authors, Vancouver numbers, footnotes, links and DOIs,
+   SOURCE NEEDED markers), with the exact passage of each problem. A reference
+   entry is never taken as proof that a source supports a claim.
+5. **Quotations**: every quoted passage, classified (dialogue, terminology,
+   emphasis, block, attributed, possibly external) with its word count. Record
+   what each is: your own wording, attributed, public domain, licensed, used
+   with permission, needs rewriting or needs further review. The app never
+   declares copyright clearance, and a decision never dismisses an Originality
+   Guard finding. "Needs rewriting" and "needs further review" block approval.
+6. **Corrections**: propose a replacement for a passage from any finding,
+   then accept, edit or reject it, chapter by chapter. Accepted corrections are
+   applied together as new chapter revisions and a **new** manuscript version;
+   the approved version and its content hash never change.
+7. **Exports**: a CSV of every finding and reports (unresolved claims,
+   citation repair, quotation review, chapter repetition, source inventory,
+   corrections), each naming the manuscript version and its content hash.
+8. Quality Control: save the rights and AI declaration, press "Run quality
+   checks", work through the warnings, then confirm your review. A report that
+   is out of date (claims, quotation decisions or the clinical setting changed
+   after it) can't be used for approval.
 
 ### Using Cover Studio
 
@@ -798,7 +822,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (1,061 tests at v0.15.1).
+v0.13.0 and the online mode of v0.14.0 are built and tested (1,101 tests at v0.16.0).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.

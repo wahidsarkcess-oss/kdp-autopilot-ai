@@ -15,10 +15,11 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from kdp_autopilot.db.models import (
+    AuditLog,
     ComplianceDeclaration,
     Competitor,
     ManuscriptVersion,
@@ -45,6 +46,7 @@ from kdp_autopilot.quality.checks import (
     run_quality,
 )
 from kdp_autopilot.services import claims as claims_svc
+from kdp_autopilot.services import quotations as quotes_svc
 from kdp_autopilot.services import listing as lst
 from kdp_autopilot.services import manuscripts as ms
 from kdp_autopilot.services import originality as og
@@ -168,6 +170,7 @@ def build_input(session: Session, version: ManuscriptVersion, files_root: Path |
         formatting=formatting.checks, listing=listing,
         claim_verdicts=claims_svc.verdict_map(session, project.id),
         clinical=claims_svc.is_clinical(session, project.id),
+        quote_dispositions=quotes_svc.disposition_map(session, project.id),
     )
     return data, orig, decl_row
 
@@ -256,6 +259,13 @@ def stale_reasons(session: Session, report: QualityReport) -> list[str]:
     verdict_at = _aware(claims_svc.last_verdict_at(session, report.project_id))
     if verdict_at is not None and verdict_at > _aware(report.created_at):
         reasons.append("Claim verdicts changed after this report.")
+    decision_at = _aware(quotes_svc.last_decision_at(session, report.project_id))
+    if decision_at is not None and decision_at > _aware(report.created_at):
+        reasons.append("Quotation decisions changed after this report.")
+    clinical_at = _aware(session.scalar(select(func.max(AuditLog.occurred_at)).where(
+        AuditLog.action == "project_clinical_set", AuditLog.entity_id == report.project_id)))
+    if clinical_at is not None and clinical_at > _aware(report.created_at):
+        reasons.append("The clinical or health material setting changed after this report.")
     return reasons
 
 

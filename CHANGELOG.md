@@ -3,6 +3,53 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.16.0: quality control and originality workspaces
+
+Tools to work through real manuscript problems systematically, without the app
+ever deciding for the owner. Schema v17 (new tables only, plus one empty
+column; the database is backed up first and v0.15.1 can open that backup).
+
+- **Claims verification workspace.** Every claim found (no longer the first
+  40), with search and chapter, claim-type and status filters, the exact
+  sentence, the reason it was found and its severity. Sources are recorded as
+  "supplied" or "checked" (the owner opened the source and confirmed it
+  supports this exact sentence, at a page or section). Health, medical,
+  research and science claims, and every figure in clinical material, are
+  verified only on a checked source; they can't be dismissed, and an older
+  "not a claim" verdict no longer counts for them. Withdrawing the checked
+  source a verdict rests on reopens the claim. Nursing, first-aid and
+  clinical-skills vocabulary added to the screen; possible false positives and
+  possible missed claims are shown as hints only.
+- **Reference library.** Reusable sources (author or organisation, title,
+  publication date, URL or DOI, type, passage or page, last checked). Typed by
+  the owner; nothing is looked up or filled in, and missing details are named.
+  One source can support several claims, confirmed claim by claim. Entries are
+  corrected (audited) or retired, never deleted; each link keeps a snapshot of
+  the citation that was checked.
+- **Citation integrity.** APA/Harvard, institutional authors and acronyms
+  ("WHO"), Vancouver numbers, footnotes, links, DOIs and SOURCE NEEDED
+  markers: citations with no entry, entries never cited, entries missing
+  details, duplicates, malformed DOIs and must-verify claims with no citation
+  nearby, each with its exact passage and a repair form.
+- **Quotations.** Every quotation classified (dialogue, terminology, emphasis,
+  block, attributed, possibly external) with its word count and reason. The
+  owner records what it is; "needs rewriting" or "needs further review" fails
+  the new "Quotations reviewed" check, undecided long or external quotations
+  warn. Decisions never dismiss originality findings, and serious findings
+  still block approval.
+- **Chapter corrections.** Findings grouped by chapter; proposed corrections
+  side by side with the original; accept, edit or reject (audited, protected by
+  triggers); accepted ones applied together as new revisions and a new version.
+  Approved versions and their hashes never change.
+- **Reports and CSV.** Findings CSV and six reports, each with the manuscript
+  version and content hash.
+- **Publishing gate.** Quality reports go out of date when quotation decisions
+  or the clinical setting change. Unverified clinical claims block approval
+  whatever the owner's general review says.
+- Tests: 1,101 (all passed, including the real-EPUBCheck test); a real
+  v0.15.1 database upgraded with every row kept, and v0.15.1 opens the pre-v17
+  backup.
+
 ## v0.15.1: claim verdicts locked, Sales Analytics guidance
 
 The two small findings of the v0.15.0 pre-deployment audit.

@@ -32,7 +32,9 @@ from kdp_autopilot.domain.enums import (
 from kdp_autopilot.factory.guards import STYLE_IMITATION, find_boilerplate, find_placeholders, normalize_title
 from kdp_autopilot.quality.originality import FICTION_TYPES, citation_inventory, title_score, worst
 from kdp_autopilot.quality.reference_lists import ADULT_THEMES
+from kdp_autopilot.quality import citations as qcitations
 from kdp_autopilot.quality import claims as qclaims
+from kdp_autopilot.quality import quotations as qquotes
 from kdp_autopilot.quality.text import (
     ChapterText,
     normalize,
@@ -121,6 +123,8 @@ class QualityInput:
     # v0.15: the owner's verdict for each claim key (VERIFIED or NOT_A_CLAIM); missing = unverified.
     claim_verdicts: Mapping[str, str] = field(default_factory=dict)
     clinical: bool = False  # clinical or health material: figures must be verified too
+    # v0.16: the owner's decision for each quotation key (quality/quotations.py); missing = no decision.
+    quote_dispositions: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -359,6 +363,14 @@ def check_citation_integrity(data: QualityInput) -> QualityCheck:
     if inv["author_year"] and not inv["has_reference_section"]:
         problems_warn.append("Author-year citations but no References section")
     problems_warn += qclaims.reference_problems(data.chapters)
+    # v0.16: duplicates, entries missing details, malformed DOIs, numeric citations with no entry, and claims that
+    # must be verified with no citation nearby (warnings: the claims check itself blocks unverified claims).
+    covered = (qcitations.MISSING_FOOTNOTE, qcitations.UNUSED_FOOTNOTE, qcitations.SOURCE_NEEDED, qcitations.BAD_LINK)
+    for problem in qcitations.problems(data.chapters, clinical=data.clinical, verdicts=data.claim_verdicts):
+        if problem.kind in covered or problem.kind == qcitations.UNCITED_ENTRY or (
+                problem.kind == qcitations.MISSING_ENTRY and not problem.detail.startswith("Reference [")):
+            continue  # already reported above (author-year matching: qclaims.reference_problems)
+        problems_warn.append(f"{problem.chapter}: {problem.label}: {problem.passage[:90]}")
     total = len(inv["footnote_refs"]) + len(inv["links"]) + len(inv["author_year"])
     if problems_fail:
         return _c("citations", name, CheckStatus.FAIL, "Citations are incomplete.", problems_fail + problems_warn)
@@ -437,11 +449,17 @@ def check_claims_verified(data: QualityInput) -> QualityCheck:
     if not data.chapters:
         return _c("claims_verified", name, CheckStatus.NOT_EVALUABLE, "No chapter text to check.", confirmable=True)
     found = qclaims.extract_claims(data.chapters)
-    settled = {k for k, v in data.claim_verdicts.items() if v in ("VERIFIED", "NOT_A_CLAIM")}
-    open_claims = [c for c in found if c.key not in settled]
 
     def strict(claim: qclaims.Claim) -> bool:
-        return claim.strict or (data.clinical and qclaims.STATISTIC in claim.kinds)
+        return qclaims.must_verify(claim, data.clinical)
+
+    def settled(claim: qclaims.Claim) -> bool:
+        # A claim that must be verified is settled only by VERIFIED: a "not a claim" verdict recorded before the
+        # book was marked as clinical material (or by an earlier version of the app) does not count for it.
+        verdict = data.claim_verdicts.get(claim.key)
+        return verdict == "VERIFIED" or (verdict == "NOT_A_CLAIM" and not strict(claim))
+
+    open_claims = [c for c in found if not settled(c)]
 
     blocking = [c for c in open_claims if strict(c)]
     other = [c for c in open_claims if not strict(c)]
@@ -465,6 +483,36 @@ def check_claims_verified(data: QualityInput) -> QualityCheck:
               f"All {len(found)} claim(s) found have your verdict. The app does not check that a claim is true.")
 
 
+def check_quotations_reviewed(data: QualityInput) -> QualityCheck:
+    """Quotations the owner marked as needing rewriting or further review block approval; long, block, attributed
+    and possibly external quotations without a decision are warnings. A decision never clears an originality
+    finding, and the app never decides that a quotation is cleared."""
+    name = "Quotations reviewed"
+    if not data.chapters:
+        return _c("quotations_reviewed", name, CheckStatus.NOT_EVALUABLE, "No chapter text to check.",
+                  confirmable=True)
+    found = qquotes.quotations(data.chapters, fiction=data.book_type in FICTION_TYPES)
+    problems = [q for q in found if data.quote_dispositions.get(q.key) in ("NEEDS_REWRITE", "NEEDS_REVIEW")]
+    undecided = [q for q in found if q.needs_decision and q.key not in data.quote_dispositions]
+
+    def line(q: qquotes.Quotation) -> str:
+        return f"{q.chapter}: [{q.label}, {q.words} words] {q.passage[:100]}"
+
+    if problems:
+        return _c("quotations_reviewed", name, CheckStatus.FAIL,
+                  f"{len(problems)} quotation(s) you marked as needing rewriting or further review. Rewrite them or "
+                  "record what they are on the Quality Control page.", [line(q) for q in problems + undecided])
+    if undecided:
+        return _c("quotations_reviewed", name, CheckStatus.WARNING,
+                  f"{len(undecided)} quotation(s) have no decision yet: say whether each is your own wording, "
+                  "attributed, public domain, licensed or used with permission.", [line(q) for q in undecided])
+    if not found:
+        return _c("quotations_reviewed", name, CheckStatus.PASS, "No quotations found.")
+    return _c("quotations_reviewed", name, CheckStatus.PASS,
+              f"{len(found)} quotation(s) found; each that needs one has your decision. The app does not establish "
+              "copyright clearance.")
+
+
 def check_contradictions(data: QualityInput) -> QualityCheck:
     name = "Contradictions between chapters"
     if not data.chapters:
@@ -482,7 +530,7 @@ def content_checks(data: QualityInput) -> list[QualityCheck]:
     return [check_grammar(data), check_spelling(data), check_readability(data), check_completeness(data),
             check_repetition(data), check_accuracy(data), check_unsupported_claims(data),
             check_citation_integrity(data), check_audience(data), check_consistency(data),
-            check_claims_verified(data), check_contradictions(data)]
+            check_claims_verified(data), check_contradictions(data), check_quotations_reviewed(data)]
 
 
 # --- formatting (worked out from the Phase 5 production files) -----------------------------

@@ -15,7 +15,7 @@ from kdp_autopilot.db.session import create_db_engine, make_session_factory, ses
 from kdp_autopilot.quality import claims as qc
 from kdp_autopilot.services import claims as svc
 from tests.phase_db import make_like_v15
-from tests.test_claims import MEDICAL, STAT, _version_with
+from tests.test_claims import MEDICAL, STAT, _version_with, verify
 
 LOCKS = {"trg_claim_reviews_no_update", "trg_claim_reviews_no_delete"}
 V15 = tuple(m for m in MIGRATIONS if m.version <= 15)  # what v0.15.0 shipped
@@ -26,15 +26,16 @@ def triggers(con: sqlite3.Connection) -> set[str]:
 
 
 def rows(con: sqlite3.Connection) -> list[tuple]:
-    return con.execute("SELECT * FROM claim_reviews ORDER BY id").fetchall()
+    # The v15 columns (v17 adds a nullable evidence column, which is NULL for every earlier verdict).
+    return con.execute("SELECT id, project_id, claim_key, chapter_title, claim_text, kinds, verdict, source, note, "
+                       "reviewed_at, reviewed_by FROM claim_reviews ORDER BY id").fetchall()
 
 
 def record_two(factory) -> int:
     """A book with a verified medical claim and a statistic marked as not a claim (two verdict rows)."""
     pid, vid = _version_with(factory, MEDICAL, STAT)
     with session_scope(factory) as s:
-        svc.record_verdict(s, vid, qc.claim_key(MEDICAL), svc.VERIFIED,
-                           source="National formulary, dosing table, 2026 edition")
+        verify(s, vid, qc.claim_key(MEDICAL))
         svc.record_verdict(s, vid, qc.claim_key(STAT), svc.NOT_A_CLAIM, note="Illustrative, marked as an example")
     return vid
 
@@ -56,7 +57,7 @@ def test_new_database_refuses_changing_or_deleting_a_verdict(session_factory):
     assert_locked(session_factory)
     with session_scope(session_factory) as s:  # the app's own inserts still work, reopening included
         svc.record_verdict(s, vid, qc.claim_key(MEDICAL), svc.REOPENED)
-        svc.record_verdict(s, vid, qc.claim_key(MEDICAL), svc.VERIFIED, source="Second check, current handbook p. 40")
+        verify(s, vid, qc.claim_key(MEDICAL), title="Current handbook, second check", section="p. 40")
     with session_scope(session_factory) as s:
         assert s.scalar(select(func.count()).select_from(ClaimReview)) == 4
         assert {r.verdict for r in s.scalars(select(ClaimReview))} == {"VERIFIED", "NOT_A_CLAIM", "REOPENED"}
@@ -88,7 +89,7 @@ def test_v15_database_with_verdicts_upgrades_keeping_every_row(session_factory, 
     backups = tmp_path / "backups"
     eng = create_db_engine(db)
     result = upgrade_database(eng, db, backups)
-    assert result.from_version == 15 and result.applied == (16,) and result.to_version == LATEST_VERSION == 16
+    assert result.from_version == 15 and result.applied == (16, 17) and result.to_version == LATEST_VERSION == 17
     assert result.backup_path is not None and "pre-v16" in result.backup_path.name
     con = sqlite3.connect(db)
     assert rows(con) == before and LOCKS <= triggers(con)
@@ -104,7 +105,7 @@ def test_v15_database_with_verdicts_upgrades_keeping_every_row(session_factory, 
 
     # Starting again changes nothing and makes no second backup.
     again = upgrade_database(eng, db, backups)
-    assert again.applied == () and again.backup_path is None and again.to_version == 16
+    assert again.applied == () and again.backup_path is None and again.to_version == 17
     assert len(list(backups.iterdir())) == 1
     eng.dispose()
 
@@ -140,7 +141,7 @@ def test_rollback_to_v15_uses_the_pre_v16_backup(session_factory, engine, settin
     con.close()
     # Updating again from that backup brings the locks back.
     eng = create_db_engine(restored)
-    assert upgrade_database(eng, restored, tmp_path / "b4").applied == (16,)
+    assert upgrade_database(eng, restored, tmp_path / "b4").applied == (16, 17)
     eng.dispose()
     con = sqlite3.connect(restored)
     assert LOCKS <= triggers(con) and rows(con) == before
@@ -158,7 +159,7 @@ def test_v14_database_gets_the_table_and_the_locks_in_one_start(tmp_path):
     assert "claim_reviews" not in {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     con.close()
     eng = create_db_engine(db)
-    assert upgrade_database(eng, db, tmp_path / "b1").applied == (15, 16)  # v15's table, then v16 (no clash)
+    assert upgrade_database(eng, db, tmp_path / "b1").applied == (15, 16, 17)  # v15's table, then v16 (no clash)
     eng.dispose()
     con = sqlite3.connect(db)
     assert LOCKS <= triggers(con)

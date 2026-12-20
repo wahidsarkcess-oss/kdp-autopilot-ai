@@ -170,7 +170,7 @@ def test_upgrade_from_v7_adds_the_coloring_books_table(tmp_path):
     engine = create_db_engine(db)
     assert current_version(engine) == 7 and "coloring_books" not in inspect(engine).get_table_names()
     result = upgrade_database(engine, db, tmp_path / "backups")
-    assert LATEST_VERSION == 16 and result.from_version == 7 and result.applied == (8, 9, 10, 11, 12, 13, 14, 15, 16)
+    assert LATEST_VERSION == 17 and result.from_version == 7 and result.applied == (8, 9, 10, 11, 12, 13, 14, 15, 16, 17)
     assert result.backup_path is not None
     assert "coloring_books" in inspect(engine).get_table_names()
     with engine.connect() as conn:

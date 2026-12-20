@@ -34,6 +34,7 @@ from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui.pages import STATUS_BADGE
 from kdp_autopilot.ui.research_pages import _flash, _show_flash
 from kdp_autopilot.ui import theme
+from kdp_autopilot.ui import qc_workspace as qcw
 from kdp_autopilot.ui.claims_panel import render_claims
 
 LEGAL_NOTE = (
@@ -263,13 +264,25 @@ def render_quality_control(ctx: AppContext) -> None:
         return
     _readiness(ctx, project_id)
     version_id = _version_picker(ctx, project_id, "qc_version")
-    report_tab, claims_tab, declaration_tab = st.tabs(["Report", "Claims to verify", "Rights and AI declaration"])
+    (report_tab, claims_tab, declaration_tab, citations_tab, quotes_tab, corrections_tab, library_tab,
+     reports_tab) = st.tabs(["Report", "Claims to verify", "Rights and AI declaration", "Citations", "Quotations",
+                             "Corrections", "Reference library", "Exports"])
     with report_tab:
         _quality_report(ctx, version_id)
     with claims_tab:
         render_claims(ctx, project_id, version_id)
     with declaration_tab:
         _declaration(ctx, project_id)
+    with citations_tab:
+        qcw.render_citations(ctx, project_id, version_id)
+    with quotes_tab:
+        qcw.render_quotations(ctx, project_id, version_id)
+    with corrections_tab:
+        qcw.render_corrections(ctx, project_id, version_id)
+    with library_tab:
+        qcw.render_library(ctx)
+    with reports_tab:
+        qcw.render_exports(ctx, version_id)
     _allowlist(ctx)
 
 

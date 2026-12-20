@@ -58,8 +58,22 @@ V13_COLUMNS = {
 V14_COLUMNS = ("remembered", "device", "token_set_at")
 
 
+def make_like_v16(con: sqlite3.Connection) -> None:
+    """Remove the v17 tables (reference library, claim evidence, quotation decisions, corrections) and the
+    evidence column of claim verdicts."""
+    for table in ("manuscript_corrections", "quotation_reviews", "claim_evidence", "evidence_sources"):
+        con.execute(f"DROP TABLE IF EXISTS {table}")
+    columns = {r[1] for r in con.execute("PRAGMA table_info(claim_reviews)")}
+    if "evidence_id" in columns:
+        con.execute("ALTER TABLE claim_reviews DROP COLUMN evidence_id")
+    con.execute("DELETE FROM schema_version WHERE version = 17")
+    con.commit()
+
+
 def make_like_v15(con: sqlite3.Connection) -> None:
-    """Remove the v16 triggers that make claim verdicts append-only (the table and its rows stay)."""
+    """Remove the v17 changes and the v16 triggers that make claim verdicts append-only (the table and its rows
+    stay)."""
+    make_like_v16(con)
     con.execute("DROP TRIGGER IF EXISTS trg_claim_reviews_no_update")
     con.execute("DROP TRIGGER IF EXISTS trg_claim_reviews_no_delete")
     con.execute("DELETE FROM schema_version WHERE version = 16")
