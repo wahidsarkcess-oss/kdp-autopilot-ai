@@ -190,8 +190,6 @@ def _research_card(ctx: AppContext) -> None:
 
 def render_dashboard(ctx: AppContext) -> None:
     st.title("Home")
-    st.caption(f"{APP_NAME} v{__version__} · Listings for {ctx.settings.marketplace} (research picks a store per "
-               "niche) · Runs on your own computer")
     with session_scope(ctx.session_factory) as session:
         view = home.overview(session)
         stats = dashboard_stats(session)
@@ -223,6 +221,9 @@ def render_dashboard(ctx: AppContext) -> None:
                    "are on the System Health page.")
     st.caption("Nothing is ever published automatically. Every book needs your approval, and you submit it "
                "yourself on the official KDP website.")
+    theme.footer(f"{APP_NAME} v{__version__}", f"Listings for {ctx.settings.marketplace} (research picks a store "
+                 "per niche)", "Online, saved to your private GitHub repository" if ctx.settings.cloud_mode
+                 else "Runs on your own computer")
 
 
 def render_health(ctx: AppContext) -> None:

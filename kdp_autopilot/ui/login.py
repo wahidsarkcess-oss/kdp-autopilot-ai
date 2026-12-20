@@ -23,7 +23,7 @@ from kdp_autopilot import APP_NAME, cloud_sync
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.services import owner_auth as auth
 from kdp_autopilot.services.bootstrap import AppContext
-from kdp_autopilot.ui import device_cookie
+from kdp_autopilot.ui import device_cookie, theme
 from kdp_autopilot.ui.kdp_pages import TOKEN_KEY
 
 NOTICE_KEY = "login_notice"
@@ -122,7 +122,7 @@ def render_gate(ctx: AppContext) -> None:
     with middle:
         st.html('<div style="height:3vh"></div>')
         with st.container(border=True, key="gate_card"):
-            st.html('<div class="kdp-gate-brand"><span class="mark">&#128214;</span></div>')
+            st.html(f'<div class="kdp-gate-brand">{theme.brand_mark()}</div>')
             st.title(APP_NAME, anchor=False)
             st.caption("Your private publishing studio for Amazon KDP. "
                        + ("Your work is saved in your private GitHub repository." if ctx.settings.cloud_mode

@@ -3,6 +3,24 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.14.5: a more premium look
+
+- **Brand.** The "KDP Autopilot AI" wordmark is drawn as outlines from the
+  app's own font, so it no longer falls back to a serif font on computers
+  without Source Sans. The sign-in card shows the app icon, not an emoji.
+- **Home.** A richer banner, a colored icon tile on each "make a book" card,
+  metric cards with an accent line, and the version line moved to a quiet
+  footer at the bottom.
+- **Everywhere.** A soft colored wash behind the pages, a deeper sidebar with
+  a gold marker on the open page, layered card shadows with a slight lift on
+  hover (computers only), gradient main buttons, a focus glow on inputs,
+  framed copy boxes, and page previews that look like sheets of paper.
+- **Motion.** A short fade-in on the banner and sign-in card, switched off
+  when the device asks for reduced motion.
+- Styling only: no change to what any page does, no new downloads (no web
+  fonts or CDN), and no database change.
+- Tests: 993.
+
 ## v0.14.4: copy boxes for KDP and "make another like this"
 
 - **Enter on KDP.** After you approve a book (coloring, puzzle or journal),
