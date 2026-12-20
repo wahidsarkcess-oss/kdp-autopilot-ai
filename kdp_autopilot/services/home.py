@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -22,6 +23,7 @@ from kdp_autopilot.services import coloring as cs
 from kdp_autopilot.services import coloring_publishing as cp
 from kdp_autopilot.services import quick_book as qb
 from kdp_autopilot.services import sales as sales_service
+from kdp_autopilot.services import workflow as wf
 
 S = PublicationStatus
 TEXT, COLORING, PUZZLE, JOURNAL = "text", "coloring", "puzzle", "journal"
@@ -61,6 +63,7 @@ class BookCard:
     progress: float  # 0 to 1
     tone: str  # ACTIVE, WAIT or DONE (the colour of the stage label)
     updated_at: datetime | None
+    problems: tuple[str, ...] = ()  # what went wrong or out of date on the way to Amazon (written books)
 
 
 @dataclass(frozen=True)
@@ -74,7 +77,7 @@ class Overview:
     journal: int = 0
 
 
-def _text_card(session: Session, project: Project) -> BookCard:
+def _text_card(session: Session, project: Project, files_root: Path | None = None) -> BookCard:
     title = (project.manuscript.title if project.manuscript else None) or project.working_title
     after = _AFTER_APPROVAL.get(project.status)
     if after is not None:
@@ -96,8 +99,16 @@ def _text_card(session: Session, project: Project) -> BookCard:
     if progress.step == qb.STEP_DONE and project.status == S.READY_FOR_APPROVAL:
         stage, step, page = ("Ready for your approval", "Approve it with your password in Publishing Manager.",
                              "publishing-manager")
+    problems: tuple[str, ...] = ()
+    if progress.approved_version_id is not None and files_root is not None:
+        flow = wf.book_workflow(session, project.id, files_root)
+        problems = tuple(flow.problems)
+        nxt = flow.next_stage
+        if progress.step == qb.STEP_DONE and nxt is not None and project.status != S.READY_FOR_APPROVAL:
+            step = f"Stage {nxt.number} of 16: {nxt.name}." + (f" {nxt.detail}." if nxt.detail else "")
+            page = nxt.page_key
     return BookCard(TEXT, project.id, title, stage, detail, step, page, progress.percent,
-                    DONE if progress.step == qb.STEP_DONE else ACTIVE, project.updated_at)
+                    DONE if progress.step == qb.STEP_DONE else ACTIVE, project.updated_at, problems)
 
 
 _MADE_WORDS = {
@@ -170,9 +181,13 @@ def made_book_journey(session: Session, book: ColoringBook) -> Journey:
     return Journey(JOURNEY, current, frozenset(range(current)))
 
 
-def overview(session: Session) -> Overview:
-    """Every book (written, coloring, puzzle, journal), most recently changed first."""
-    cards = [_text_card(session, p) for p in bf.list_projects(session)]
+def overview(session: Session, files_root: Path | None = None) -> Overview:
+    """Every book (written, coloring, puzzle, journal), most recently changed first.
+
+    With ``files_root`` (the data folder), a written book whose files are made also shows its next stage of the
+    sixteen on its way to Amazon, and anything that went wrong or out of date.
+    """
+    cards = [_text_card(session, p, files_root) for p in bf.list_projects(session)]
     cards += [_coloring_card(session, b) for b in cs.list_books(session)]
     oldest = datetime.min
     cards.sort(key=lambda c: (c.updated_at.replace(tzinfo=None) if c.updated_at else oldest), reverse=True)

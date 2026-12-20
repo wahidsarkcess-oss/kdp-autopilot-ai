@@ -22,6 +22,7 @@ from kdp_autopilot.ui import theme
 from kdp_autopilot.ui.drafts import draft_text_area, forget
 from kdp_autopilot.ui.factory_pages import _provider
 from kdp_autopilot.ui.research_pages import _flash, _show_flash
+from kdp_autopilot.ui.workflow_panel import render_workflow
 
 NEW_BOOK = "__new__"
 MANUAL, OLLAMA = ProviderKind.MANUAL_CLAUDE, ProviderKind.OLLAMA
@@ -89,6 +90,8 @@ def render_create_book(ctx: AppContext) -> None:
         _step_files(ctx, project_id)
     else:
         _step_done(ctx, project_id)
+    st.divider()
+    render_workflow(ctx, project_id)
 
 
 def _steps(current: int) -> None:

@@ -120,6 +120,8 @@ def _book_card(card: home.BookCard, index: int) -> None:
                     + (f' · updated {theme.esc(_ago(card.updated_at))}' if card.updated_at else "") + "</div>")
             st.progress(min(max(card.progress, 0.0), 1.0))
             st.markdown(f"**Next:** {theme.no_images(card.next_step)}")
+            for problem in card.problems[:3]:
+                st.warning(theme.no_images(problem), icon=":material/error:")
         with action_col:
             _open_page(card.page_key, "Continue", key=f"home_go_{index}", icon=":material/arrow_forward:",
                        primary=index == 0, select=(card.kind, card.book_id))
@@ -191,7 +193,7 @@ def _research_card(ctx: AppContext) -> None:
 def render_dashboard(ctx: AppContext) -> None:
     st.title("Home")
     with session_scope(ctx.session_factory) as session:
-        view = home.overview(session)
+        view = home.overview(session, ctx.settings.resolved_data_dir)
         stats = dashboard_stats(session)
 
     if view.books:
