@@ -125,6 +125,8 @@ class QualityInput:
     clinical: bool = False  # clinical or health material: figures must be verified too
     # v0.16: the owner's decision for each quotation key (quality/quotations.py); missing = no decision.
     quote_dispositions: Mapping[str, str] = field(default_factory=dict)
+    # v0.16 (schema v18): claims the owner added from exact passages: (chapter title, passage, kinds).
+    manual_claims: Sequence[tuple[str, str, Sequence[str]]] = ()
 
 
 @dataclass(frozen=True)
@@ -362,16 +364,20 @@ def check_citation_integrity(data: QualityInput) -> QualityCheck:
     problems_warn += [f"Footnote [^{k}] is never used" for k in inv["unused_defs"]]
     if inv["author_year"] and not inv["has_reference_section"]:
         problems_warn.append("Author-year citations but no References section")
-    problems_warn += qclaims.reference_problems(data.chapters)
-    # v0.16: duplicates, entries missing details, malformed DOIs, numeric citations with no entry, and claims that
-    # must be verified with no citation nearby (warnings: the claims check itself blocks unverified claims).
+    # Author-year (APA, Harvard, institutional) and numeric (Vancouver) citations against the reference list,
+    # duplicates, entries missing details, malformed DOIs, and claims that must be verified with no citation
+    # nearby. Warnings: the claims check itself blocks unverified claims. (v0.16 replaces the author-year-only
+    # matcher, which reported properly cited numbered entries as never cited.)
     covered = (qcitations.MISSING_FOOTNOTE, qcitations.UNUSED_FOOTNOTE, qcitations.SOURCE_NEEDED, qcitations.BAD_LINK)
     for problem in qcitations.problems(data.chapters, clinical=data.clinical, verdicts=data.claim_verdicts):
-        if problem.kind in covered or problem.kind == qcitations.UNCITED_ENTRY or (
-                problem.kind == qcitations.MISSING_ENTRY and not problem.detail.startswith("Reference [")):
-            continue  # already reported above (author-year matching: qclaims.reference_problems)
+        if problem.kind in covered:
+            continue  # already reported above
+        if problem.kind == qcitations.MISSING_ENTRY:
+            problems_warn.append(f"{problem.chapter}: {problem.detail}")
+            continue
         problems_warn.append(f"{problem.chapter}: {problem.label}: {problem.passage[:90]}")
-    total = len(inv["footnote_refs"]) + len(inv["links"]) + len(inv["author_year"])
+    total = (len(inv["footnote_refs"]) + len(inv["links"]) + len(inv["author_year"])
+             + qcitations.numeric_citation_count(data.chapters))
     if problems_fail:
         return _c("citations", name, CheckStatus.FAIL, "Citations are incomplete.", problems_fail + problems_warn)
     if problems_warn:
@@ -448,7 +454,7 @@ def check_claims_verified(data: QualityInput) -> QualityCheck:
     name = "Claims verified"
     if not data.chapters:
         return _c("claims_verified", name, CheckStatus.NOT_EVALUABLE, "No chapter text to check.", confirmable=True)
-    found = qclaims.extract_claims(data.chapters)
+    found = qclaims.merge_manual(qclaims.extract_claims(data.chapters), data.chapters, data.manual_claims)
 
     def strict(claim: qclaims.Claim) -> bool:
         return qclaims.must_verify(claim, data.clinical)
@@ -457,7 +463,9 @@ def check_claims_verified(data: QualityInput) -> QualityCheck:
         # A claim that must be verified is settled only by VERIFIED: a "not a claim" verdict recorded before the
         # book was marked as clinical material (or by an earlier version of the app) does not count for it.
         verdict = data.claim_verdicts.get(claim.key)
-        return verdict == "VERIFIED" or (verdict == "NOT_A_CLAIM" and not strict(claim))
+        # A typed source (VERIFIED_TEXT, including every verdict from before checked library sources) does not
+        # settle it either.
+        return verdict == "VERIFIED" or (verdict in ("VERIFIED_TEXT", "NOT_A_CLAIM") and not strict(claim))
 
     open_claims = [c for c in found if not settled(c)]
 

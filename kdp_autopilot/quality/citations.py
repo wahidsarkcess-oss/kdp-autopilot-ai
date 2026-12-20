@@ -48,7 +48,8 @@ STYLE_LABELS = {APA: "Author-year (APA/Harvard)", NUMERIC: "Numeric (Vancouver)"
 _REF_HEADING = re.compile(r"^#{1,6}\s*(?:references|bibliography|sources|works cited|further reading|notes|"
                           r"endnotes)\s*$", re.I)
 _YEAR = r"(?:1[5-9]|20)\d{2}[a-z]?"
-_NUMERIC_CITE = re.compile(r"(?<![\^\w])\[(\d{1,3}(?:\s*[-–,]\s*\d{1,3})*)\](?![(:])")
+_NUMERIC_CITE = re.compile(r"(?<![\^\w])\[(\d{1,3}(?:\s*[-–,]\s*\d{1,3})*)\](?![(:])"
+                           r"|<sup>\s*\[?(\d{1,3}(?:\s*[-–,]\s*\d{1,3})*)\]?\s*</sup>")
 _NUMBERED_ENTRY = re.compile(r"^\s*(?:\[(\d{1,3})\]|(\d{1,3})[.)])\s+(.+)$")
 _FOOTNOTE_REF = re.compile(r"\[\^([^\]\s]+)\](?!:)")
 _FOOTNOTE_DEF = re.compile(r"^\s*\[\^([^\]\s]+)\]:\s*(.*)$")
@@ -207,7 +208,21 @@ def problems(chapters: Sequence, *, clinical: bool = False, verdicts: Mapping[st
     for e in ref_entries:
         for name in e.names:
             by_name_year[(name, (e.year or "")[:4])].append(e)
-    numbered = {e.number: e for e in ref_entries if e.number}
+    numbered: dict[str, Entry] = {}
+    for e in ref_entries:
+        if e.number and e.number in numbered:
+            found.append(CitationProblem(DUPLICATE_ENTRY, e.chapter, e.text,
+                                         f"Two reference entries are numbered {e.number}."))
+        elif e.number:
+            numbered[e.number] = e
+    if numbered:
+        numbers = sorted(int(n) for n in numbered)
+        gaps = sorted(set(range(1, numbers[-1] + 1)) - set(numbers))
+        if gaps:
+            first = numbered[str(numbers[0])]
+            found.append(CitationProblem(MALFORMED_ENTRY, first.chapter, f"Numbered reference list 1–{numbers[-1]}",
+                                         "The numbered reference list skips "
+                                         + ", ".join(str(g) for g in gaps[:20]) + "."))
     defs = {e.footnote: e for e in listed if e.style == FOOTNOTE}
     used_entries: set[int] = set()
     used_footnotes: set[str] = set()
@@ -234,7 +249,7 @@ def problems(chapters: Sequence, *, clinical: bool = False, verdicts: Mapping[st
                 elif ref_entries and (name_part, year) not in reported:
                     reported.add((name_part, year))
                     found.append(CitationProblem(MISSING_ENTRY, chapter.title, _sentence_with(body, match.group(0)),
-                                                 f"'{match.group(0)}' has no matching entry in the reference list."))
+                                                 f"{match.group(0)} has no entry in the reference list."))
         for match in qc._NARRATIVE_CITE.finditer(body):
             name, year = match.group(1).lower(), match.group(2)
             hits = by_name_year.get((name, year), [])
@@ -243,10 +258,10 @@ def problems(chapters: Sequence, *, clinical: bool = False, verdicts: Mapping[st
             elif ref_entries and (name, year) not in reported:
                 reported.add((name, year))
                 found.append(CitationProblem(MISSING_ENTRY, chapter.title, _sentence_with(body, match.group(0)),
-                                             f"'{match.group(0)}' has no matching entry in the reference list."))
+                                             f"{match.group(0)} has no entry in the reference list."))
         # numeric
         for match in _NUMERIC_CITE.finditer(body):
-            for number in _numbers(match.group(1)):
+            for number in _numbers(match.group(1) or match.group(2)):
                 if number in numbered:
                     used_entries.add(id(numbered[number]))
                 elif ("#", number) not in reported:
@@ -327,6 +342,11 @@ def problems(chapters: Sequence, *, clinical: bool = False, verdicts: Mapping[st
                                                  "No citation in this sentence or the ones beside it. A citation is "
                                                  "not proof: the claim still needs a checked source."))
     return found
+
+
+def numeric_citation_count(chapters: Sequence) -> int:
+    """How many numeric (Vancouver) citation marks the text has: [1], [2, 3], [4-6] or <sup>1</sup>."""
+    return sum(len(_NUMERIC_CITE.findall(_body(c.content))) for c in chapters)
 
 
 def style_summary(chapters: Sequence) -> dict[str, int]:

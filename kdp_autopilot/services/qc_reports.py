@@ -62,13 +62,18 @@ def findings(session: Session, version: ManuscriptVersion) -> list[Finding]:
             said = claims_svc.VERDICT_LABELS[status.verdict]
             if status.verdict == claims_svc.NOT_A_CLAIM and must:
                 said += " (not accepted: this claim must be verified)"
+        elif status.legacy_source:
+            said = "Reopened: verified earlier with a typed source; needs a checked library source"
         elif any(r.status == ev.CHECKED for r in rows):
             said = "Source checked, verdict not recorded"
         elif rows:
             said = "Source supplied, not checked"
         else:
             said = "Open"
-        out.append(Finding("CLAIM", claim.chapter, claim.text, "; ".join(qc.detection_reasons(claim.text)), sev,
+        reason = "; ".join(qc.detection_reasons(claim.text))
+        if claim.manual:
+            reason = "Added by you" + (f"; {reason}" if reason else "")
+        out.append(Finding("CLAIM", claim.chapter, claim.text, reason, sev,
                            said, claim.key, settled))
     for chapter, text, reason in qc.possible_missed_claims(chapters, [s.claim for s in statuses]):
         out.append(Finding("MISSED_CLAIM", chapter, text, reason, "NOTE", "Hint only (not counted as a claim)",

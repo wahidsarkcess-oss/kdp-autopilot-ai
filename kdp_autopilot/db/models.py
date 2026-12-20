@@ -779,6 +779,64 @@ class ClaimEvidence(Base):
     recorded_by: Mapped[str] = mapped_column(String(100), nullable=False)
 
 
+class ManualClaim(Base):
+    """A claim the owner added from an exact manuscript passage (schema v18), because the rule-based screen can't
+    find every clinical statement. Append-only: the newest row per claim applies; ``WITHDRAWN`` takes it back.
+
+    A manual claim goes through exactly the same rules as a detected one: the same verdicts, the same checked
+    evidence for health, medical, research and science claims, and the same publishing gate.
+    """
+
+    __tablename__ = "manual_claims"
+    __table_args__ = (
+        CheckConstraint("action IN ('ADDED', 'WITHDRAWN')", name="manual_claim_action_known"),
+        CheckConstraint("length(claim_key) = 32", name="manual_claim_key_length"),
+        CheckConstraint("length(trim(kinds)) > 0", name="manual_claim_has_kind"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="RESTRICT"), nullable=False, index=True)
+    claim_key: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    chapter_title: Mapped[str] = mapped_column(String(300), nullable=False)
+    passage: Mapped[str] = mapped_column(Text, nullable=False)
+    kinds: Mapped[str] = mapped_column(String(100), nullable=False)
+    action: Mapped[str] = mapped_column(String(20), nullable=False)
+    note: Mapped[str | None] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    recorded_by: Mapped[str] = mapped_column(String(100), nullable=False)
+
+
+SOURCE_CHECK_OUTCOMES = ("REACHABLE", "UNREACHABLE", "UNVERIFIED")
+
+
+class SourceCheck(Base):
+    """One optional check of a library source's https address or DOI record (schema v18). Append-only.
+
+    REACHABLE means the address answered; it never means the page supports a claim, and a check never changes a
+    source or a verdict. ``registry_*`` hold what the DOI registry returned, shown beside the owner's own entry
+    for comparison and never copied into it.
+    """
+
+    __tablename__ = "source_checks"
+    __table_args__ = (
+        CheckConstraint("outcome IN ('REACHABLE', 'UNREACHABLE', 'UNVERIFIED')", name="source_check_outcome_known"),
+        CheckConstraint("target_kind IN ('URL', 'DOI')", name="source_check_kind_known"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("evidence_sources.id", ondelete="RESTRICT"), nullable=False,
+                                           index=True)
+    target_kind: Mapped[str] = mapped_column(String(10), nullable=False)
+    target: Mapped[str] = mapped_column(String(1000), nullable=False)
+    outcome: Mapped[str] = mapped_column(String(20), nullable=False)
+    http_status: Mapped[int | None] = mapped_column(Integer)
+    detail: Mapped[str] = mapped_column(Text, nullable=False)
+    registry_title: Mapped[str | None] = mapped_column(Text)
+    registry_year: Mapped[str | None] = mapped_column(String(20))
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    checked_by: Mapped[str] = mapped_column(String(100), nullable=False)
+
+
 QUOTE_DISPOSITIONS = ("ORIGINAL", "ATTRIBUTED", "PUBLIC_DOMAIN", "LICENSED", "PERMISSION", "NEEDS_REWRITE",
                       "NEEDS_REVIEW", "REOPENED")
 
@@ -1582,6 +1640,18 @@ IMMUTABILITY_TRIGGERS["quotation_reviews"] = (
 IMMUTABILITY_TRIGGERS["evidence_sources"] = (
     "CREATE TRIGGER IF NOT EXISTS trg_evidence_sources_no_delete BEFORE DELETE ON evidence_sources "
     "BEGIN SELECT RAISE(ABORT, 'library sources cannot be deleted; retire them instead'); END",
+)
+IMMUTABILITY_TRIGGERS["manual_claims"] = (
+    "CREATE TRIGGER IF NOT EXISTS trg_manual_claims_no_update BEFORE UPDATE ON manual_claims "
+    "BEGIN SELECT RAISE(ABORT, 'manual claims are append-only; withdraw the claim instead'); END",
+    "CREATE TRIGGER IF NOT EXISTS trg_manual_claims_no_delete BEFORE DELETE ON manual_claims "
+    "BEGIN SELECT RAISE(ABORT, 'manual claims cannot be deleted; withdraw the claim instead'); END",
+)
+IMMUTABILITY_TRIGGERS["source_checks"] = (
+    "CREATE TRIGGER IF NOT EXISTS trg_source_checks_no_update BEFORE UPDATE ON source_checks "
+    "BEGIN SELECT RAISE(ABORT, 'source checks are append-only'); END",
+    "CREATE TRIGGER IF NOT EXISTS trg_source_checks_no_delete BEFORE DELETE ON source_checks "
+    "BEGIN SELECT RAISE(ABORT, 'source checks cannot be deleted'); END",
 )
 IMMUTABILITY_TRIGGERS["manuscript_corrections"] = (
     "CREATE TRIGGER IF NOT EXISTS trg_corrections_no_delete BEFORE DELETE ON manuscript_corrections "

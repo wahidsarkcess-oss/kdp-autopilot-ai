@@ -16,10 +16,12 @@ from kdp_autopilot.services import evidence as ev
 from kdp_autopilot.services import originality as og
 from kdp_autopilot.services import quotations as quotes_svc
 from kdp_autopilot.services.bootstrap import AppContext
+from kdp_autopilot.services.source_check import SourceCheckError
 from kdp_autopilot.ui import theme
 from kdp_autopilot.ui.research_pages import _flash
 
 PAGE_SIZE = 25
+MISSED_SHOWN = 40
 ALL = "All"
 STATUS_FILTERS = {
     "open": "Open (no verdict yet)", "must": "Must verify, still open", "supplied": "Source supplied, not checked",
@@ -103,19 +105,44 @@ def render_claims(ctx: AppContext, project_id: str, version_id: int) -> None:
             _claim_card(ctx, version_id, status, must(status), evidence.get(status.claim.key, []), sources,
                         chapter_ids.get(status.claim.chapter))
 
+    with st.expander("Add a claim the screen missed", icon=":material/add_comment:"):
+        st.caption("The screen cannot find every factual or clinical statement. Paste the exact passage from one "
+                   "chapter (whole sentences). It then follows the same rules as a found claim: a health, medical, "
+                   "research or science claim (or any figure in clinical material) needs a checked library source "
+                   "and blocks approval until verified.")
+        with st.form(f"claim_manual_{version_id}"):
+            m_chapter = st.selectbox("Chapter", [c.title for c in chapters], key=f"claim_m_ch_{version_id}")
+            m_text = st.text_area("Exact passage", max_chars=svc.MAX_MANUAL_PASSAGE, key=f"claim_m_t_{version_id}")
+            m_kinds = st.multiselect("Claim type", list(qc.KIND_LABELS), format_func=qc.KIND_LABELS.get,
+                                     key=f"claim_m_k_{version_id}")
+            m_note = st.text_input("Note (optional)", max_chars=svc.MAX_NOTE, key=f"claim_m_n_{version_id}")
+            if st.form_submit_button("Add claim", type="primary"):
+                _run(ctx, lambda s: svc.add_manual_claim(s, version_id, m_chapter, m_text, m_kinds, note=m_note),
+                     "Claim added.")
+
     if missed:
         with st.expander(f"Possible missed claims ({len(missed)})", icon=":material/search:"):
             st.caption("Sentences with a clinical figure, a health term or a plain statement of fact that the claim "
                        "screen did not count. They never block approval and nothing is decided for you: read each, "
-                       "and cite, reword or leave it.")
-            for chapter_title, text, reason in missed:
+                       "and cite, reword or leave it, or track it as a claim.")
+            for index, (chapter_title, text, reason) in enumerate(missed[:MISSED_SHOWN]):
                 st.html(f'<div class="kdp-muted">{theme.esc(chapter_title)} · {theme.esc(reason)}</div>')
                 st.markdown(f"> {theme.md(text)}")
+                with st.form(f"claim_track_{version_id}_{index}"):
+                    t_kinds = st.multiselect("Claim type", list(qc.KIND_LABELS), format_func=qc.KIND_LABELS.get,
+                                             key=f"claim_track_k_{version_id}_{index}")
+                    if st.form_submit_button("Track as a claim"):
+                        _run(ctx, lambda s, c=chapter_title, t=text, k=t_kinds:
+                             svc.add_manual_claim(s, version_id, c, t, k), "Claim added.")
+            if len(missed) > MISSED_SHOWN:
+                st.caption(f"Showing the first {MISSED_SHOWN}; add others with 'Add a claim the screen missed'.")
 
 
 def _pills(status: svc.ClaimStatus, must: bool, severity: str) -> str:
     pills = [theme.pill(qc.SEVERITY_LABELS[severity], "wait" if must else "")]
     pills += [theme.pill(qc.KIND_LABELS[k], "") for k in status.claim.kinds]
+    if status.claim.manual:
+        pills.append(theme.pill("Added by you", ""))
     if status.verdict:
         pills.append(theme.pill(svc.VERDICT_LABELS[status.verdict], "done"))
     return " ".join(pills)
@@ -130,7 +157,14 @@ def _claim_card(ctx: AppContext, version_id: int, status: svc.ClaimStatus, must:
         st.html(f'<div class="kdp-muted">{theme.esc(claim.chapter)}</div><div style="margin:0.3rem 0">'
                 f"{_pills(status, must, severity)}</div>")
         st.markdown(f"> {theme.md(claim.text)}")
-        st.caption("Why it was found: " + theme.md("; ".join(qc.detection_reasons(claim.text)) or "rule-based screen"))
+        reasons = "; ".join(qc.detection_reasons(claim.text)) or "rule-based screen"
+        st.caption("Why it is here: " + ("added by you" + ("; screen: " + theme.md(reasons) if
+                                                            qc.detection_reasons(claim.text) else "")
+                                          if claim.manual else theme.md(reasons)))
+        if status.legacy_source:
+            st.warning("Verified earlier with a typed source: " + theme.md(status.legacy_source[:300]) + ". That "
+                       "verdict is kept in the history but no longer counts: verify again with a checked library "
+                       "source and the page or section.")
         for hint in qc.false_positive_hints(claim):
             st.caption(f"Possible false positive: {hint} This is a hint only; you still decide.")
         if claim.cited:
@@ -175,6 +209,13 @@ def _claim_card(ctx: AppContext, version_id: int, status: svc.ClaimStatus, must:
                     if st.form_submit_button("Save verdict"):
                         _run(ctx, lambda s: svc.record_verdict(s, version_id, claim.key, verdict, source=source,
                                                                note=note), "Verdict saved.")
+            if claim.manual:
+                with st.form(f"claim_withdraw_{version_id}_{claim.key}"):
+                    w_note = st.text_input("Why this was added by mistake", max_chars=svc.MAX_NOTE,
+                                           key=f"claim_w_n_{claim.key}")
+                    if st.form_submit_button("Withdraw this added claim"):
+                        _run(ctx, lambda s: svc.withdraw_manual_claim(s, version_id, claim.key, w_note),
+                             "Added claim withdrawn.")
             if chapter_id is not None:
                 correction_form(ctx, version_id, chapter_id, claim.text, "CLAIM", claim.key,
                                 f"Claim: {claim.text[:200]}", f"claim_fix_{version_id}_{claim.key}",
@@ -241,7 +282,8 @@ def _attach_form(ctx: AppContext, version_id: int, claim: qc.Claim, sources: lis
                  else "Source saved as supplied (not checked yet).")
 
 
-ERRORS = (svc.ClaimError, ev.EvidenceError, corr.CorrectionError, quotes_svc.QuotationError)
+ERRORS = (svc.ClaimError, ev.EvidenceError, corr.CorrectionError, quotes_svc.QuotationError,
+          SourceCheckError)
 
 
 def _run(ctx: AppContext, action, message: str) -> None:

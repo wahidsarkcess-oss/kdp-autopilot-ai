@@ -17,6 +17,7 @@ from kdp_autopilot.services import evidence as ev
 from kdp_autopilot.services import manuscripts as ms
 from kdp_autopilot.services import originality as og
 from kdp_autopilot.services import qc_reports as rep
+from kdp_autopilot.services import source_check as sc
 from kdp_autopilot.services import quotations as quotes_svc
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui import theme
@@ -238,8 +239,23 @@ def render_corrections(ctx: AppContext, project_id: str, version_id: int) -> Non
 
 def render_library(ctx: AppContext) -> None:
     st.caption("Your reusable sources: guidelines, articles, books and pages you have read. Type every detail from "
-               "the source itself; the app never looks anything up or fills in an author, date, DOI or page. A "
-               "source can support several claims, but you confirm it for each claim separately.")
+               "the source itself; the app never fills in an author, date, DOI or page. A source can support "
+               "several claims, but you confirm it for each claim separately.")
+    with session_scope(ctx.session_factory) as session:
+        online = sc.enabled(session)
+        counts = sc.summary(session)
+        checks = {sid: (row.outcome, row.http_status, row.detail, row.checked_at)
+                  for sid, row in sc.latest_checks(session).items()}
+    with st.expander("Online link and DOI checks (optional, off by default)", icon=":material/travel_explore:"):
+        st.caption("When switched on, each source gets a button that checks its https address or DOI once, when you "
+                   "press it. The result is recorded and shown as reachable, unreachable or not verified. " + sc.NOT_PROOF
+                   + " A check never changes a source or a verdict, and Amazon addresses are never contacted.")
+        wanted = st.toggle("Allow online checks when I press the button", value=online, key="lib_online")
+        if wanted != online:
+            _run(ctx, lambda s, w=wanted: sc.set_enabled(s, w),
+                 "Online checks switched on." if wanted else "Online checks switched off.")
+        st.caption(f"Newest results: {counts[sc.REACHABLE]} reachable · {counts[sc.UNREACHABLE]} unreachable · "
+                   f"{counts[sc.UNVERIFIED]} not verified · {counts['NOT_CHECKED']} never checked")
     with st.expander("Add a source", icon=":material/library_add:"):
         with st.form("lib_add"):
             fields = source_fields("lib_new")
@@ -270,6 +286,12 @@ def render_library(ctx: AppContext) -> None:
                 st.caption("Passage: " + theme.md(source.passage[:400]))
             for problem in problems:
                 st.caption("Missing: " + problem)
+            if source.id in checks:
+                outcome, status, detail, when = checks[source.id]
+                st.caption(f"Online check {when:%Y-%m-%d %H:%M}: {sc.OUTCOME_LABELS[outcome]} · " + theme.md(detail))
+            if online and source.locator and st.button("Check link or DOI now", key=f"lib_check_{source.id}",
+                                                       icon=":material/travel_explore:"):
+                _run(ctx, lambda s, sid=source.id: sc.run_check(s, sid), "Check recorded.")
             with st.expander("Correct or retire", icon=":material/edit:"):
                 with st.form(f"lib_edit_{source.id}"):
                     fields = source_fields(f"lib_{source.id}", source)

@@ -8,8 +8,8 @@ import sqlite3
 
 import pytest
 
-from kdp_autopilot.db.migrations import LATEST_VERSION, MIGRATIONS, V17_TABLES, MigrationError, current_version, \
-    upgrade_database
+from kdp_autopilot.db.migrations import LATEST_VERSION, MIGRATIONS, V17_TABLES, V18_TABLES, MigrationError, \
+    current_version, upgrade_database
 from kdp_autopilot.db.session import create_db_engine, make_session_factory, session_scope
 from kdp_autopilot.quality import claims as qc
 from kdp_autopilot.services import claims as svc
@@ -19,7 +19,8 @@ from tests.test_claims import MEDICAL, STAT, _version_with, verify
 V16 = tuple(m for m in MIGRATIONS if m.version <= 16)  # what v0.15.1 shipped
 NEW_TRIGGERS = {"trg_claim_evidence_no_update", "trg_claim_evidence_no_delete", "trg_quotation_reviews_no_update",
                 "trg_quotation_reviews_no_delete", "trg_evidence_sources_no_delete", "trg_corrections_no_delete",
-                "trg_corrections_fixed", "trg_corrections_decided"}
+                "trg_corrections_fixed", "trg_corrections_decided", "trg_manual_claims_no_update",
+                "trg_manual_claims_no_delete", "trg_source_checks_no_update", "trg_source_checks_no_delete"}
 
 
 def tables(con) -> set[str]:
@@ -33,7 +34,7 @@ def triggers(con) -> set[str]:
 def snapshot(con) -> dict[str, list[tuple]]:
     """Every row of every table, with the v16 columns of claim_reviews."""
     out = {}
-    for name in sorted(tables(con) - set(V17_TABLES) - {"sqlite_sequence"}):
+    for name in sorted(tables(con) - set(V17_TABLES) - set(V18_TABLES) - {"sqlite_sequence"}):
         if name == "claim_reviews":
             sql = ("SELECT id, project_id, claim_key, chapter_title, claim_text, kinds, verdict, source, note, "
                    "reviewed_at, reviewed_by FROM claim_reviews ORDER BY id")
@@ -68,7 +69,7 @@ def test_v16_database_upgrades_with_a_backup_and_keeps_every_row(v16_db, tmp_pat
     backups = tmp_path / "backups"
     eng = create_db_engine(v16_db)
     result = upgrade_database(eng, v16_db, backups)
-    assert result.from_version == 16 and result.applied == (17,) and result.to_version == LATEST_VERSION == 17
+    assert result.from_version == 16 and result.applied == (17, 18) and result.to_version == LATEST_VERSION == 18
     assert result.backup_path is not None and "pre-v17" in result.backup_path.name
 
     con = sqlite3.connect(v16_db)
@@ -82,7 +83,9 @@ def test_v16_database_upgrades_with_a_backup_and_keeps_every_row(v16_db, tmp_pat
     con.close()
     # Only the schema stamp is new (the app's start-up records its own audit row after this).
     added = {name: [r for r in rows if r not in before[name]] for name, rows in after.items()}
-    assert {k: len(v) for k, v in added.items() if v} == {"schema_version": 1}
+    # (No reopened verdicts here: the fixture's typed-source verdict is on an absolute promise, not a must-verify
+    # claim; tests/test_legacy_reopen.py covers reopening.)
+    assert {k: len(v) for k, v in added.items() if v} == {"schema_version": 2}
     assert all(after[name][:len(before[name])] == before[name] for name in before)
 
     bk = sqlite3.connect(result.backup_path)  # the backup is the v16 database exactly
@@ -94,7 +97,7 @@ def test_v16_database_upgrades_with_a_backup_and_keeps_every_row(v16_db, tmp_pat
     with session_scope(factory) as s:
         from kdp_autopilot.db.models import Project
         pid = s.query(Project).one().id
-        assert set(svc.verdict_map(s, pid).values()) == {"VERIFIED", "NOT_A_CLAIM"}
+        assert set(svc.verdict_map(s, pid).values()) == {svc.VERIFIED_TEXT, "NOT_A_CLAIM"}
     # A second start changes nothing and makes no second backup.
     again = upgrade_database(eng, v16_db, backups)
     assert again.applied == () and again.backup_path is None
@@ -134,7 +137,7 @@ def test_rollback_to_v15_1_uses_the_pre_v17_backup(v16_db, tmp_path, session_fac
     con.close()
     # Updating again from the backup brings the v17 tables back, empty.
     eng = create_db_engine(restored)
-    assert upgrade_database(eng, restored, tmp_path / "b4").applied == (17,)
+    assert upgrade_database(eng, restored, tmp_path / "b4").applied == (17, 18)
     eng.dispose()
     con = sqlite3.connect(restored)
     assert NEW_TRIGGERS <= triggers(con)

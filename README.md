@@ -345,12 +345,23 @@ often fail the JSON checks, and a refused answer can simply be generated again.
    claims (and every figure, once "clinical material" is switched on) can only
    be verified this way and never dismissed. Possible false positives and
    possible missed claims are shown as hints; nothing is decided for you.
+   The screen cannot find every clinical statement: use **Add a claim the
+   screen missed** (or "Track as a claim" on a possible miss) to add one from
+   the exact passage. It then follows the same rules as a found claim.
+   Claims verified before v0.16 with a typed source are reopened: the old
+   verdict and its source text stay in the history and are shown on the
+   claim, but you verify it again with a checked library source.
 4. **Citations**: citations against the reference list (APA/Harvard,
    institutional authors, Vancouver numbers, footnotes, links and DOIs,
-   SOURCE NEEDED markers), with the exact passage of each problem. A reference
-   entry is never taken as proof that a source supports a claim.
+   SOURCE NEEDED markers), with the exact passage of each problem. Numbered
+   (Vancouver) citations are matched against the numbered list, including
+   ranges [2-4], groups [1,3] and superscripts; missing, unused, duplicated,
+   skipped and malformed entries are reported. A reference entry is never
+   taken as proof that a source supports a claim.
 5. **Quotations**: every quoted passage, classified (dialogue, terminology,
-   emphasis, block, attributed, possibly external) with its word count. Record
+   emphasis, block, attributed, possibly external) with its word count, in
+   double or single quotes (apostrophes, contractions, elisions and short
+   single-quoted terms are left alone). Record
    what each is: your own wording, attributed, public domain, licensed, used
    with permission, needs rewriting or needs further review. The app never
    declares copyright clearance, and a decision never dismisses an Originality
@@ -362,10 +373,23 @@ often fail the JSON checks, and a refused answer can simply be generated again.
 7. **Exports**: a CSV of every finding and reports (unresolved claims,
    citation repair, quotation review, chapter repetition, source inventory,
    corrections), each naming the manuscript version and its content hash.
-8. Quality Control: save the rights and AI declaration, press "Run quality
+8. **Reference library**, optional: switch on online checks to check a
+   source's https address or DOI when you press its button. Results are shown
+   as reachable, unreachable or not verified, separately. A reachable link
+   does not show that the source supports a claim, and nothing is approved
+   by a check. For a DOI, Crossref's title and year are shown beside yours for
+   comparison, never copied in.
+9. Quality Control: save the rights and AI declaration, press "Run quality
    checks", work through the warnings, then confirm your review. A report that
    is out of date (claims, quotation decisions or the clinical setting changed
-   after it) can't be used for approval.
+   after it, or manual claims added or withdrawn) can't be used for approval.
+
+To try the screens on real data without touching it, run the rehearsal on a
+backup or a copy of the database: `python -m kdp_autopilot.rehearsal --backup
+FILE.zip --version 1 --hash <first 16 characters> --old-csv findings-v1.csv
+--expect claims_blocking=75 claims_other=12 citations=56 quotations=21`. It
+works in a temporary folder, confirms your file is unchanged, and lists the
+findings only in the old report and only in the new one for you to read.
 
 ### Using Cover Studio
 
@@ -624,10 +648,10 @@ Older databases upgrade automatically on first start, after a backup.
 ## Safety rules built in from the start
 
 - No Amazon or KDP connection, credentials or passwords; nothing is published.
-- No crawling: Amazon links are only parsed, never opened. A test fails if any network library is imported outside the Ollama client.
+- No crawling: Amazon links are only parsed, never opened, and the source checker refuses Amazon hosts. A test fails if any network library is imported outside the Ollama client, the online-mode sync and the optional source checker.
 - No copying of reviews, descriptions or book interiors; CSV files with such columns are refused.
 - Uploads are checked for type, size, NUL bytes and binary content; filenames are sanitized; CSV exports are protected against spreadsheet formula injection.
-- No paid API clients in the dependencies; external AI spend is capped at $0. Only the Ollama client may make a network call, and only to a local or private address.
+- No paid API clients in the dependencies; external AI spend is capped at $0. The Ollama client may contact only a local or private address; the optional source checker only public https addresses, and only when you press its button.
 - Prompts tell the model not to copy competitors or imitate any author; answers that do are refused.
 - Database, logs, `.env` and secrets are excluded from Git.
 - Server binds to `localhost` by default.
@@ -736,7 +760,7 @@ kdp_autopilot/
   ai/base.py                 Provider interface, requests and results
   ai/cost.py                 Spend checks and usage records
   ai/manual.py               Manual Claude (copy and paste) provider
-  ai/ollama.py               Local Ollama client (the only network code)
+  ai/ollama.py               Local Ollama client (local or private addresses only)
   ai/external.py             Disabled placeholder for paid APIs
   ai/registry.py             Builds the chosen provider
   factory/schemas.py         Validated concept, title, reader, outline, brief shapes
@@ -806,6 +830,7 @@ kdp_autopilot/
   backup.py                  Full backups, checks, restore with roll-back, heartbeat
   backup_cli.py              Backup command line (create, list, verify, restore)
   cloud_sync.py              Online mode: save to / load from the private data repository
+  rehearsal.py               Read-only rehearsal of the quality screens on a copy of real data
   deploy_check.py            Readiness checks before opening the app to other devices
 scripts/windows/*.bat        Install, start, home Wi-Fi, backup, restore, password, checks
 scripts/run.sh               Start on macOS and Linux
@@ -822,7 +847,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (1,101 tests at v0.16.0).
+v0.13.0 and the online mode of v0.14.0 are built and tested (1,175 tests at v0.16.0).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.

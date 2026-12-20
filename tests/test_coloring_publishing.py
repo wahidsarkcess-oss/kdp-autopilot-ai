@@ -457,7 +457,7 @@ def test_upgrade_from_v8_keeps_coloring_books_and_adds_the_kdp_tables(tmp_path):
     engine = create_db_engine(db)
     assert current_version(engine) == 8 and not set(V9_TABLES) & set(inspect(engine).get_table_names())
     result = upgrade_database(engine, db, tmp_path / "backups")
-    assert LATEST_VERSION == 17 and result.from_version == 8 and result.applied == (9, 10, 11, 12, 13, 14, 15, 16, 17)
+    assert LATEST_VERSION == 18 and result.from_version == 8 and result.applied == (9, 10, 11, 12, 13, 14, 15, 16, 17, 18)
     assert result.backup_path is not None
     assert set(V9_TABLES) <= set(inspect(engine).get_table_names())
     with session_scope(make_session_factory(engine)) as s:

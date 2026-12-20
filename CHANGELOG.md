@@ -6,8 +6,9 @@ using the app; this file keeps the history.
 ## v0.16.0: quality control and originality workspaces
 
 Tools to work through real manuscript problems systematically, without the app
-ever deciding for the owner. Schema v17 (new tables only, plus one empty
-column; the database is backed up first and v0.15.1 can open that backup).
+ever deciding for the owner. Schemas v17 and v18 (new tables, one empty column,
+and added REOPENED verdicts; the database is backed up first and v0.15.1 can
+open that backup).
 
 - **Claims verification workspace.** Every claim found (no longer the first
   40), with search and chapter, claim-type and status filters, the exact
@@ -46,7 +47,38 @@ column; the database is backed up first and v0.15.1 can open that backup).
 - **Publishing gate.** Quality reports go out of date when quotation decisions
   or the clinical setting change. Unverified clinical claims block approval
   whatever the owner's general review says.
-- Tests: 1,101 (all passed, including the real-EPUBCheck test); a real
+- **Old clinical verdicts reopened (schema v18).** Health, medical, research
+  and science claims, and figures in clinical material, that were verified
+  with a typed source (no checked library source) get a new REOPENED verdict
+  from "system (v0.16 upgrade)", with one audit entry. The old verdicts, their
+  timestamps and source text stay unchanged in the history and are shown on
+  the claim. A typed-source verdict never settles such a claim at run time
+  either (for example after restoring an older backup).
+- **Manual claims.** Add a claim from an exact passage of a chapter, or track a
+  possible miss as a claim. It follows the same evidence and approval rules
+  as a found claim; it can be withdrawn only with a reason (append-only
+  history, audited), and the quality report goes out of date when one is
+  added or withdrawn.
+- **Single-quoted passages.** Quotations in single quotes are screened, while
+  apostrophes, contractions, possessives (including plural "nurses' notes"),
+  elisions ('90s, rock 'n' roll), single-quoted terms under four words and
+  quotes nested inside double quotes are left alone. Dialogue and attributed
+  passages are classified as such.
+- **Vancouver citations in the quality report.** The citation check now uses
+  the full citation matcher instead of author-year only: numbered citations,
+  ranges, groups and superscripts are matched to the numbered list, and
+  missing, unused, duplicated, skipped and malformed entries are reported. A
+  properly cited numbered reference is no longer reported as unused.
+- **Optional source checks.** Off by default. When switched on, a button per
+  library source checks its https address or DOI and records the outcome as
+  reachable, unreachable or not verified (each shown separately). A
+  reachable address does not show the source supports a claim; a check never
+  changes a source or approves anything. Public https only, never Amazon.
+- **Rehearsal tool.** `python -m kdp_autopilot.rehearsal` runs the screens on a
+  temporary copy of a backup or database, finds the version by number and
+  hash, compares counts with expected ones and with an older findings CSV,
+  and confirms the given file is unchanged.
+- Tests: 1,175 (all passed, including the real-EPUBCheck test); a real
   v0.15.1 database upgraded with every row kept, and v0.15.1 opens the pre-v17
   backup.
 

@@ -319,6 +319,54 @@ def _v17_quality_workspaces(connection: Connection) -> None:
         connection.exec_driver_sql("ALTER TABLE claim_reviews ADD COLUMN evidence_id INTEGER")
 
 
+V18_TABLES = ("manual_claims", "source_checks")
+LEGACY_REOPEN_ACTOR = "system (v0.16 upgrade)"
+LEGACY_REOPEN_NOTE = ("Reopened automatically by the v0.16 upgrade: this claim was verified with a typed source before "
+                      "checked library sources existed. Verify it again with a checked library source and its page "
+                      "or section. The earlier verdict and its source stay in the history.")
+
+
+def legacy_verdicts_to_reopen(connection: Connection) -> list[tuple]:
+    """Newest verdict per claim that is VERIFIED with a typed source (no checked evidence) on a claim that must be
+    verified: health, medical, research or science, or a figure in a project marked as clinical material."""
+    rows = connection.execute(text(
+        "SELECT r.project_id, r.claim_key, r.chapter_title, r.claim_text, r.kinds FROM claim_reviews r "
+        "JOIN (SELECT project_id, claim_key, max(id) AS id FROM claim_reviews GROUP BY project_id, claim_key) n "
+        "ON n.id = r.id WHERE r.verdict = 'VERIFIED' AND r.evidence_id IS NULL")).fetchall()
+    clinical = {row[0][len("project.clinical:"):] for row in connection.execute(text(
+        "SELECT key FROM user_settings WHERE key LIKE 'project.clinical:%' AND value = '1'"))}
+    out = []
+    for project_id, key, chapter, claim_text, kinds in rows:
+        kind_set = set(kinds.split(","))
+        if kind_set & {"MEDICAL", "SCIENTIFIC"} or ("STATISTIC" in kind_set and project_id in clinical):
+            out.append((project_id, key, chapter, claim_text, kinds))
+    return out
+
+
+def _v18_manual_claims_and_legacy_reopen(connection: Connection) -> None:
+    """Manual claims and source checks (new tables), then a new REOPENED verdict for every must-verify claim that
+    was verified with a typed source. Nothing is changed or deleted: the old verdicts, their timestamps and their
+    source text stay in the append-only history, and the reopening is audited."""
+    import json
+
+    for name in V18_TABLES:
+        Base.metadata.tables[name].create(connection, checkfirst=True)
+    reopen = legacy_verdicts_to_reopen(connection)
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S.%f")
+    for project_id, key, chapter, claim_text, kinds in reopen:
+        connection.execute(text(
+            "INSERT INTO claim_reviews (project_id, claim_key, chapter_title, claim_text, kinds, verdict, source, note, "
+            "reviewed_at, reviewed_by) VALUES (:p, :k, :c, :t, :kinds, 'REOPENED', NULL, :note, :at, :by)"),
+            {"p": project_id, "k": key, "c": chapter, "t": claim_text, "kinds": kinds, "note": LEGACY_REOPEN_NOTE,
+             "at": now, "by": LEGACY_REOPEN_ACTOR})
+    if reopen:
+        connection.execute(text(
+            "INSERT INTO audit_logs (occurred_at, actor, action, entity_type, entity_id, details) "
+            "VALUES (:at, :by, 'legacy_claim_verdicts_reopened', 'schema', '18', :details)"),
+            {"at": now, "by": LEGACY_REOPEN_ACTOR,
+             "details": json.dumps({"reopened": len(reopen), "claims": [[p, k] for p, k, *_ in reopen][:500]})})
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(1, "Phase 1 baseline: settings, audit, AI usage, niches, research, competitors, projects", _baseline),
     Migration(
@@ -376,6 +424,8 @@ MIGRATIONS: tuple[Migration, ...] = (
               _v16_claim_review_triggers),
     Migration(17, "Quality workspaces: reference library, claim evidence, quotation decisions and corrections",
               _v17_quality_workspaces),
+    Migration(18, "Manual claims and source checks; claims verified with a typed source are reopened for a checked "
+                  "source", _v18_manual_claims_and_legacy_reopen),
 )
 LATEST_VERSION = MIGRATIONS[-1].version
 

@@ -25,6 +25,15 @@ def triggers(con: sqlite3.Connection) -> set[str]:
     return {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'trigger'")}
 
 
+def kept_and_reopened(con: sqlite3.Connection, before: list[tuple]) -> bool:
+    """Every earlier verdict is kept as it was; the only new rows are the v18 upgrade's REOPENED verdicts for
+    must-verify claims verified with a typed source (here the medical claim; the statistic stays dismissed)."""
+    now = rows(con)
+    extra = now[len(before):]
+    return (now[:len(before)] == before and len(extra) == 1 and extra[0][6] == "REOPENED"
+            and extra[0][10] == "system (v0.16 upgrade)" and extra[0][4] == MEDICAL)
+
+
 def rows(con: sqlite3.Connection) -> list[tuple]:
     # The v15 columns (v17 adds a nullable evidence column, which is NULL for every earlier verdict).
     return con.execute("SELECT id, project_id, claim_key, chapter_title, claim_text, kinds, verdict, source, note, "
@@ -89,10 +98,10 @@ def test_v15_database_with_verdicts_upgrades_keeping_every_row(session_factory, 
     backups = tmp_path / "backups"
     eng = create_db_engine(db)
     result = upgrade_database(eng, db, backups)
-    assert result.from_version == 15 and result.applied == (16, 17) and result.to_version == LATEST_VERSION == 17
+    assert result.from_version == 15 and result.applied == (16, 17, 18) and result.to_version == LATEST_VERSION == 18
     assert result.backup_path is not None and "pre-v16" in result.backup_path.name
     con = sqlite3.connect(db)
-    assert rows(con) == before and LOCKS <= triggers(con)
+    assert kept_and_reopened(con, before) and LOCKS <= triggers(con)
     assert con.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
     con.close()
     # The backup is the v15 database exactly: same rows, no locks, schema v15.
@@ -105,7 +114,7 @@ def test_v15_database_with_verdicts_upgrades_keeping_every_row(session_factory, 
 
     # Starting again changes nothing and makes no second backup.
     again = upgrade_database(eng, db, backups)
-    assert again.applied == () and again.backup_path is None and again.to_version == 17
+    assert again.applied == () and again.backup_path is None and again.to_version == 18
     assert len(list(backups.iterdir())) == 1
     eng.dispose()
 
@@ -141,10 +150,10 @@ def test_rollback_to_v15_uses_the_pre_v16_backup(session_factory, engine, settin
     con.close()
     # Updating again from that backup brings the locks back.
     eng = create_db_engine(restored)
-    assert upgrade_database(eng, restored, tmp_path / "b4").applied == (16, 17)
+    assert upgrade_database(eng, restored, tmp_path / "b4").applied == (16, 17, 18)
     eng.dispose()
     con = sqlite3.connect(restored)
-    assert LOCKS <= triggers(con) and rows(con) == before
+    assert LOCKS <= triggers(con) and kept_and_reopened(con, before)
     con.close()
 
 
@@ -159,7 +168,7 @@ def test_v14_database_gets_the_table_and_the_locks_in_one_start(tmp_path):
     assert "claim_reviews" not in {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     con.close()
     eng = create_db_engine(db)
-    assert upgrade_database(eng, db, tmp_path / "b1").applied == (15, 16, 17)  # v15's table, then v16 (no clash)
+    assert upgrade_database(eng, db, tmp_path / "b1").applied == (15, 16, 17, 18)  # v15's table, then v16 (no clash)
     eng.dispose()
     con = sqlite3.connect(db)
     assert LOCKS <= triggers(con)

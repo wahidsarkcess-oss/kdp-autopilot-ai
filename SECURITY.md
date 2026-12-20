@@ -13,9 +13,15 @@ developer, not an independent penetration test.
 A single-owner web app that runs on the owner's own computer (Windows, macOS
 or Linux) and stores everything in one SQLite database plus files under
 `data/`. It never contacts Amazon or KDP, never submits or publishes anything,
-and makes no paid AI calls (the only network code is the optional local
-Ollama client, which refuses addresses that are not this computer or the
-private network).
+and makes no paid AI calls. Network code lives in three modules only, each
+optional: the local Ollama client (refuses addresses that are not this
+computer or the private network), the online-mode sync (GitHub's API only),
+and, since v0.16 (schema v18), the source checker, which contacts a library
+source's https address or DOI record only when the owner has switched online
+checks on and presses the button for that source. It refuses plain http,
+private, loopback and link-local addresses (re-checked on every redirect, at
+most five), non-standard ports and Amazon hosts, caps the response size, sends
+a generic User-Agent, and never changes a source or a verdict.
 
 ## Controls
 
@@ -27,7 +33,7 @@ private network).
 | Validate upload types and sizes | Every upload box names its file types; CSV and text are size-capped and decoded strictly; pictures are decoded, size- and pixel-capped and re-encoded; the web server caps uploads at 25 MB. | `test_files.py`, `test_production_engine.py`, `test_hardening.py` |
 | Sanitize filenames | `files.sanitize_filename` strips folders, odd characters and over-long names; stored files are named by their SHA-256. | `test_files.py` |
 | Protect against malicious documents | CSV text written for spreadsheets is protected against formula injection; uploaded pictures are rebuilt from pixels (hidden data dropped); generated EPUBs are checked for scripts, remote resources and XML entities; backup zips are checked for unsafe names, links and zip bombs before anything is extracted; Excel (.xlsx) sales reports are read by the app's own reader, which refuses encrypted entries, DTDs and XML entities and caps the number of entries, the unpacked size and each part's size; EPUBCheck reports are size-capped JSON, matched file by file (SHA-256) to the build's EPUB before they are read. No `eval`, `exec`, `pickle`, `shell=True`, `extractall` or raw HTML anywhere in the app. | `test_production_engine.py`, `test_backup.py`, `test_hardening.py` |
-| Keep an audit trail | Sign-ins, failed sign-ins, lockouts, password changes, approvals, status changes, imports, backups, downloads and restores are written to `audit_logs`. Approval, sales and claim-verdict records cannot be changed or deleted (database triggers). Since v0.16 (schema v17) claim evidence and quotation decisions are append-only too, reference-library sources can't be deleted (only retired), and a correction's original passage can't be changed, nor a decided correction (except accepted to applied). | `test_owner_auth.py`, `test_publishing.py`, `test_backup.py`, `test_qc_workspace.py` |
+| Keep an audit trail | Sign-ins, failed sign-ins, lockouts, password changes, approvals, status changes, imports, backups, downloads and restores are written to `audit_logs`. Approval, sales and claim-verdict records cannot be changed or deleted (database triggers). Since v0.16 (schema v17) claim evidence and quotation decisions are append-only too, reference-library sources can't be deleted (only retired), and a correction's original passage can't be changed, nor a decided correction (except accepted to applied). Since schema v18 manual claims and source-check results are append-only, and the v18 upgrade reopens old typed-source clinical verdicts by adding rows, never by changing them. | `test_owner_auth.py`, `test_publishing.py`, `test_backup.py`, `test_qc_workspace.py`, `test_manual_claims.py`, `test_source_check.py`, `test_legacy_reopen.py` |
 | Do not expose private manuscript files publicly | Phase 8 puts the owner sign-in in front of **every** page, so no manuscript, report or download is reachable without it. Static file serving is off. The server listens on this computer only unless the owner starts the home Wi-Fi script, which first checks that the owner password exists and sign-in is on. | `test_login_gate.py`, `test_hardening.py` |
 | Show pasted and AI text safely | Best-seller lists, CSV files, manuscript passages in the quality workspaces and Claude's answers are shown through `theme.md` (escaped, shown exactly as typed) or `theme.no_images` (chapters and reports keep their formatting, but Markdown pictures are turned off), so pasted text can't make the browser load a picture from the internet. Raw HTML is never rendered from such text; the few `st.html` blocks escape every value. | `test_markdown_safety.py` |
 | Owner authentication before approval actions | Approval needs a signed-in owner session **and** the password typed again within five minutes. | `test_owner_auth.py`, `test_kdp_ui.py` |

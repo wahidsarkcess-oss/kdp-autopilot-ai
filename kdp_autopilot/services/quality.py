@@ -171,6 +171,7 @@ def build_input(session: Session, version: ManuscriptVersion, files_root: Path |
         claim_verdicts=claims_svc.verdict_map(session, project.id),
         clinical=claims_svc.is_clinical(session, project.id),
         quote_dispositions=quotes_svc.disposition_map(session, project.id),
+        manual_claims=claims_svc.manual_claim_tuples(session, project.id),
     )
     return data, orig, decl_row
 
@@ -259,6 +260,9 @@ def stale_reasons(session: Session, report: QualityReport) -> list[str]:
     verdict_at = _aware(claims_svc.last_verdict_at(session, report.project_id))
     if verdict_at is not None and verdict_at > _aware(report.created_at):
         reasons.append("Claim verdicts changed after this report.")
+    manual_at = _aware(claims_svc.last_manual_at(session, report.project_id))
+    if manual_at is not None and manual_at > _aware(report.created_at):
+        reasons.append("Manual claims were added or withdrawn after this report.")
     decision_at = _aware(quotes_svc.last_decision_at(session, report.project_id))
     if decision_at is not None and decision_at > _aware(report.created_at):
         reasons.append("Quotation decisions changed after this report.")

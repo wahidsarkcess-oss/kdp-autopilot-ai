@@ -18,6 +18,7 @@ from kdp_autopilot.db.models import (
     ClaimEvidence,
     EvidenceSource,
     ManuscriptCorrection,
+    ManualClaim,
     ManuscriptVersion,
     OriginalityFinding,
     QuotationReview,
@@ -610,3 +611,58 @@ def test_library_tab_adds_a_source(page_ctx):
         row = s.scalar(select(EvidenceSource))
         assert row.locator == "10.1000/who.2009" and row.last_checked_on is None
     assert any("Hand hygiene guidelines" in m.value and "who\\.2009" in m.value for m in at.markdown)
+
+
+# --- v18: manual claims, legacy sources and source checks on the page --------------------------------------------
+
+
+
+def test_page_adds_and_withdraws_a_manual_claim_and_shows_a_legacy_source(page_ctx):
+    from tests.test_manual_claims import MISSED, _chapter_title
+    pid, vid = _version_with(page_ctx.session_factory, MISSED, MEDICAL)
+    with session_scope(page_ctx.session_factory) as s:
+        title = _chapter_title(s, vid)
+        from kdp_autopilot.db.models import ClaimReview
+        s.add(ClaimReview(project_id=pid, claim_key=qc.claim_key(MEDICAL), chapter_title=title, claim_text=MEDICAL,
+                          kinds="MEDICAL", verdict="VERIFIED", source="BNF typed by hand", reviewed_by="owner"))
+    at = _page()
+    assert not at.exception, at.exception
+    assert any("Verified earlier with a typed source: BNF typed by hand" in w.value for w in at.warning)
+    next(sb for sb in at.selectbox if sb.key == f"claim_m_ch_{vid}").set_value(title)
+    next(t for t in at.text_area if t.key == f"claim_m_t_{vid}").set_value(MISSED)
+    next(m for m in at.multiselect if m.key == f"claim_m_k_{vid}").set_value([qc.MEDICAL])
+    next(b for b in at.button if b.label == "Add claim").click().run()
+    assert not at.exception, at.exception
+    assert any("Claim added" in m.value for m in at.success)
+    assert any("Added by you" in h.proto.body for h in at.get("html"))
+    key = qc.claim_key(MISSED)
+    next(t for t in at.text_input if t.key == f"claim_w_n_{key}").set_value("Added the wrong sentence")
+    next(b for b in at.button if b.label == "Withdraw this added claim").click().run()
+    assert not at.exception, at.exception
+    with session_scope(page_ctx.session_factory) as s:
+        assert [r.action for r in s.scalars(select(ManualClaim).order_by(ManualClaim.id))] == ["ADDED", "WITHDRAWN"]
+
+
+def test_page_source_checks_are_off_until_switched_on(page_ctx, monkeypatch):
+    from kdp_autopilot.db.models import SourceCheck
+    from kdp_autopilot.services import evidence as ev
+    from kdp_autopilot.services import source_check as sc
+    _version_with(page_ctx.session_factory, MEDICAL)
+    with session_scope(page_ctx.session_factory) as s:
+        ev.add_source(s, author_org="World Health Organization", title="Hand hygiene guidelines", published="2009",
+                      locator="https://www.example.org/hh", source_type="GUIDELINE")
+    calls = []
+    monkeypatch.setattr(sc, "urllib_fetcher", lambda resolve=None: (
+        lambda method, url: calls.append(url) or sc.Response(200)))
+    monkeypatch.setattr(sc, "_resolve", lambda host: ["93.184.216.34"])
+    at = _page()
+    assert not at.exception, at.exception
+    assert not [b for b in at.button if b.label == "Check link or DOI now"]
+    next(t for t in at.toggle if t.key == "lib_online").set_value(True).run()
+    assert not at.exception, at.exception
+    next(b for b in at.button if b.label == "Check link or DOI now").click().run()
+    assert not at.exception, at.exception
+    with session_scope(page_ctx.session_factory) as s:
+        assert s.scalar(select(SourceCheck)).outcome == sc.REACHABLE
+    assert calls == ["https://www.example.org/hh"]
+    assert any("Reachable" in c.value and "does not show that the source supports" in c.value for c in at.caption)

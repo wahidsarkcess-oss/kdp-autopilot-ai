@@ -21,7 +21,7 @@ from datetime import datetime
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from kdp_autopilot.db.models import ClaimReview, ManuscriptVersion, UserSetting
+from kdp_autopilot.db.models import ClaimReview, ManualClaim, ManuscriptVersion, UserSetting
 from kdp_autopilot.quality import claims as qc
 from kdp_autopilot.services import originality as og
 from kdp_autopilot.services.audit import record_audit
@@ -29,8 +29,12 @@ from kdp_autopilot.services.audit import record_audit
 OWNER = "owner"
 VERIFIED, NOT_A_CLAIM, REOPENED = "VERIFIED", "NOT_A_CLAIM", "REOPENED"
 VERDICT_LABELS = {VERIFIED: "Verified with a source", NOT_A_CLAIM: "Not a factual claim", REOPENED: "Reopened"}
+VERIFIED_TEXT = "VERIFIED_TEXT"  # verdict_map only: verified with a typed source, not a checked library source
+MANUAL_ADDED, MANUAL_WITHDRAWN = "ADDED", "WITHDRAWN"
+MIN_WITHDRAW_NOTE = 8
 MAX_SOURCE = 1000
 MAX_NOTE = 1000
+MAX_MANUAL_PASSAGE = 600
 CLINICAL_KEY = "project.clinical:"  # user_settings key + project id -> "1" for clinical or health material
 
 
@@ -46,6 +50,9 @@ class ClaimStatus:
     note: str | None
     reviewed_at: datetime | None
     evidence_id: int | None = None  # the checked claim evidence a VERIFIED verdict rests on (v17)
+    # A typed source from a VERIFIED verdict that no longer counts: the claim must be verified with a checked
+    # library source (v18). The old verdict stays in the history; this is shown so the owner can find the source.
+    legacy_source: str | None = None
 
     @property
     def settled(self) -> bool:
@@ -78,22 +85,46 @@ def latest_verdicts(session: Session, project_id: str) -> dict[str, ClaimReview]
     return {row.claim_key: row for row in rows}
 
 
+def manual_claims(session: Session, project_id: str) -> list[ManualClaim]:
+    """The project's current manual claims (newest row per claim, withdrawn ones left out)."""
+    newest = (select(func.max(ManualClaim.id)).where(ManualClaim.project_id == project_id)
+              .group_by(ManualClaim.claim_key))
+    rows = session.scalars(select(ManualClaim).where(ManualClaim.id.in_(newest)).order_by(ManualClaim.id))
+    return [r for r in rows if r.action == "ADDED"]
+
+
+def manual_claim_tuples(session: Session, project_id: str) -> list[tuple[str, str, tuple[str, ...]]]:
+    return [(r.chapter_title, r.passage, tuple(r.kinds.split(","))) for r in manual_claims(session, project_id)]
+
+
 def claims_for_version(session: Session, version: ManuscriptVersion) -> list[ClaimStatus]:
     chapters, _, _ = og.version_texts(session, version)
-    verdicts = latest_verdicts(session, version.manuscript.project_id)
+    project_id = version.manuscript.project_id
+    verdicts = latest_verdicts(session, project_id)
+    clinical = is_clinical(session, project_id)
+    found = qc.merge_manual(qc.extract_claims(chapters), chapters, manual_claim_tuples(session, project_id))
     out = []
-    for claim in qc.extract_claims(chapters):
+    for claim in found:
         row = verdicts.get(claim.key)
         verdict = row.verdict if row is not None and row.verdict != REOPENED else None
+        legacy = None
+        if verdict == VERIFIED and row.evidence_id is None and qc.must_verify(claim, clinical):
+            verdict, legacy = None, row.source  # a typed source never settles a claim that must be verified
         out.append(ClaimStatus(claim, verdict, row.source if verdict else None, row.note if row else None,
-                               row.reviewed_at if row else None, row.evidence_id if verdict else None))
+                               row.reviewed_at if row else None, row.evidence_id if verdict else None, legacy))
     return out
 
 
 def verdict_map(session: Session, project_id: str) -> dict[str, str]:
-    """claim key -> settled verdict (VERIFIED or NOT_A_CLAIM), for the quality check (which accepts only VERIFIED
-    for a claim that must be verified, whatever verdict it had before)."""
-    return {k: r.verdict for k, r in latest_verdicts(session, project_id).items() if r.verdict != REOPENED}
+    """claim key -> settled verdict, for the quality check: VERIFIED (on checked evidence), VERIFIED_TEXT (with a
+    typed source) or NOT_A_CLAIM. The check accepts only VERIFIED for a claim that must be verified."""
+    out = {}
+    for key, row in latest_verdicts(session, project_id).items():
+        if row.verdict == VERIFIED:
+            out[key] = VERIFIED if row.evidence_id is not None else VERIFIED_TEXT
+        elif row.verdict == NOT_A_CLAIM:
+            out[key] = NOT_A_CLAIM
+    return out
 
 
 def last_verdict_at(session: Session, project_id: str) -> datetime | None:
@@ -152,4 +183,65 @@ def record_verdict(session: Session, version_id: int, claim_key: str, verdict: s
     record_audit(session, "claim_verdict_recorded", actor=actor, entity_type="manuscript_version",
                  entity_id=str(version.id), details={"claim": claim_key, "verdict": verdict,
                                                      "kinds": list(match.claim.kinds), "evidence": evidence_id})
+    return row
+
+
+def last_manual_at(session: Session, project_id: str) -> datetime | None:
+    return session.scalar(select(func.max(ManualClaim.recorded_at)).where(ManualClaim.project_id == project_id))
+
+
+def add_manual_claim(session: Session, version_id: int, chapter_title: str, passage: str, kinds: list[str], *,
+                     note: str | None = None, actor: str = OWNER) -> ManualClaim:
+    """Add a claim from an exact passage of one chapter of this version. It then follows every rule a detected
+    claim follows: a must-verify kind needs a checked library source, can't be dismissed, and blocks approval."""
+    version = og.get_version(session, version_id)
+    text_ = " ".join((passage or "").split())
+    kinds = [k for k in qc.KIND_LABELS if k in set(kinds or [])]
+    if not kinds:
+        raise ClaimError("Choose what kind of claim it is (health or medical, research, figure or promise).")
+    if len(text_.split()) < 3:
+        raise ClaimError("Copy the exact sentence or passage from the chapter (at least three words).")
+    if len(text_) > MAX_MANUAL_PASSAGE:
+        raise ClaimError("A claim can be at most 600 characters: copy just the sentence that makes it.")
+    chapters, _, _ = og.version_texts(session, version)
+    chapter = next((c for c in chapters if c.title == chapter_title), None)
+    if chapter is None:
+        raise ClaimError("That chapter has no text in this version.")
+    if text_ not in " ".join(chapter.content.split()):
+        raise ClaimError("That exact passage is not in this chapter in this version. Copy it again from the text.")
+    project_id = version.manuscript.project_id
+    key = qc.claim_key(text_)
+    if any(r.claim_key == key for r in manual_claims(session, project_id)):
+        raise ClaimError("You have already added this passage as a claim.")
+    note = (note or "").strip() or None
+    if note and len(note) > MAX_NOTE:
+        raise ClaimError(f"The note is longer than {MAX_NOTE} characters.")
+    row = ManualClaim(project_id=project_id, claim_key=key, chapter_title=chapter_title[:300], passage=text_,
+                      kinds=",".join(kinds), action=MANUAL_ADDED, note=note, recorded_by=actor)
+    session.add(row)
+    session.flush()
+    record_audit(session, "manual_claim_added", actor=actor, entity_type="manuscript_version",
+                 entity_id=str(version.id), details={"claim": key, "kinds": kinds, "chapter": chapter_title[:200]})
+    return row
+
+
+def withdraw_manual_claim(session: Session, version_id: int, claim_key: str, note: str, *,
+                          actor: str = OWNER) -> ManualClaim:
+    """Take back a manual claim added by mistake, with a reason. Audited and kept in the history. A sentence the
+    screen also detects stays a claim with all its rules."""
+    version = og.get_version(session, version_id)
+    project_id = version.manuscript.project_id
+    current = next((r for r in manual_claims(session, project_id) if r.claim_key == claim_key), None)
+    if current is None:
+        raise ClaimError("This is not one of your manual claims.")
+    note = " ".join((note or "").split())
+    if len(note) < MIN_WITHDRAW_NOTE:
+        raise ClaimError(f"Say in at least {MIN_WITHDRAW_NOTE} characters why you are withdrawing it.")
+    row = ManualClaim(project_id=project_id, claim_key=claim_key, chapter_title=current.chapter_title,
+                      passage=current.passage, kinds=current.kinds, action=MANUAL_WITHDRAWN, note=note[:MAX_NOTE],
+                      recorded_by=actor)
+    session.add(row)
+    session.flush()
+    record_audit(session, "manual_claim_withdrawn", actor=actor, entity_type="manuscript_version",
+                 entity_id=str(version.id), details={"claim": claim_key, "note": note[:500]})
     return row

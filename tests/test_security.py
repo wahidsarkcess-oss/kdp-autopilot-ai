@@ -25,11 +25,14 @@ def test_no_hardcoded_secrets_in_source():
         assert not pattern.search(path.read_text(encoding="utf-8")), path
 
 
-# Only two modules may open a network connection: the optional local Ollama client, which refuses any
-# host that is not loopback or private, and the online-mode sync, which talks only to GitHub's API.
+# Only three modules may open a network connection: the optional local Ollama client, which refuses any
+# host that is not loopback or private, the online-mode sync, which talks only to GitHub's API, and (v0.16) the
+# optional source checker, which runs only when the owner presses its button, contacts only public https
+# addresses (never Amazon) and never changes a source or a verdict.
 NETWORK_ALLOWED = {
     PROJECT_ROOT / "kdp_autopilot" / "ai" / "ollama.py": {"urllib.request"},
     PROJECT_ROOT / "kdp_autopilot" / "cloud_sync.py": {"urllib.request"},
+    PROJECT_ROOT / "kdp_autopilot" / "services" / "source_check.py": {"urllib.request", "socket"},
 }
 
 

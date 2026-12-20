@@ -34,6 +34,15 @@ NEEDS_DECISION = frozenset({BLOCK, ATTRIBUTED, DIRECT})
 LONG_WORDS = 40  # matches OriginalitySettings.long_quote_words
 
 _QUOTE = re.compile(r"[\"“]([^\"“”\n]{1,2000})[\"”]")
+# Single quotes (v0.16): an opening mark after a space, bracket or dash and before a letter (so elisions such as '80s
+# never open a quote), and a closing mark after a letter, digit or punctuation and before a space, punctuation or the
+# end. An apostrophe between two letters (don't, it's, O'Brien) is part of a word, and "s'" before a lowercase word
+# is a plural possessive (the nurses' notes): neither opens nor closes a quote, and both may sit inside one.
+_SINGLE = re.compile(r"(?:^|(?<=[\s(\[—–]))['‘](?=[A-Za-z])"
+                     r"((?:[^'‘’\n]|(?<=[A-Za-z])['’](?=[A-Za-z])|(?<=s)['’](?=\s+[a-z])){1,2000}?"
+                     r"(?<=[A-Za-z0-9.,!?;:)]))['’](?=[\s.,;:!?)\]—–]|$)(?!(?<=s['’])\s+[a-z])")
+# Shorter single-quoted spans are terms, labels or elisions ('n', 'em, 'spot check'), not passages worth a decision.
+SINGLE_MIN_WORDS = 4
 _SPEECH = r"(?:said|says|asked|asks|replied|whispered|shouted|called|cried|answered|added|laughed|muttered|yelled|" \
           r"exclaimed|told|explained|sighed|giggled|smiled|nodded)"
 _DIALOGUE_AFTER = re.compile(r"^\s*[,!?]?\s*(?:(?:he|she|they|i|we|you|[A-Z][a-z]+|the \w+)\s+" + _SPEECH
@@ -44,7 +53,7 @@ _ATTRIBUTION_AFTER = re.compile(r"^\s*[,.]?\s*(?:[—–-]{1,2}\s*[A-Z]|\(\s*[A-
 _ATTRIBUTION_BEFORE = re.compile(r"(?:according to [A-Z][^,.;]{1,80}|\b[A-Z][a-zA-Z.]+(?: [A-Z][a-zA-Z.]+){0,3} "
                                  r"(?:wrote|writes|said|says|noted|notes|put it|observed|argued)[^.]{0,20}[,:]?)\s*$")
 _TERM_BEFORE = re.compile(r"\b(?:known as|called|so-called|the (?:word|term|phrase|label|name)|termed|"
-                          r"referred to as|means|nicknamed)\s*$", re.I)
+                          r"referred to as|means|nicknamed|calls? (?:it|this|them)|called (?:it|this|them))\s*$", re.I)
 
 
 @dataclass(frozen=True)
@@ -116,6 +125,15 @@ def quotations(chapters: Sequence, *, fiction: bool = False, min_words: int = 1)
                     category, reason = classify(m.group(1), flat[:m.start()], flat[m.end():], fiction=fiction,
                                                 opens_paragraph=m.start() == 0)
                     found.append((m.group(1).strip(), category, reason))
+                # Single quotes outside double-quoted spans (a quotation inside a quotation is part of the outer one).
+                masked = _QUOTE.sub(lambda m: " " * len(m.group(0)), flat)
+                for m in _SINGLE.finditer(masked):
+                    passage = m.group(1).strip()
+                    if len(words(passage)) < SINGLE_MIN_WORDS:
+                        continue
+                    category, reason = classify(passage, masked[:m.start()], masked[m.end():], fiction=fiction,
+                                                opens_paragraph=m.start() == 0)
+                    found.append((passage, category, reason + " (In single quotes.)"))
             for passage, category, reason in found:
                 n = len(words(passage))
                 if n < min_words:

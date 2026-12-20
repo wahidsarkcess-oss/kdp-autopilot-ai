@@ -68,6 +68,7 @@ class Claim:
     text: str
     kinds: tuple[str, ...]
     cited: bool  # the sentence carries a footnote, author-year citation or link
+    manual: bool = False  # added by the owner from an exact passage (v0.16, schema v18)
 
     @property
     def strict(self) -> bool:
@@ -227,6 +228,36 @@ def extract_claims(chapters: Sequence) -> list[Claim]:
             if len(claims) >= MAX_CLAIMS:
                 return claims
     return claims
+
+
+def manual_claim(chapter_title: str, passage: str, kinds: Sequence[str]) -> Claim:
+    text = " ".join(passage.split())
+    return Claim(claim_key(text), chapter_title, text[:600], tuple(kinds), bool(_CITED.search(text)), True)
+
+
+def merge_manual(found: Sequence[Claim], chapters: Sequence,
+                 manual: Sequence[tuple[str, str, Sequence[str]]]) -> list[Claim]:
+    """Detected claims plus the owner's manual claims ``(chapter title, passage, kinds)`` whose exact passage is in
+    this text. A manual claim that the screen also found keeps one entry, with the kinds of both. A manual claim
+    whose passage is no longer in the text (reworded or removed) is left out, like a reworded detected claim."""
+    out = list(found)
+    index = {c.key: i for i, c in enumerate(out)}
+    flat = {ch.title: " ".join(ch.content.split()) for ch in chapters}
+    for chapter_title, passage, kinds in manual:
+        text = " ".join(passage.split())
+        where = chapter_title if text in flat.get(chapter_title, "") else next(
+            (title for title, body in flat.items() if text in body), None)
+        if where is None:
+            continue
+        claim = manual_claim(where, text, kinds)
+        if claim.key in index:
+            old = out[index[claim.key]]
+            out[index[claim.key]] = Claim(old.key, old.chapter, old.text, tuple(dict.fromkeys(old.kinds + claim.kinds)),
+                                          old.cited, True)
+        else:
+            index[claim.key] = len(out)
+            out.append(claim)
+    return out
 
 
 # --- contradictions -------------------------------------------------------------------------------------------
