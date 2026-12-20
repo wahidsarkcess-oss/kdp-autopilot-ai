@@ -118,6 +118,9 @@ def render_epub(path: Path, content: BookContent, *, cover_jpg: bytes | None) ->
         book.add_metadata("DC", "description", content.subtitle)
     if cover_jpg:
         book.set_cover("images/cover.jpg", cover_jpg, create_page=True)
+        # The cover page opens the book, so it is part of the reading order. EbookLib marks it non-linear, and
+        # EPUBCheck then refuses it (non-linear content must be reachable by a link).
+        book.get_item_with_id("cover").is_linear = True
     else:
         notes.append("No cover image was included in the EPUB.")
 

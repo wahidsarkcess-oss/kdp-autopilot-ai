@@ -16,6 +16,7 @@ from kdp_autopilot.db.models import ManuscriptVersion
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.domain.enums import (
     ASSET_KIND_LABELS,
+    AssetKind,
     COVER_TEMPLATE_LABELS,
     PAPER_TYPE_LABELS,
     CheckStatus,
@@ -25,7 +26,9 @@ from kdp_autopilot.domain.enums import (
 from kdp_autopilot.production.cover import CoverDesign, design_warnings, preview_png
 from kdp_autopilot.production.fonts import available_families, get_family
 from kdp_autopilot.production.kdp_specs import calculate, spec_from_json
+from kdp_autopilot.services import epubcheck
 from kdp_autopilot.services import production as prod
+from kdp_autopilot.services.audit import record_audit
 from kdp_autopilot.services import rules_age as ra
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui.pages import STATUS_BADGE
@@ -312,6 +315,38 @@ def _files(ctx: AppContext, version_id: int) -> None:
             with st.expander("Details"):
                 for item in check["evidence"]:
                     st.markdown(f"- {theme.no_images(item)}")
+    epub = next(((name, data) for role, name, _, _, _, data in downloads if role == AssetKind.EPUB), None)
+    _epubcheck(ctx, build_id, epub)
+
+
+def _epubcheck(ctx: AppContext, build_id: int, epub: tuple[str, bytes | None] | None) -> None:
+    """The official EPUBCheck: the owner runs it on their computer and uploads its report (optional)."""
+    st.markdown("##### Official EPUBCheck (optional)")
+    if epub is None or epub[1] is None:
+        st.caption("The build's EPUB is missing or changed, so an EPUBCheck report can't be matched to it.")
+        return
+    filename, data = epub
+    st.caption("The check above is the app's own. For the official W3C validator, download the EPUB, install "
+               f"EPUBCheck (free, needs Java: {epubcheck.DOWNLOAD_URL}) and run this in the folder with the EPUB, "
+               "then upload the report it makes. The app checks that the report is for this exact file.")
+    st.code(epubcheck.command_for(filename), language=None)
+    key = f"cs_epubcheck_{build_id}"
+    upload = st.file_uploader("EPUBCheck report (.json)", type=["json"], key=f"{key}_upload", max_upload_size=25)
+    if upload is not None and st.button("Read the EPUBCheck report", key=f"{key}_read", icon=":material/fact_check:"):
+        result = epubcheck.read_report(upload.getvalue(), data, filename)
+        with session_scope(ctx.session_factory) as session:
+            record_audit(session, "epubcheck_report_read", actor="owner", entity_type="production_build",
+                         entity_id=str(build_id), details={"status": result.status.value, "version": result.version})
+        st.session_state[key] = result
+    result = st.session_state.get(key)
+    if result is None:
+        st.caption(f"{STATUS_BADGE[CheckStatus.NOT_EVALUABLE]} No EPUBCheck report for this build yet.")
+        return
+    st.markdown(f"{STATUS_BADGE[result.status]} **EPUBCheck**: {theme.no_images(result.detail)}")
+    if result.messages:
+        with st.expander(f"EPUBCheck messages ({len(result.messages)})"):
+            for line in result.messages:
+                st.markdown(f"- {theme.no_images(line)}")
 
 
 # --- KDP spec profile ------------------------------------------------------------------------
