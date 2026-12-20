@@ -23,10 +23,13 @@ from dataclasses import dataclass
 from kdp_autopilot.quality.text import normalize, sentences
 
 MEDICAL, SCIENTIFIC, STATISTIC, ABSOLUTE = "MEDICAL", "SCIENTIFIC", "STATISTIC", "ABSOLUTE"
+MARKED = "MARKED"  # the text marks the statement [SOURCE NEEDED], or it replaced such a marker (v0.16.1)
 KIND_LABELS = {MEDICAL: "Health or medical", SCIENTIFIC: "Research or science", STATISTIC: "Figure or statistic",
-               ABSOLUTE: "Absolute promise"}
+               ABSOLUTE: "Absolute promise", MARKED: "Marked as needing a source"}
+# The kinds the owner chooses from when adding a claim by hand (MARKED comes from the text itself).
+MANUAL_KINDS = (MEDICAL, SCIENTIFIC, STATISTIC, ABSOLUTE)
 # Claims that must be verified with a source before publishing approval (never covered by a general review).
-STRICT_KINDS = frozenset({MEDICAL, SCIENTIFIC})
+STRICT_KINDS = frozenset({MEDICAL, SCIENTIFIC, MARKED})
 MAX_CLAIMS = 400
 
 _MEDICAL_TERMS = re.compile(
@@ -42,7 +45,19 @@ _MEDICAL_TERMS = re.compile(
     r"inhaler|nebuli[sz]\w+|stroke|seizures?|concussion|fractures?|bleeding|haemorrhage|hemorrhage|"
     r"tourniquet|dementia|delirium|fall risk|nurs(?:e|es|ing)|midwi\w+|analgesi\w+|paracetamol|"
     r"acetaminophen|ibuprofen|aspirin|opioids?|morphine|sedat\w+|supplements?|vitamins?|hypertension|"
-    r"hypoglyc\w+|hyperglyc\w+|cardiac|resuscitat\w+|airway|infection control)\b", re.I)
+    r"hypoglyc\w+|hyperglyc\w+|cardiac|resuscitat\w+|airway|infection control|"
+    # v0.16.1, from the rehearsal on a real nursing manuscript
+    r"urine output|(?:body|oral|tympanic|axillary|core|adult|normal|skin) temperature|capillary refill|"
+    r"heart failure|malnutrition|malnourish\w*|microorganisms?|bacteria|spores|c\.? ?difficile|clostridioides|"
+    r"saturations?|spo2|spo₂|news2|early warning scores?|delirium|pneumonia|blood clots?|thrombo\w+|"
+    r"incontinen\w+|constipation|diarrho?ea|hydration|oedema|edema)\b", re.I)
+# Words for people that every care text uses: alone, they do not make a sentence a health claim the owner can't
+# dismiss (see may_dismiss).
+_ROLE_TERMS = frozenset({"nurse", "nurses", "nursing", "patient", "patients"})
+# Hedged statements of fact ("usually", "often") count with a clinical term, but not with a role word alone.
+_HEDGED = re.compile(r"\b(?:usually|often|commonly|typically|is common|are common|is a cause for concern)\b", re.I)
+_MARKER = re.compile(r"\[SOURCE NEEDED[^\]]*\]", re.I)
+_CLOCK = re.compile(r"\b\d{1,2}:\d{2}\b")
 _ASSERTIVE = re.compile(
     r"\b(?:should|must|never|always|is safe|are safe|is effective|are effective|reduces?|prevents?|causes?|"
     r"treats?|cures?|lowers?|raises?|increases?|decreases?|protects?|recommended|normal|maximum|minimum|"
@@ -51,7 +66,8 @@ _ASSERTIVE = re.compile(
     r"(?:within|every|after|for|up to|at least|no more than) (?:one|two|three|four|five|six|seven|eight|nine|ten|"
     r"twelve|fifteen|twenty|thirty|forty|sixty) (?:hours?|minutes?|days?|seconds?|weeks?)|"
     r"\d+\s?(?:to|-|–)\s?\d+|\d+\s?(?:puffs?|tablets?|drops?|breaths?)|"
-    r"\d+(?:\.\d+)?\s?(?:mg|mcg|ml|units?|%|percent|hours?|minutes?|mmhg|bpm|mmol|seconds?))\b", re.I)
+    r"\d+(?:\.\d+)?\s?(?:mg|mcg|ml|units?|%|percent|hours?|minutes?|mmhg|bpm|mmol|seconds?|kg|ml/kg\S*))\b|"
+    r"\d+(?:\.\d+)?\s?°\s?[cf]\b|\d+(?:\.\d+)?\s?%", re.I)  # "%" ends no word, so it takes no \b
 _SCIENCE = re.compile(
     r"\b(?:stud(?:y|ies) (?:shows?|found|prove[sd]?|suggests?)|research (?:shows?|proves?|found|suggests?)|"
     r"science (?:shows?|says|proves?)|scientists? (?:say|found|agree)|(?:scientifically|clinically) proven|"
@@ -86,7 +102,9 @@ _HEDGE_BEFORE = re.compile(r"(?:n't|\bnot)\s+$", re.I)
 
 
 def _assertive(sentence: str) -> str | None:
-    """The first directive or figure, skipping a hedged "always" ("don't always", "not always")."""
+    """The first directive or figure, skipping a hedged "always" ("don't always", "not always") and clock times
+    (07:30 to 19:30 is a time of day, not a clinical range)."""
+    sentence = _CLOCK.sub(lambda m: "#" * len(m.group(0)), sentence)
     for m in _ASSERTIVE.finditer(sentence):
         if m.group(0).lower() == "always" and _HEDGE_BEFORE.search(sentence[:m.start()]):
             continue
@@ -94,9 +112,19 @@ def _assertive(sentence: str) -> str | None:
     return None
 
 
+def _clinical_terms(sentence: str) -> list[str]:
+    return [m.group(0) for m in _MEDICAL_TERMS.finditer(sentence) if m.group(0).lower() not in _ROLE_TERMS]
+
+
+def is_question(sentence: str) -> bool:
+    """A question asks rather than states: exercise and revision questions are not claims."""
+    return sentence.rstrip(" *_\"'”’)").endswith("?")
+
+
 def _kinds(sentence: str) -> tuple[str, ...]:
     kinds = []
-    if _MEDICAL_TERMS.search(sentence) and _assertive(sentence):
+    term = _MEDICAL_TERMS.search(sentence)
+    if term and (_assertive(sentence) or (_clinical_terms(sentence) and _HEDGED.search(sentence))):
         kinds.append(MEDICAL)
     if _SCIENCE.search(sentence):
         kinds.append(SCIENTIFIC)
@@ -117,6 +145,10 @@ def detection_reasons(sentence: str) -> tuple[str, ...]:
     reasons = []
     if (term := _hit(_MEDICAL_TERMS, sentence)) and (word := _assertive(sentence)):
         reasons.append(f"Health or medical term '{term}' with a directive or figure '{word}'")
+    elif (terms := _clinical_terms(sentence)) and (word := _hit(_HEDGED, sentence)):
+        reasons.append(f"Health or medical term '{terms[0]}' in a statement of fact '{word}'")
+    if term := _hit(_MARKER, sentence):
+        reasons.append(f"Marked in the text: {term[:80]}")
     if term := _hit(_SCIENCE, sentence):
         reasons.append(f"Research wording '{term}'")
     if term := _hit(_STAT, sentence):
@@ -129,6 +161,34 @@ def detection_reasons(sentence: str) -> tuple[str, ...]:
 BLOCKING, HIGH, MEDIUM = "BLOCKING", "HIGH", "MEDIUM"
 SEVERITY_LABELS = {BLOCKING: "Must verify before approval", HIGH: "High: absolute promise",
                    MEDIUM: "Medium: figure to check"}
+
+
+def may_dismiss(claim: Claim) -> bool:
+    """A must-verify claim the owner may still record as "not a factual claim", with a note: it was picked up only
+    because of a word for a person (nurse, patient), it has no figure, no research wording, no SOURCE NEEDED
+    marker, and is not a figure in clinical material. The owner decides; nothing is dismissed for them."""
+    if set(claim.kinds) != {MEDICAL}:
+        return False
+    text = _CLOCK.sub(" ", claim.text)
+    terms = [m.group(0).lower() for m in _MEDICAL_TERMS.finditer(text)]
+    return bool(terms) and all(t in _ROLE_TERMS for t in terms) and not re.search(r"\d", text)
+
+
+def tracked_after_correction(claim: Claim) -> bool:
+    """A claim the app tracked itself, when an applied correction replaced a SOURCE NEEDED marker: it carries the
+    MARKED kind but the marker is no longer in its text (the owner can't pick that kind when adding a claim)."""
+    return claim.manual and MARKED in claim.kinds and not _MARKER.search(claim.text)
+
+
+def settled_by(verdict: str | None, claim: Claim, clinical: bool) -> bool:
+    """Whether the owner's verdict settles the claim: VERIFIED always; a typed source (VERIFIED_TEXT) or "not a
+    factual claim" only for claims that need not be verified with a checked source, and "not a factual claim" also
+    for claims that matched only on a word for a person (may_dismiss)."""
+    if verdict == "VERIFIED":
+        return True
+    if not must_verify(claim, clinical):
+        return verdict in ("VERIFIED_TEXT", "NOT_A_CLAIM")
+    return verdict == "NOT_A_CLAIM" and may_dismiss(claim)
 
 
 def must_verify(claim: Claim, clinical: bool) -> bool:
@@ -197,9 +257,16 @@ def possible_missed_claims(chapters: Sequence, found: Sequence[Claim] = ()) -> l
     for chapter in chapters:
         for sentence in sentences(_prose(chapter.content)):
             text = " ".join(sentence.split())
-            if len(text.split()) < 4 or claim_key(text) in known or _kinds(text):
+            if len(text.split()) < 4 or claim_key(text) in known:
                 continue
-            if m := _CLINICAL_FIGURE.search(text):
+            if _kinds(text):
+                if not is_question(text):
+                    continue
+                # A question is not counted as a claim, but one can still state a fact ("Did you know 40% ...?")
+                reasons = detection_reasons(text)
+                reason = "Question, not counted as a claim" + (f" ({reasons[0]})" if reasons else "") + \
+                    ": check it if it states a fact"
+            elif m := _CLINICAL_FIGURE.search(text):
                 reason = f"Clinical figure '{m.group(0)}'"
             elif m := _PLAIN_FACT.search(text):
                 reason = f"Plain statement of fact '{m.group(0)}'"
@@ -234,16 +301,38 @@ def _prose(content: str) -> str:
     return "\n".join(out)
 
 
+def marked_statements(content: str) -> list[str]:
+    """Sentences the text marks [SOURCE NEEDED]: the sentence holding the marker, or, when the marker opens a
+    sentence (written after the full stop), the sentence before it."""
+    items = [" ".join(s.split()) for s in sentences(content)]
+    out = []
+    for i, text in enumerate(items):
+        m = _MARKER.search(text)
+        if not m:
+            continue
+        before = text[:m.start()].strip(" -*'\"“”‘’>")
+        if not before and i > 0:
+            out.append(items[i - 1])
+        elif before:
+            out.append(text)
+    return out
+
+
 def extract_claims(chapters: Sequence) -> list[Claim]:
-    """Claims in reading order; a sentence repeated word for word is listed once (its first place)."""
+    """Claims in reading order; a sentence repeated word for word is listed once (its first place). Questions are
+    not claims; a statement the text marks [SOURCE NEEDED] always is."""
     seen: set[str] = set()
     claims: list[Claim] = []
     for chapter in chapters:
-        for sentence in sentences(_prose(chapter.content)):
+        prose = _prose(chapter.content)
+        marked = set(marked_statements(prose))
+        for sentence in sentences(prose):
             text = " ".join(sentence.split())
-            if len(text.split()) < 4:
+            if len(text.split()) < 4 or (is_question(text) and text not in marked):
                 continue
             kinds = _kinds(text)
+            if text in marked:
+                kinds = tuple(dict.fromkeys((*kinds, MARKED)))
             if not kinds:
                 continue
             key = claim_key(text)

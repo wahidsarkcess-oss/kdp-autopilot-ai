@@ -32,6 +32,7 @@ KINDS = ("CLAIM", "CITATION", "QUOTATION", "REPETITION", "MISSED_CLAIM", "OTHER"
 KIND_LABELS = {"CLAIM": "Claim", "CITATION": "Citation", "QUOTATION": "Quotation", "REPETITION": "Repetition",
                "MISSED_CLAIM": "Possible missed claim", "OTHER": "Other"}
 MAX_TEXT = 20_000
+MARKER_MATCH = 70  # how close (0-100) a new sentence must be to a marked statement to count as its replacement
 
 
 class CorrectionError(ValueError):
@@ -182,10 +183,12 @@ def apply_accepted(session: Session, project_id: str, *, actor: str = OWNER) -> 
     for row in rows:
         by_chapter[row.chapter_id].append(row)
     new_texts: dict[int, str] = {}
+    old_texts: dict[int, str] = {}
     problems = []
     for chapter_id, items in by_chapter.items():
         revision = ms.latest_revision(session, chapter_id)
         text = revision.content if revision else ""
+        old_texts[chapter_id] = text
         for row in items:
             count = text.count(row.original_text)
             if count != 1:
@@ -213,4 +216,56 @@ def apply_accepted(session: Session, project_id: str, *, actor: str = OWNER) -> 
     record_audit(session, "corrections_applied", actor=actor, entity_type="manuscript", entity_id=str(manuscript_id),
                  details={"corrections": [r.id for r in rows], "version": version.version_no,
                           "hash": version.content_hash})
+    for chapter_id, text in new_texts.items():
+        old = by_chapter[chapter_id]
+        _track_replaced_markers(session, version, session.get(Chapter, chapter_id).title,
+                                old_texts[chapter_id], text, [r.id for r in old])
     return version
+
+
+def replaced_marker_sentences(old_text: str, new_text: str) -> list[str]:
+    """Sentences of the new text that replace a statement the old text marked [SOURCE NEEDED] (the marker was
+    removed or the sentence reworded without it). Each is the closest sentence of the new text to the marked
+    statement; a statement that was deleted outright, or is still marked, gives nothing."""
+    from rapidfuzz import fuzz
+
+    from kdp_autopilot.quality import claims as qc
+    from kdp_autopilot.quality.text import sentences
+
+    old_prose, new_prose = qc._prose(old_text), qc._prose(new_text)
+    still_marked = set(qc.marked_statements(new_prose))
+    candidates = [" ".join(s.split()) for s in sentences(new_prose)]
+    candidates = [c for c in candidates if not qc._MARKER.search(c) and c not in still_marked]
+    found: list[str] = []
+    for statement in qc.marked_statements(old_prose):
+        if statement in still_marked:
+            continue
+        marker = qc._MARKER.search(statement)
+        head = statement[:marker.start()].rstrip() if marker else ""
+        # "Statement. [SOURCE NEEDED] Next one." can reach here as one sentence: the claim is the part before
+        target = head if head and head[-1] in ".!?" else " ".join(qc._MARKER.sub(" ", statement).split())
+        scored = [(fuzz.ratio(target, c), c) for c in candidates]
+        if not scored:
+            continue
+        score, best = max(scored, key=lambda pair: pair[0])
+        if score >= MARKER_MATCH and best not in found:
+            found.append(best)
+    return found
+
+
+def _track_replaced_markers(session: Session, version: ManuscriptVersion, chapter_title: str, old_text: str,
+                            new_text: str, correction_ids: list[int]) -> None:
+    """A correction that replaces a SOURCE NEEDED marker does not verify the statement: the new sentence is
+    tracked as a claim (kind MARKED, which must be verified with a checked source) so it is not lost."""
+    from kdp_autopilot.quality import claims as qc
+    from kdp_autopilot.services import claims as claims_svc  # claims imports originality, like this module
+
+    ids = ", ".join(str(i) for i in correction_ids)
+    for sentence in replaced_marker_sentences(old_text, new_text):
+        try:
+            claims_svc.add_manual_claim(session, version.id, chapter_title, sentence[:claims_svc.MAX_MANUAL_PASSAGE],
+                                        [qc.MARKED], actor=f"system (correction {ids})"[:100],
+                                        note=f"Tracked automatically: replaced a SOURCE NEEDED marker "
+                                             f"(correction {ids}). It still needs a checked source.")
+        except claims_svc.ClaimError:
+            continue  # already tracked, or too short to be a claim

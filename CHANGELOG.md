@@ -3,6 +3,38 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.16.1: claim screen tuned on a real manuscript
+
+Changes from reading the claim screen's findings for a real nursing workbook.
+No schema change.
+
+- **Questions and clock times are not claims.** Exercise and revision
+  questions no longer count; one with a claim word or figure is listed as a
+  possible missed claim instead ("check it if it states a fact"), and the
+  citation check no longer asks for a citation for it. A time of day
+  (07:30 to 19:30) is no longer read as a clinical range.
+- **More clinical vocabulary and hedged statements of fact.** Urine output,
+  body temperature, capillary refill, heart failure, malnutrition, bacteria
+  and spores, C. difficile, saturations, NEWS2, delirium, pneumonia, blood
+  clots, continence, constipation, hydration and oedema are now health terms;
+  kg, ml/kg and °C figures count. A clinical term in hedged wording
+  ("usually", "often", "commonly", "typically", "is common") is a claim; a
+  word for a person alone ("nurses often ...") is not. A percentage followed
+  by a space or full stop ("94 to 98% for most adults") now counts as a
+  figure; it was missed before.
+- **SOURCE NEEDED markers.** A sentence marked [SOURCE NEEDED] is always a
+  claim that must be verified (kind "Marked as needing a source"), including
+  a marker written after the full stop, which now marks the sentence before
+  it. When an applied correction replaces the marker, the closest new
+  sentence is tracked automatically as a claim, audited as added by the
+  system with the correction number: a citation is not proof, so it still
+  needs a checked source. Deleting the sentence outright tracks nothing.
+- **Claims found only by "nurse" or "patient".** A claim picked up only by a
+  word for a person, with no clinical term, figure or research wording, may
+  be recorded as "not a factual claim" with a note. The owner decides each
+  one; it is recorded and audited, and can be reopened. Every other health,
+  medical, research or science claim still can't be dismissed.
+
 ## v0.16.0: quality control and originality workspaces
 
 Tools to work through real manuscript problems systematically, without the app

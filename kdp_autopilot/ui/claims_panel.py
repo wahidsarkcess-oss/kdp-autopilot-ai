@@ -56,7 +56,7 @@ def render_claims(ctx: AppContext, project_id: str, version_id: int) -> None:
         return qc.must_verify(status.claim, clinical)
 
     def settled(status: svc.ClaimStatus) -> bool:
-        return status.verdict == svc.VERIFIED or (status.verdict == svc.NOT_A_CLAIM and not must(status))
+        return qc.settled_by(status.verdict, status.claim, clinical)
 
     open_ = [s for s in statuses if not settled(s)]
     blocking = [s for s in open_ if must(s)]
@@ -113,7 +113,7 @@ def render_claims(ctx: AppContext, project_id: str, version_id: int) -> None:
         with st.form(f"claim_manual_{version_id}"):
             m_chapter = st.selectbox("Chapter", [c.title for c in chapters], key=f"claim_m_ch_{version_id}")
             m_text = st.text_area("Exact passage", max_chars=svc.MAX_MANUAL_PASSAGE, key=f"claim_m_t_{version_id}")
-            m_kinds = st.multiselect("Claim type", list(qc.KIND_LABELS), format_func=qc.KIND_LABELS.get,
+            m_kinds = st.multiselect("Claim type", list(qc.MANUAL_KINDS), format_func=qc.KIND_LABELS.get,
                                      key=f"claim_m_k_{version_id}")
             m_note = st.text_input("Note (optional)", max_chars=svc.MAX_NOTE, key=f"claim_m_n_{version_id}")
             if st.form_submit_button("Add claim", type="primary"):
@@ -129,7 +129,7 @@ def render_claims(ctx: AppContext, project_id: str, version_id: int) -> None:
                 st.html(f'<div class="kdp-muted">{theme.esc(chapter_title)} · {theme.esc(reason)}</div>')
                 st.markdown(f"> {theme.md(text)}")
                 with st.form(f"claim_track_{version_id}_{index}"):
-                    t_kinds = st.multiselect("Claim type", list(qc.KIND_LABELS), format_func=qc.KIND_LABELS.get,
+                    t_kinds = st.multiselect("Claim type", list(qc.MANUAL_KINDS), format_func=qc.KIND_LABELS.get,
                                              key=f"claim_track_k_{version_id}_{index}")
                     if st.form_submit_button("Track as a claim"):
                         _run(ctx, lambda s, c=chapter_title, t=text, k=t_kinds:
@@ -142,7 +142,8 @@ def _pills(status: svc.ClaimStatus, must: bool, severity: str) -> str:
     pills = [theme.pill(qc.SEVERITY_LABELS[severity], "wait" if must else "")]
     pills += [theme.pill(qc.KIND_LABELS[k], "") for k in status.claim.kinds]
     if status.claim.manual:
-        pills.append(theme.pill("Added by you", ""))
+        pills.append(theme.pill("Tracked after a correction" if qc.tracked_after_correction(status.claim)
+                                else "Added by you", ""))
     if status.verdict:
         pills.append(theme.pill(svc.VERDICT_LABELS[status.verdict], "done"))
     return " ".join(pills)
@@ -152,15 +153,18 @@ def _claim_card(ctx: AppContext, version_id: int, status: svc.ClaimStatus, must:
                 sources: list[tuple[int, str]], chapter_id: int | None) -> None:
     claim = status.claim
     severity = qc.BLOCKING if must else (qc.HIGH if qc.ABSOLUTE in claim.kinds else qc.MEDIUM)
-    settled = status.verdict == svc.VERIFIED or (status.verdict == svc.NOT_A_CLAIM and not must)
+    dismissable = must and qc.may_dismiss(claim)
+    settled = status.verdict == svc.VERIFIED or (status.verdict == svc.NOT_A_CLAIM and (not must or dismissable))
     with st.container(border=True):
         st.html(f'<div class="kdp-muted">{theme.esc(claim.chapter)}</div><div style="margin:0.3rem 0">'
                 f"{_pills(status, must, severity)}</div>")
         st.markdown(f"> {theme.md(claim.text)}")
         reasons = "; ".join(qc.detection_reasons(claim.text)) or "rule-based screen"
-        st.caption("Why it is here: " + ("added by you" + ("; screen: " + theme.md(reasons) if
-                                                            qc.detection_reasons(claim.text) else "")
-                                          if claim.manual else theme.md(reasons)))
+        added = "tracked automatically after a correction replaced a SOURCE NEEDED marker" if \
+            qc.tracked_after_correction(claim) else "added by you"
+        st.caption("Why it is here: " + (added + ("; screen: " + theme.md(reasons) if
+                                                  qc.detection_reasons(claim.text) else "")
+                                         if claim.manual else theme.md(reasons)))
         if status.legacy_source:
             st.warning("Verified earlier with a typed source: " + theme.md(status.legacy_source[:300]) + ". That "
                        "verdict is kept in the history but no longer counts: verify again with a checked library "
@@ -172,7 +176,7 @@ def _claim_card(ctx: AppContext, version_id: int, status: svc.ClaimStatus, must:
         for row in rows:
             mark = "Checked" if row.status == ev.CHECKED else "Supplied, not checked"
             st.caption(f"{mark}{' at ' + theme.md(row.section) if row.section else ''}: {theme.md(row.citation)}")
-        if status.verdict == svc.NOT_A_CLAIM and must:
+        if status.verdict == svc.NOT_A_CLAIM and must and not dismissable:
             st.warning("This claim was marked as not a factual claim, which no longer counts: it must be verified "
                        "with a checked source.")
         if settled:
@@ -198,6 +202,17 @@ def _claim_card(ctx: AppContext, version_id: int, status: svc.ClaimStatus, must:
             elif must:
                 st.caption("To verify this claim, attach a source above and tick that you checked it. If you can't "
                            "find a trusted source, reword or remove the sentence.")
+            if dismissable:
+                st.caption("This sentence was picked up only by a word for a person (nurse, patient) and has no "
+                           "clinical figure. If it is not a factual claim (an example, a question to the reader, an "
+                           "opinion), you may record that, with a note on why. It is recorded with your name and "
+                           "can be reopened.")
+                with st.form(f"claim_dismiss_{version_id}_{claim.key}"):
+                    d_note = st.text_input("Why this is not a factual claim", max_chars=svc.MAX_NOTE,
+                                           key=f"claim_d_n_{claim.key}")
+                    if st.form_submit_button("Mark not a factual claim"):
+                        _run(ctx, lambda s: svc.record_verdict(s, version_id, claim.key, svc.NOT_A_CLAIM,
+                                                               note=d_note), "Verdict saved.")
             if not must:
                 with st.form(f"claim_{version_id}_{claim.key}"):
                     verdict = st.radio("Or record", [svc.VERIFIED, svc.NOT_A_CLAIM], horizontal=True,

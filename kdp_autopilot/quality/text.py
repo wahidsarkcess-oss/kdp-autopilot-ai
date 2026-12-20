@@ -14,7 +14,8 @@ _LIST = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+", re.M)
 _EMPHASIS = re.compile(r"(\*\*|__|\*|_|`)")
 _FOOTNOTE_DEF = re.compile(r"^\[\^[^\]]+\]:.*$", re.M)
 _FOOTNOTE_REF = re.compile(r"\[\^[^\]]+\]")
-_SENTENCE_SPLIT = re.compile(r"(?<=[.!?])[\"'”’)]*\s+(?=[\"'“‘(]?[A-Z0-9])")
+# A [SOURCE NEEDED] marker written after the full stop starts a new sentence: it marks the one before.
+_SENTENCE_SPLIT = re.compile(r"(?<=[.!?])[\"'”’)]*\s+(?=[\"'“‘(]?[A-Z0-9]|\[(?i:source needed))")
 _ABBREVIATIONS = ("e.g.", "i.e.", "etc.", "Dr.", "Mr.", "Mrs.", "Ms.", "St.", "vs.", "No.", "approx.")
 
 

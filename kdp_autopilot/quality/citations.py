@@ -331,10 +331,10 @@ def problems(chapters: Sequence, *, clinical: bool = False, verdicts: Mapping[st
             items = [" ".join(s.split()) for s in sentences(para)]
             for i, text in enumerate(items):
                 kinds = qc._kinds(text)
-                if not kinds:
+                if not kinds or qc.is_question(text):
                     continue
                 claim = qc.Claim(qc.claim_key(text), chapter.title, text, kinds, has_citation(text))
-                if not qc.must_verify(claim, clinical) or verdicts.get(claim.key) == "VERIFIED":
+                if not qc.must_verify(claim, clinical) or qc.settled_by(verdicts.get(claim.key), claim, clinical):
                     continue
                 nearby = items[max(0, i - 1):i + 2]
                 if not any(has_citation(s) for s in nearby):

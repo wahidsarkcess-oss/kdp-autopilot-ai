@@ -164,10 +164,10 @@ def record_verdict(session: Session, version_id: int, claim_key: str, verdict: s
         if not note:
             raise ClaimError("Add a short note on why this is not a factual claim (for example, an example or an "
                              "opinion clearly marked as one).")
-        if match.claim.strict:
+        if match.claim.strict and not qc.may_dismiss(match.claim):
             raise ClaimError("Health, medical, research and science statements can't be dismissed: verify them "
                              "with a source, or reword or remove them in the text.")
-        if must:
+        if must and not qc.may_dismiss(match.claim):
             raise ClaimError("Figures in clinical or health material can't be dismissed: verify them with a "
                              "source, or reword or remove them in the text.")
     if note and len(note) > MAX_NOTE:

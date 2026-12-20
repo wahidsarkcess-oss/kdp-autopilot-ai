@@ -56,11 +56,12 @@ def findings(session: Session, version: ManuscriptVersion) -> list[Finding]:
         claim = status.claim
         sev = qc.severity(claim, clinical)
         must = qc.must_verify(claim, clinical)
-        settled = status.verdict == claims_svc.VERIFIED or (status.verdict == claims_svc.NOT_A_CLAIM and not must)
+        settled = status.verdict == claims_svc.VERIFIED or (status.verdict == claims_svc.NOT_A_CLAIM
+                                                            and (not must or qc.may_dismiss(claim)))
         rows = evidence.get(claim.key, [])
         if status.verdict:
             said = claims_svc.VERDICT_LABELS[status.verdict]
-            if status.verdict == claims_svc.NOT_A_CLAIM and must:
+            if status.verdict == claims_svc.NOT_A_CLAIM and must and not qc.may_dismiss(claim):
                 said += " (not accepted: this claim must be verified)"
         elif status.legacy_source:
             said = "Reopened: verified earlier with a typed source; needs a checked library source"
@@ -72,7 +73,8 @@ def findings(session: Session, version: ManuscriptVersion) -> list[Finding]:
             said = "Open"
         reason = "; ".join(qc.detection_reasons(claim.text))
         if claim.manual:
-            reason = "Added by you" + (f"; {reason}" if reason else "")
+            added = "Tracked after a correction" if qc.tracked_after_correction(claim) else "Added by you"
+            reason = added + (f"; {reason}" if reason else "")
         out.append(Finding("CLAIM", claim.chapter, claim.text, reason, sev,
                            said, claim.key, settled))
     for chapter, text, reason in qc.possible_missed_claims(chapters, [s.claim for s in statuses]):

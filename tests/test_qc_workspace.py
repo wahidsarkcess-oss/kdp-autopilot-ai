@@ -82,13 +82,14 @@ def test_ordinary_sentences_are_not_claims(sentence):
 
 
 def test_possible_false_positives_get_hints_but_stay_claims():
-    found = qc.extract_claims([chapter("One", "A healthy garden should always have bees.",
-                                       "Would 40% of patients really rest at home?",
+    # A question is not a claim (v0.16.1) unless the text marks it SOURCE NEEDED; then it stays one, with the hint.
+    question = "Would 40% of patients really rest at home [SOURCE NEEDED]?"
+    found = qc.extract_claims([chapter("One", "A healthy garden should always have bees.", question,
                                        "In chapter 12 we cover 30% of the steps.")])
     hints = {c.text: qc.false_positive_hints(c) for c in found}
     assert len(found) == 3  # a hint never removes a claim
     assert any("general one" in h for h in hints["A healthy garden should always have bees."])
-    assert any("question" in h for h in hints["Would 40% of patients really rest at home?"])
+    assert any("question" in h for h in hints[question])
 
 
 def test_figures_count_as_must_verify_only_in_clinical_material():
