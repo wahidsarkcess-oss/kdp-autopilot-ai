@@ -163,15 +163,36 @@ SEVERITY_LABELS = {BLOCKING: "Must verify before approval", HIGH: "High: absolut
                    MEDIUM: "Medium: figure to check"}
 
 
-def may_dismiss(claim: Claim) -> bool:
-    """A must-verify claim the owner may still record as "not a factual claim", with a note: it was picked up only
-    because of a word for a person (nurse, patient), it has no figure, no research wording, no SOURCE NEEDED
-    marker, and is not a figure in clinical material. The owner decides; nothing is dismissed for them."""
-    if set(claim.kinds) != {MEDICAL}:
-        return False
+# A worked calculation ("0.5 × 1000 = 500 mg", "1 g = 1000 mg; 1000 ÷ 500 = 2 tablets") or a calculation exercise
+# ("Calculate: ...", "Convert 75 mg to g."): arithmetic practice, which no source can verify.
+_CALC_START = re.compile(r"^[\s>*_\-–•]*(?:\d+[.)]\s+)?(?:\*\*)?(?:calculate|convert|work out)\b", re.I)
+_CALC_LINE = re.compile(r"^[\s>*_\-–•]*(?:\d+[.)]\s+)?\d[\d.,]*\s?(?:[a-zμ]+\s?)?(?:[×x÷*/+−-]\s?\d[\d.,]*\s?"
+                        r"(?:[a-zμ]+\s?)?)*=", re.I)
+_OPERATOR = re.compile(r"\d[\d.,]*\s?(?:[a-zμ]+\s?)?[×÷*/]\s?\d|=")
+# dosing guidance in the same sentence keeps it a claim ("give 2 × 500 mg = 1 g every 4 hours")
+_GUIDANCE = re.compile(r"\b(?:every|daily|times a day|per (?:day|hour)|a day|maximum|minimum|no more than|at least|"
+                       r"should|must|never|always|recommended|safe)\b", re.I)
+
+
+def dismiss_reason(claim: Claim) -> str | None:
+    """Why a must-verify claim may still be recorded as "not a factual claim", with the owner's note; None if it
+    can't. Two cases: it was picked up only by a word for a person (nurse, patient), with no figure; or it is a
+    worked calculation or calculation exercise, with no dosing guidance. Never one with research wording, a SOURCE
+    NEEDED marker or any other kind. The owner decides; nothing is dismissed for them."""
+    kinds = set(claim.kinds)
     text = _CLOCK.sub(" ", claim.text)
-    terms = [m.group(0).lower() for m in _MEDICAL_TERMS.finditer(text)]
-    return bool(terms) and all(t in _ROLE_TERMS for t in terms) and not re.search(r"\d", text)
+    if kinds == {MEDICAL}:
+        terms = [m.group(0).lower() for m in _MEDICAL_TERMS.finditer(text)]
+        if terms and all(t in _ROLE_TERMS for t in terms) and not re.search(r"\d", text):
+            return "It was picked up only by a word for a person (nurse, patient) and has no clinical figure."
+    if kinds and kinds <= {MEDICAL, STATISTIC} and not _GUIDANCE.search(text) and (
+            _CALC_START.search(text) or (_CALC_LINE.search(text) and _OPERATOR.search(text))):
+        return "It is a worked calculation or a calculation exercise, with no dosing guidance."
+    return None
+
+
+def may_dismiss(claim: Claim) -> bool:
+    return dismiss_reason(claim) is not None
 
 
 def tracked_after_correction(claim: Claim) -> bool:

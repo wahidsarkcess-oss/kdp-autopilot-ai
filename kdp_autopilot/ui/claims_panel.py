@@ -203,9 +203,8 @@ def _claim_card(ctx: AppContext, version_id: int, status: svc.ClaimStatus, must:
                 st.caption("To verify this claim, attach a source above and tick that you checked it. If you can't "
                            "find a trusted source, reword or remove the sentence.")
             if dismissable:
-                st.caption("This sentence was picked up only by a word for a person (nurse, patient) and has no "
-                           "clinical figure. If it is not a factual claim (an example, a question to the reader, an "
-                           "opinion), you may record that, with a note on why. It is recorded with your name and "
+                st.caption(qc.dismiss_reason(claim) + " If it is not a factual claim (an example, an exercise, "
+                           "an opinion), you may record that, with a note on why. It is recorded with your name and "
                            "can be reopened.")
                 with st.form(f"claim_dismiss_{version_id}_{claim.key}"):
                     d_note = st.text_input("Why this is not a factual claim", max_chars=svc.MAX_NOTE,

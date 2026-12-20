@@ -465,7 +465,7 @@ def check_claims_verified(data: QualityInput) -> QualityCheck:
     def settled(claim: qclaims.Claim) -> bool:
         # A claim that must be verified is settled only by VERIFIED on a checked source: not by a typed source
         # (VERIFIED_TEXT, every verdict from before checked library sources), and not by "not a claim", except for
-        # a claim picked up only by a word for a person (nurse, patient), which the owner may dismiss with a note.
+        # a claim the owner may dismiss with a note (qclaims.dismiss_reason: a word for a person only, or a calculation).
         return qclaims.settled_by(data.claim_verdicts.get(claim.key), claim, data.clinical)
 
     open_claims = [c for c in found if not settled(c)]

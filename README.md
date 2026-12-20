@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.16.1.** All eight phases of the build specification are built,
+> **Status: v0.16.2.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -343,10 +343,12 @@ often fail the JSON checks, and a refused answer can simply be generated again.
    with the page or section; then mark the claim verified. A source that is
    only "supplied" is not enough. Health, medical, research and science
    claims (and every figure, once "clinical material" is switched on) can only
-   be verified this way and never dismissed. The one exception: a claim
-   picked up only by a word for a person (nurse, patient), with no clinical
-   term or figure, may be recorded as "not a factual claim" with a note on
-   why; it is recorded under your name and can be reopened. Questions and
+   be verified this way and never dismissed. Two exceptions may be recorded
+   as "not a factual claim" with a note on why: a claim picked up only by a
+   word for a person (nurse, patient), with no clinical term or figure; and
+   a worked calculation or calculation exercise ("0.5 × 1000 = 500 mg",
+   "Convert 75 mg to g."), with no dosing guidance such as "every 4 hours"
+   or "maximum". Each is recorded under your name and can be reopened. Questions and
    clock times (07:30 to 19:30) are not claims; a question with a claim word
    or figure is listed as a possible miss. Possible false positives and
    possible missed claims are shown as hints; nothing is decided for you.
@@ -859,7 +861,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (1,218 tests at v0.16.1).
+v0.13.0 and the online mode of v0.14.0 are built and tested (1,230 tests at v0.16.2).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.

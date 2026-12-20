@@ -3,6 +3,16 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.16.2: calculation exercises can be dismissed
+
+- A worked calculation ("0.5 × 1000 = 500 mg", "30 ÷ 5 = 6 tablets") or a
+  calculation exercise ("Calculate: ...", "Convert 75 mg to g.") may be
+  recorded as "not a factual claim" with a note: it is arithmetic practice,
+  which no source can verify. Not when the sentence also gives dosing
+  guidance ("every 4 hours", "maximum", "never", "should"), has research
+  wording or a SOURCE NEEDED marker. The owner decides each one, and the
+  claim card says why the option is offered.
+
 ## v0.16.1: claim screen tuned on a real manuscript
 
 Changes from reading the claim screen's findings for a real nursing workbook.

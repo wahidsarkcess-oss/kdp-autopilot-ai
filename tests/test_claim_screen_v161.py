@@ -264,3 +264,39 @@ def test_page_dismisses_a_role_word_claim_and_labels_a_tracked_one(page_ctx):  #
         statuses = {c.claim.text: c for c in svc.claims_for_version(s, s.get(ManuscriptVersion, new))}
         assert statuses[ROLE_ONLY].verdict == svc.NOT_A_CLAIM and statuses[ROLE_ONLY].settled
         assert not statuses[CLINICAL].settled and not statuses[cited].settled
+
+
+# --- v0.16.2: worked calculations and calculation exercises ------------------------------------------------------
+
+CALCULATIONS = ["Convert 75 mg to g.", "0.5 × 1000 = **500 mg**", "1 g = 1000 mg; 1000 ÷ 500 = **2 tablets**",
+                "62.5 ÷ 1000 = **0.0625 mg**", "Calculate: paracetamol 1 g prescribed; tablets are 500 mg."]
+DOSING = ["Give 2 × 500 mg = 1 g of paracetamol every 4 hours.", "The maximum dose of paracetamol is 4 g a day.",
+          "Paracetamol 1 g = 2 tablets of 500 mg for adults.", "Convert the dose: never exceed 4 g of paracetamol.",
+          "Adults take 500 mg of paracetamol.", "Calculate the dose and give 500 mg of paracetamol [SOURCE NEEDED]."]
+
+
+@pytest.mark.parametrize("sentence", CALCULATIONS)
+def test_worked_calculations_may_be_dismissed(sentence):
+    claim = _claims(sentence)[sentence]
+    assert qc.must_verify(claim, True) and qc.may_dismiss(claim)
+    assert "calculation" in qc.dismiss_reason(claim)
+    assert qc.settled_by("NOT_A_CLAIM", claim, True) and not qc.settled_by(None, claim, True)
+
+
+@pytest.mark.parametrize("sentence", DOSING)
+def test_dosing_statements_still_cannot_be_dismissed(sentence):
+    claim = _claims(sentence)[sentence]
+    assert qc.must_verify(claim, True) and not qc.may_dismiss(claim) and qc.dismiss_reason(claim) is None
+
+
+def test_owner_dismisses_a_calculation_with_a_note(session_factory):
+    calc, dose = CALCULATIONS[1], DOSING[0]
+    pid, vid = _version_with(session_factory, calc, dose)
+    with session_scope(session_factory) as s:
+        with pytest.raises(svc.ClaimError, match="note"):
+            svc.record_verdict(s, vid, qc.claim_key(calc), svc.NOT_A_CLAIM)
+        with pytest.raises(svc.ClaimError, match="can't be dismissed"):
+            svc.record_verdict(s, vid, qc.claim_key(dose), svc.NOT_A_CLAIM, note="Just a worked example")
+        svc.record_verdict(s, vid, qc.claim_key(calc), svc.NOT_A_CLAIM, note="Practice calculation for the reader")
+        statuses = {c.claim.text: c for c in svc.claims_for_version(s, s.get(ManuscriptVersion, vid))}
+        assert statuses[calc].settled and not statuses[dose].settled
