@@ -56,11 +56,12 @@ def findings(session: Session, version: ManuscriptVersion) -> list[Finding]:
         claim = status.claim
         sev = qc.severity(claim, clinical)
         must = qc.must_verify(claim, clinical)
-        settled = status.verdict == claims_svc.VERIFIED or (status.verdict == claims_svc.NOT_A_CLAIM
-                                                            and (not must or qc.may_dismiss(claim)))
+        settled = qc.settled_by(status.verdict, claim, clinical)
         rows = evidence.get(claim.key, [])
         if status.verdict:
             said = claims_svc.VERDICT_LABELS[status.verdict]
+            if status.verdict == claims_svc.TEACHING and status.note:
+                said += f": {status.note[:200]}"
             if status.verdict == claims_svc.NOT_A_CLAIM and must and not qc.may_dismiss(claim):
                 said += " (not accepted: this claim must be verified)"
         elif status.legacy_source:

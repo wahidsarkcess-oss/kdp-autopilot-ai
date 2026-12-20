@@ -25,7 +25,8 @@ MISSED_SHOWN = 40
 ALL = "All"
 STATUS_FILTERS = {
     "open": "Open (no verdict yet)", "must": "Must verify, still open", "supplied": "Source supplied, not checked",
-    "verified": "Verified", "not_claim": "Not a factual claim", "all": "All claims",
+    "verified": "Verified", "not_claim": "Not a factual claim", "teaching": "Teaching material",
+    "all": "All claims",
 }
 NEW_SOURCE = -1
 
@@ -86,7 +87,8 @@ def render_claims(ctx: AppContext, project_id: str, version_id: int) -> None:
             by_status = {
                 "open": not settled(s), "must": not settled(s) and must(s),
                 "supplied": not settled(s) and bool(rows) and not any(r.status == ev.CHECKED for r in rows),
-                "verified": s.verdict == svc.VERIFIED, "not_claim": s.verdict == svc.NOT_A_CLAIM, "all": True,
+                "verified": s.verdict == svc.VERIFIED, "not_claim": s.verdict == svc.NOT_A_CLAIM,
+                "teaching": s.verdict == svc.TEACHING, "all": True,
             }[wanted_status]
             return (by_status and (chapter == ALL or s.claim.chapter == chapter)
                     and (kind == ALL or kind in s.claim.kinds)
@@ -154,7 +156,8 @@ def _claim_card(ctx: AppContext, version_id: int, status: svc.ClaimStatus, must:
     claim = status.claim
     severity = qc.BLOCKING if must else (qc.HIGH if qc.ABSOLUTE in claim.kinds else qc.MEDIUM)
     dismissable = must and qc.may_dismiss(claim)
-    settled = status.verdict == svc.VERIFIED or (status.verdict == svc.NOT_A_CLAIM and (not must or dismissable))
+    settled = status.verdict == svc.VERIFIED or (status.verdict == svc.NOT_A_CLAIM and (not must or dismissable)) \
+        or (status.verdict == svc.TEACHING and qc.teaching_allowed(claim))
     with st.container(border=True):
         st.html(f'<div class="kdp-muted">{theme.esc(claim.chapter)}</div><div style="margin:0.3rem 0">'
                 f"{_pills(status, must, severity)}</div>")
@@ -212,6 +215,17 @@ def _claim_card(ctx: AppContext, version_id: int, status: svc.ClaimStatus, must:
                     if st.form_submit_button("Mark not a factual claim"):
                         _run(ctx, lambda s: svc.record_verdict(s, version_id, claim.key, svc.NOT_A_CLAIM,
                                                                note=d_note), "Verdict saved.")
+            if must and not dismissable and qc.teaching_allowed(claim):
+                st.caption("Teaching material: only for a case-study reading, a practice prescription or exercise, a "
+                           "table of case data or an answer guide, which the reader is not meant to learn as fact. "
+                           "Never for a statement the book teaches: verify that with a source. Recorded under your "
+                           "name, listed in the report, and can be reopened.")
+                with st.form(f"claim_teach_{version_id}_{claim.key}"):
+                    t_note = st.text_input("What it is, and why it is not taught as fact", max_chars=svc.MAX_NOTE,
+                                           key=f"claim_t_n_{claim.key}")
+                    if st.form_submit_button("Record as teaching material"):
+                        _run(ctx, lambda s: svc.record_verdict(s, version_id, claim.key, svc.TEACHING,
+                                                               note=t_note), "Recorded as teaching material.")
             if not must:
                 with st.form(f"claim_{version_id}_{claim.key}"):
                     verdict = st.radio("Or record", [svc.VERIFIED, svc.NOT_A_CLAIM], horizontal=True,

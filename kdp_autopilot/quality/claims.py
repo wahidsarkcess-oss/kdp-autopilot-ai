@@ -195,6 +195,16 @@ def may_dismiss(claim: Claim) -> bool:
     return dismiss_reason(claim) is not None
 
 
+TEACHING = "TEACHING"  # verdict: the owner's case-study, exercise, table or answer-guide material (v0.16.3)
+
+
+def teaching_allowed(claim: Claim) -> bool:
+    """Whether the owner may record a claim as teaching material (a case-study reading, practice prescription,
+    exercise, table or answer guide), with a note. Never for a statement marked SOURCE NEEDED (or tracked after one
+    was replaced) or one with research wording: those are presented to the reader as established fact."""
+    return MARKED not in claim.kinds and SCIENTIFIC not in claim.kinds and not _MARKER.search(claim.text)
+
+
 def tracked_after_correction(claim: Claim) -> bool:
     """A claim the app tracked itself, when an applied correction replaced a SOURCE NEEDED marker: it carries the
     MARKED kind but the marker is no longer in its text (the owner can't pick that kind when adding a claim)."""
@@ -207,6 +217,8 @@ def settled_by(verdict: str | None, claim: Claim, clinical: bool) -> bool:
     for claims that matched only on a word for a person (may_dismiss)."""
     if verdict == "VERIFIED":
         return True
+    if verdict == TEACHING:
+        return teaching_allowed(claim)
     if not must_verify(claim, clinical):
         return verdict in ("VERIFIED_TEXT", "NOT_A_CLAIM")
     return verdict == "NOT_A_CLAIM" and may_dismiss(claim)

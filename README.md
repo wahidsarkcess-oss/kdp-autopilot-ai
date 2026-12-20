@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.16.2.** All eight phases of the build specification are built,
+> **Status: v0.16.3.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -348,7 +348,13 @@ often fail the JSON checks, and a refused answer can simply be generated again.
    word for a person (nurse, patient), with no clinical term or figure; and
    a worked calculation or calculation exercise ("0.5 × 1000 = 500 mg",
    "Convert 75 mg to g."), with no dosing guidance such as "every 4 hours"
-   or "maximum". Each is recorded under your name and can be reopened. Questions and
+   or "maximum". Each is recorded under your name and can be reopened.
+   Case-study readings, practice prescriptions, exercises, tables of case
+   data and answer guides may be recorded as **teaching material**, with a
+   note saying what each is: never a sentence marked SOURCE NEEDED (or
+   tracked after one was replaced) or one with research wording. Each is
+   listed in the findings report with your note, the quality check says how
+   many there are, and any of them can be reopened. Questions and
    clock times (07:30 to 19:30) are not claims; a question with a claim word
    or figure is listed as a possible miss. Possible false positives and
    possible missed claims are shown as hints; nothing is decided for you.
@@ -861,7 +867,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (1,230 tests at v0.16.2).
+v0.13.0 and the online mode of v0.14.0 are built and tested (1,235 tests at v0.16.3).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.

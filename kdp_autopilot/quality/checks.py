@@ -488,8 +488,11 @@ def check_claims_verified(data: QualityInput) -> QualityCheck:
         return _c("claims_verified", name, CheckStatus.PASS,
                   "No factual claims found by the rule-based screen. It misses claims worded plainly, so still "
                   "check every fact yourself.")
+    teaching = sum(1 for c in found if data.claim_verdicts.get(c.key) == qclaims.TEACHING)
     return _c("claims_verified", name, CheckStatus.PASS,
-              f"All {len(found)} claim(s) found have your verdict. The app does not check that a claim is true.")
+              f"All {len(found)} claim(s) found have your verdict"
+              + (f" ({teaching} recorded by you as teaching material: case studies or exercises)" if teaching else "")
+              + ". The app does not check that a claim is true.")
 
 
 def check_quotations_reviewed(data: QualityInput) -> QualityCheck:

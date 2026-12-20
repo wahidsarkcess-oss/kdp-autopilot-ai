@@ -3,6 +3,20 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.16.3: teaching material
+
+- Case-study readings ("RR 25, SpO2 94% on air"), practice prescriptions,
+  exercises, tables of case data and answer guides may be recorded as
+  **teaching material (case study or exercise)**, with a note of at least
+  10 characters saying what each is. Refused for a sentence marked SOURCE
+  NEEDED, one tracked after such a marker was replaced, and one with
+  research wording. The owner decides each one; it is audited, listed in
+  the findings report with its note, counted in the passing claims check,
+  and can be reopened. A changed sentence is a new claim and needs a new
+  verdict.
+- No schema change: stored as "not a factual claim" with a fixed note
+  prefix that the owner can't type, and read back as its own verdict.
+
 ## v0.16.2: calculation exercises can be dismissed
 
 - A worked calculation ("0.5 × 1000 = 500 mg", "30 ÷ 5 = 6 tablets") or a

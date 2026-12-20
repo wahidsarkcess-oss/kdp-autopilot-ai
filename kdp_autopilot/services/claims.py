@@ -28,7 +28,11 @@ from kdp_autopilot.services.audit import record_audit
 
 OWNER = "owner"
 VERIFIED, NOT_A_CLAIM, REOPENED = "VERIFIED", "NOT_A_CLAIM", "REOPENED"
-VERDICT_LABELS = {VERIFIED: "Verified with a source", NOT_A_CLAIM: "Not a factual claim", REOPENED: "Reopened"}
+TEACHING = qc.TEACHING  # stored as NOT_A_CLAIM with TEACHING_PREFIX on its note (no schema change, v0.16.3)
+TEACHING_PREFIX = "[Teaching material] "
+MIN_TEACHING_NOTE = 10
+VERDICT_LABELS = {VERIFIED: "Verified with a source", NOT_A_CLAIM: "Not a factual claim",
+                  TEACHING: "Teaching material (case study or exercise)", REOPENED: "Reopened"}
 VERIFIED_TEXT = "VERIFIED_TEXT"  # verdict_map only: verified with a typed source, not a checked library source
 MANUAL_ADDED, MANUAL_WITHDRAWN = "ADDED", "WITHDRAWN"
 MIN_WITHDRAW_NOTE = 8
@@ -45,7 +49,7 @@ class ClaimError(ValueError):
 @dataclass(frozen=True)
 class ClaimStatus:
     claim: qc.Claim
-    verdict: str | None  # VERIFIED, NOT_A_CLAIM or None (unverified; REOPENED counts as unverified)
+    verdict: str | None  # VERIFIED, NOT_A_CLAIM, TEACHING or None (unverified; REOPENED counts as unverified)
     source: str | None
     note: str | None
     reviewed_at: datetime | None
@@ -56,7 +60,15 @@ class ClaimStatus:
 
     @property
     def settled(self) -> bool:
-        return self.verdict in (VERIFIED, NOT_A_CLAIM)
+        return self.verdict in (VERIFIED, NOT_A_CLAIM, TEACHING)
+
+
+def _effective(row: ClaimReview) -> tuple[str, str | None]:
+    """(verdict, note) as the app reads them: a NOT_A_CLAIM row whose note carries the teaching prefix is TEACHING."""
+    note = row.note
+    if row.verdict == NOT_A_CLAIM and note and note.startswith(TEACHING_PREFIX):
+        return TEACHING, note[len(TEACHING_PREFIX):]
+    return row.verdict, note
 
 
 def is_clinical(session: Session, project_id: str) -> bool:
@@ -106,11 +118,12 @@ def claims_for_version(session: Session, version: ManuscriptVersion) -> list[Cla
     out = []
     for claim in found:
         row = verdicts.get(claim.key)
-        verdict = row.verdict if row is not None and row.verdict != REOPENED else None
+        verdict, note = _effective(row) if row is not None else (None, None)
+        verdict = verdict if verdict != REOPENED else None
         legacy = None
         if verdict == VERIFIED and row.evidence_id is None and qc.must_verify(claim, clinical):
             verdict, legacy = None, row.source  # a typed source never settles a claim that must be verified
-        out.append(ClaimStatus(claim, verdict, row.source if verdict else None, row.note if row else None,
+        out.append(ClaimStatus(claim, verdict, row.source if verdict else None, note,
                                row.reviewed_at if row else None, row.evidence_id if verdict else None, legacy))
     return out
 
@@ -123,7 +136,7 @@ def verdict_map(session: Session, project_id: str) -> dict[str, str]:
         if row.verdict == VERIFIED:
             out[key] = VERIFIED if row.evidence_id is not None else VERIFIED_TEXT
         elif row.verdict == NOT_A_CLAIM:
-            out[key] = NOT_A_CLAIM
+            out[key] = _effective(row)[0]
     return out
 
 
@@ -160,6 +173,15 @@ def record_verdict(session: Session, version_id: int, claim_key: str, verdict: s
             raise ClaimError("Say where you checked it: the book, article, guideline or web page and its date.")
         if len(source) > MAX_SOURCE:
             raise ClaimError(f"The source is longer than {MAX_SOURCE} characters.")
+    if note and note.startswith(TEACHING_PREFIX.strip()):
+        raise ClaimError("Start the note with your own words.")
+    if verdict == TEACHING:
+        if not note or len(note) < MIN_TEACHING_NOTE:
+            raise ClaimError("Say in a short note what this is (for example, the case-study patient's observations "
+                             "or a practice calculation) and why the reader is not meant to learn it as fact.")
+        if not qc.teaching_allowed(match.claim):
+            raise ClaimError("A sentence marked SOURCE NEEDED, tracked after a marker was replaced, or with research "
+                             "wording is presented as fact: verify it with a source, or reword or remove it.")
     if verdict == NOT_A_CLAIM:
         if not note:
             raise ClaimError("Add a short note on why this is not a factual claim (for example, an example or an "
@@ -174,10 +196,11 @@ def record_verdict(session: Session, version_id: int, claim_key: str, verdict: s
         raise ClaimError(f"The note is longer than {MAX_NOTE} characters.")
     if verdict == REOPENED and not match.settled:
         raise ClaimError("This claim has no verdict to reopen.")
+    stored, stored_note = (NOT_A_CLAIM, TEACHING_PREFIX + note) if verdict == TEACHING else (verdict, note)
     row = ClaimReview(project_id=version.manuscript.project_id, claim_key=claim_key,
                       chapter_title=match.claim.chapter[:300], claim_text=match.claim.text,
-                      kinds=",".join(match.claim.kinds), verdict=verdict, source=source if verdict == VERIFIED else None,
-                      note=note, reviewed_by=actor, evidence_id=evidence_id if verdict == VERIFIED else None)
+                      kinds=",".join(match.claim.kinds), verdict=stored, source=source if verdict == VERIFIED else None,
+                      note=stored_note, reviewed_by=actor, evidence_id=evidence_id if verdict == VERIFIED else None)
     session.add(row)
     session.flush()
     record_audit(session, "claim_verdict_recorded", actor=actor, entity_type="manuscript_version",
