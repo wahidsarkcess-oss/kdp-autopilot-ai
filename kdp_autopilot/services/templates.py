@@ -47,10 +47,19 @@ class BookTemplate:
         return "\n".join(lines)
 
 
-CLINICAL_RULES = ("This is clinical material. Follow current, widely accepted guidance only; never invent a dose, "
-                  "value, threshold or study. Put [SOURCE NEEDED: what to verify] after every clinical statement, "
-                  "figure and recommendation, so the author can check each against a current authoritative source. "
-                  "Remind the reader to follow their own institution's policies and local protocols.")
+# What a real nursing manuscript taught the app (v0.17.0): asking for [SOURCE NEEDED] after every clinical
+# statement filled the book with markers and unsourced figures that Quality Control then blocked one by one.
+CLINICAL_RULES = (
+    "This is clinical material, and students will rely on it. Follow current, widely accepted guidance only. "
+    "State a clinical figure, range, threshold, dose or timing only when one of the author's sources listed in "
+    "this prompt supports it, and cite that source in brackets, for example (Royal College of Physicians, 2017). "
+    "Never cite any other source and never invent a dose, value, threshold, study or statistic. Without such a "
+    "source, teach the principle and tell the reader to use their organisation's chart, policy or the current "
+    "national guideline instead of giving the figure; do not write [SOURCE NEEDED]. Do not use 'always', 'never', "
+    "'usually', 'often' or 'commonly' with a clinical fact you are not citing. Put case studies, practice "
+    "calculations, exercises, review questions and answers under their own ## headings (for example '## Case "
+    "study', '## Practice', '## Review questions', '## Answers') and make clear that the patients in them are "
+    "fictional. Remind the reader to follow their own organisation's policies and local protocols.")
 
 TEMPLATES: tuple[BookTemplate, ...] = (
     BookTemplate(

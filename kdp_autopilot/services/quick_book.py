@@ -624,6 +624,11 @@ def chapters_request(session: Session, project_id: str, chapter_ids: list[int],
     headings = "\n".join(f"# {c.title}" for c in chosen)
     book_template = tpl.template_for(session, project_id)
     structure = f"\n{book_template.chapter_guidance()}\n" if book_template is not None else ""
+    from kdp_autopilot.services import claims as claims_svc
+    from kdp_autopilot.services import writing
+    if claims_svc.is_clinical(session, project_id) and not (book_template and book_template.clinical):
+        structure += f"\n{tpl.CLINICAL_RULES}\n"
+    structure += f"\n{writing.sources_block(session)}\n"
     many = len(chosen) > 1
     what = (f"chapters {chosen[0].position} to {chosen[-1].position}" if many else f"chapter {chosen[0].position}")
     prompt = f"""Task: write {what} of this book in full.
@@ -640,7 +645,7 @@ Chapters written before (do not repeat their material):
 {structure}
 Write the finished text, ready for a reader, in Markdown. Start {'each chapter' if many else 'the chapter'} with its heading line exactly as shown here{' and write them in this order' if many else ''}:
 {headings}
-Use ## for subheadings (never a single # inside a chapter) and end every chapter on a complete sentence. Mark any statement that needs a source as [SOURCE NEEDED: what to verify]. Reply with the chapter text only, with nothing before or after it."""
+Use ## for subheadings (never a single # inside a chapter) and end every chapter on a complete sentence. Put case studies, exercises, questions and answers under their own ## headings. Cite only the author's sources listed above, following rule 4. Reply with the chapter text only, with nothing before or after it."""
     words = sum(c.target_words or 1500 for c in chosen)
     return GenerationRequest(GenerationStage.CHAPTER.value, prompts.SYSTEM_RULES, prompt,
                              max_output_tokens=min(32_000, words * 2))
@@ -742,10 +747,19 @@ def chapter_problems(session: Session, project_id: str) -> list[tuple[int, str, 
     return out
 
 
-def approve_text(session: Session, project_id: str, *, confirmed: bool, actor: str = OWNER):
-    """Save the current text as a manuscript version (if needed) and record the owner's content approval."""
+def approve_text(session: Session, project_id: str, *, confirmed: bool, flags_acknowledged: bool = False,
+                 actor: str = OWNER):
+    """Save the current text as a manuscript version (if needed) and record the owner's content approval.
+
+    Sentences the writing check still flags must be fixed first, or kept on purpose (``flags_acknowledged``):
+    each one kept will need a checked source in Quality Control."""
     if not confirmed:
         raise QuickBookError("Tick the box to confirm that you have read the book and approve its content.")
+    from kdp_autopilot.services import writing
+    flagged = writing.total_flags(session, project_id)
+    if flagged and not flags_acknowledged:
+        raise QuickBookError(f"The writing check still flags {flagged} sentence(s). Fix them with Claude, or tick "
+                             "that you keep them on purpose: each will need a checked source in Quality Control.")
     project = bf.get_project(session, project_id)
     m = project.manuscript
     state = ms.current_state(session, m)

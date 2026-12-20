@@ -36,6 +36,7 @@ from kdp_autopilot.ui.research_pages import _flash, _show_flash
 from kdp_autopilot.ui import theme
 from kdp_autopilot.ui import qc_workspace as qcw
 from kdp_autopilot.ui.claims_panel import render_claims
+from kdp_autopilot.ui.writing_panel import render_writing_check
 
 LEGAL_NOTE = (
     "These checks look for risks. They are not legal advice, and a clean result does not prove the book is free "
@@ -265,12 +266,19 @@ def render_quality_control(ctx: AppContext) -> None:
     _readiness(ctx, project_id)
     version_id = _version_picker(ctx, project_id, "qc_version")
     (report_tab, claims_tab, declaration_tab, citations_tab, quotes_tab, corrections_tab, library_tab,
-     reports_tab) = st.tabs(["Report", "Claims to verify", "Rights and AI declaration", "Citations", "Quotations",
-                             "Corrections", "Reference library", "Exports"])
+     reports_tab, fix_tab) = st.tabs(["Report", "Claims to verify", "Rights and AI declaration", "Citations",
+                                      "Quotations", "Corrections", "Reference library", "Exports",
+                                      "Fix with Claude"])
     with report_tab:
         _quality_report(ctx, version_id)
     with claims_tab:
         render_claims(ctx, project_id, version_id)
+    with fix_tab:
+        st.caption("The writing check on this version: sentences that state a fact needing a source, or still "
+                   "carry a [SOURCE NEEDED] marker. Ask Claude to fix a chapter at a time; each fix becomes a "
+                   "proposed correction, and the approved text changes only when you accept it in Corrections. "
+                   "Claude never verifies a claim: sourced facts still need your verdict in Claims to verify.")
+        render_writing_check(ctx, project_id, version_id=version_id, prefix=f"qc_wc_{version_id}")
     with declaration_tab:
         _declaration(ctx, project_id)
     with citations_tab:

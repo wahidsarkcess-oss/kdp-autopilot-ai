@@ -3,6 +3,30 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.17.0: the writing check, right after you paste
+
+- The book had many claims to fix because the clinical writing prompt told
+  Claude to add [SOURCE NEEDED] after every clinical statement. The prompts
+  now say: state a clinical figure only when one of the author's sources
+  supports it, cited in brackets; otherwise teach the principle and point to
+  the organisation's chart, policy or national guideline; never write the
+  marker; put case studies, exercises, questions and answers under their own
+  headings. Every chapter prompt lists the sources in the Reference library
+  as the only ones Claude may cite (or says there are none yet).
+- **Writing check** in Create a book: right after Claude's chapters are
+  pasted, every sentence Quality Control would block is listed with its
+  reason and a fix. A ready-made fix prompt asks Claude for one
+  "FIX n: new sentence | KEEP | DELETE" line per sentence; the answer is put
+  in as a new revision. A replacement that still has a marker is refused.
+  The next prompt waits until the flags are fixed or the owner chooses to
+  fix them later.
+- Approving the text needs the flags fixed, or a tick that the remaining
+  ones are kept on purpose and will be verified in Quality Control.
+- Quality Control has a **Fix with Claude** tab for an approved version:
+  the same flow, but each fix becomes a proposed correction to accept or
+  reject. The approved text never changes by itself, and no claim is
+  marked verified by a fix.
+
 ## v0.16.3: teaching material
 
 - Case-study readings ("RR 25, SpO2 94% on air"), practice prescriptions,

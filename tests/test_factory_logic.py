@@ -54,7 +54,11 @@ def test_concept_prompt_lists_competitor_titles_only_to_avoid():
 def test_chapter_prompt_has_brief_and_earlier_chapters():
     req = prompts.chapter_prompt(CTX, CTX.chapters[0] | {"points": ["liner choices"]}, previous_titles=["Intro"])
     assert "# Stage 1" in req.prompt and "liner choices" in req.prompt and "- Intro" in req.prompt
-    assert "[SOURCE NEEDED" in req.prompt and req.max_output_tokens == 2000
+    # v0.17.0: sources follow rule 4 (cite only the author's sources; a marker only as a rare last resort), and
+    # teaching material goes under its own headings, so the writing check and Quality Control can tell it apart.
+    assert "Follow rule 4 about sources" in req.prompt and "under their own ## headings" in req.prompt
+    assert "Cite only sources the author lists" in req.system and "use this rarely" in req.system
+    assert req.max_output_tokens == 2000
 
 
 def test_prompt_shows_book_type_label():

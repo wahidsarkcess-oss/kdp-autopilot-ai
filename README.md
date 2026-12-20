@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.16.3.** All eight phases of the build specification are built,
+> **Status: v0.17.0.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -56,10 +56,22 @@ finished book files in six steps, with one thing to do in each step:
    it into chapters, removes Claude's chat lines ("Here are the chapters…",
    "Would you like me to continue?"), and checks every chapter. A chapter cut
    off at the end of an answer is not saved and is asked for again in the
-   next prompt.
+   next prompt. Right after you paste, the **writing check** lists every
+   sentence Quality Control would block (a figure or clinical fact with no
+   citation, research wording such as "studies show", a [SOURCE NEEDED]
+   marker), with the reason and how to fix it. It gives a ready-made fix
+   prompt: paste it into Claude, paste Claude's "FIX 1: …" lines back and
+   press **Put Claude's fixes in**. The next chapters' prompt waits until the
+   flags are fixed, or until you tick that you will fix them before
+   approving. Case studies, exercises and answers under their own headings
+   are not flagged. The writing prompts list the sources in your Reference
+   library, the only ones Claude may cite.
 4. **Read and approve.** Read each chapter on the page or download the text.
    Chapters with a problem (for example a leftover placeholder) are listed
-   with a link to the Manuscript Editor. Tick the box and approve.
+   with a link to the Manuscript Editor. The writing check runs again: fix
+   what is left with Claude, or tick that you keep those sentences on
+   purpose and will verify each with a source in Quality Control. Tick the
+   box and approve.
 5. **Make the book files.** Type the author name, pick one of four cover
    styles, the paperback size and paper, and check the back cover text.
    One click makes the interior PDF, the full cover PDF, the Kindle EPUB, the
@@ -867,7 +879,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (1,235 tests at v0.16.3).
+v0.13.0 and the online mode of v0.14.0 are built and tested (1,248 tests at v0.17.0).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.

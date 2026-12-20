@@ -24,6 +24,7 @@ from kdp_autopilot.ui.drafts import draft_text_area, forget
 from kdp_autopilot.ui.factory_pages import _provider
 from kdp_autopilot.ui.research_pages import _flash, _show_flash
 from kdp_autopilot.ui.workflow_panel import render_workflow
+from kdp_autopilot.ui.writing_panel import render_writing_check
 
 NEW_BOOK = "__new__"
 MANUAL, OLLAMA = ProviderKind.MANUAL_CLAUDE, ProviderKind.OLLAMA
@@ -280,6 +281,8 @@ def _step_write(ctx: AppContext, project_id: str, progress: qb.BookProgress) -> 
                 st.rerun()
             _step_plan(ctx, project_id)
             return
+    if progress.chapters_written and not _checked_before_next(ctx, project_id):
+        return
     how = _how("cb_how_write")
     with session_scope(ctx.session_factory) as session:
         target = max((c.target_words or 0) for c in bf.get_project(session, project_id).manuscript.chapters)
@@ -313,6 +316,16 @@ def _step_write(ctx: AppContext, project_id: str, progress: qb.BookProgress) -> 
         st.session_state.pop(f"cb_ids_{project_id}", None)
         st.session_state["cb_batch"] = result
         st.rerun()
+
+
+def _checked_before_next(ctx: AppContext, project_id: str) -> bool:
+    """The writing check on the chapters written so far. Fix them now, or say you'll fix them later."""
+    st.markdown("**Check before you continue**")
+    flagged = render_writing_check(ctx, project_id, prefix=f"cb_wc_{project_id}")
+    if not flagged:
+        return True
+    return st.checkbox("Write the next chapters first; I'll fix these before I approve the text",
+                       key=f"cb_wc_later_{project_id}")
 
 
 def _show_batch(result: qb.ChapterBatchResult) -> None:
@@ -396,11 +409,17 @@ def _step_approve(ctx: AppContext, project_id: str, progress: qb.BookProgress) -
         _redo_chapters(ctx, project_id, problems)
         _go("manuscript-editor", "Or fix them by hand in the Manuscript Editor")
         return
+    st.markdown("**Writing check**")
+    flagged = render_writing_check(ctx, project_id, prefix=f"cb_wc4_{project_id}")
+    kept = True
+    if flagged:
+        kept = st.checkbox(f"I keep the remaining {flagged} flagged sentence(s) on purpose; I'll verify each with a "
+                           "source in Quality Control", key="cb_keep_flags")
     confirmed = st.checkbox("I have read the book and I'm happy with the text", key="cb_confirm")
-    if st.button("Approve the text", type="primary", key="cb_approve", disabled=not confirmed):
+    if st.button("Approve the text", type="primary", key="cb_approve", disabled=not (confirmed and kept)):
         try:
             with session_scope(ctx.session_factory) as session:
-                version = qb.approve_text(session, project_id, confirmed=confirmed)
+                version = qb.approve_text(session, project_id, confirmed=confirmed, flags_acknowledged=kept)
                 no = version.version_no
         except (qb.QuickBookError, ms.ManuscriptError) as exc:
             st.error(str(exc))

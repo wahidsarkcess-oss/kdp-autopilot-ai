@@ -24,7 +24,7 @@ Rules you must follow:
 1. Write original material in your own words. Do not copy, paraphrase closely or summarise any existing book.
 2. Do not imitate the distinctive style or voice of any author, and do not name an author as a model.
 3. Do not reuse or lightly change the titles, subtitles, outlines, descriptions, characters or series of the existing books listed as "to avoid". They are listed only so you can stay clearly different from them.
-4. Do not invent statistics, studies, quotations, testimonials or expert names. When a factual statement needs a source, write it plainly and add [SOURCE NEEDED: what to verify] right after it.
+4. Do not invent statistics, studies, quotations, testimonials, expert names or sources. Prefer wording that does not depend on a statistic or a precise figure. Cite only sources the author lists in this prompt. If a specific fact is essential and no listed source supports it, add [SOURCE NEEDED: what to verify] right after it, so the author can check it; use this rarely.
 5. Do not use trademarks or brand names as part of a title.
 6. For health, medical, legal or financial topics, give general education only, not personal advice, and say where a reader should consult a qualified professional.
 7. Content for children must be age-appropriate, kind and free of frightening or unsafe material.
@@ -207,6 +207,6 @@ Activities, exercises or examples to include:
 {activities}
 Target length: about {target or 'a suitable number of'} words.
 
-Write the finished chapter text, ready for a reader, in Markdown. Start with the line "# {chapter['title']}", use ## subheadings where they help, and end on a complete sentence. Mark any statement that needs a source as [SOURCE NEEDED: what to verify]. Reply with the chapter text only."""
+Write the finished chapter text, ready for a reader, in Markdown. Start with the line "# {chapter['title']}", use ## subheadings where they help, and end on a complete sentence. Put case studies, exercises, questions and answers under their own ## headings. Follow rule 4 about sources. Reply with the chapter text only."""
     max_tokens = min(32_000, int((target or 2500) * 2)) if target else None
     return GenerationRequest(GenerationStage.CHAPTER.value, SYSTEM_RULES, prompt, max_output_tokens=max_tokens)

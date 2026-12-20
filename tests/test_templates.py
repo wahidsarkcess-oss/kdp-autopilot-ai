@@ -56,11 +56,14 @@ def test_clinical_template_turns_on_the_strict_claim_check(session_factory):
     with session_scope(session_factory) as s:
         assert not claims_svc.is_clinical(s, pid)
     request = plan(session_factory, pid, "nursing_clinical")
-    assert "never invent a dose" in request.prompt and "[SOURCE NEEDED" in request.prompt
+    # v0.17.0: a clinical book cites only the author's sources and otherwise points to local policy, instead of
+    # marking every clinical statement [SOURCE NEEDED] (which filled a real manuscript with unsourced figures).
+    assert "never invent a dose" in request.prompt and "do not write [SOURCE NEEDED]" in request.prompt
     with session_scope(session_factory) as s:
         assert claims_svc.is_clinical(s, pid)
         prompt = qb.chapters_request(s, pid, qb.next_chapter_ids(s, pid, 1)).prompt
-        assert "institution's policies" in prompt
+        assert "organisation's policies" in prompt and "do not write [SOURCE NEEDED]" in prompt
+        assert "The author's sources: none added yet" in prompt
         audits = [a.action for a in s.scalars(select(AuditLog).where(AuditLog.entity_id == pid))]
     assert "book_template_chosen" in audits
 
