@@ -264,6 +264,53 @@ def create_book(session: Session, *, title: str, author: str, subtitle: str | No
     return book
 
 
+# --------------------------------------------------------------------------------- series ("make another")
+
+BASED_ON_KEY = "book.based_on:"  # user_settings key + new book id -> the id of the book it was made from
+_VOLUME_RE = re.compile(r"(?i)(\b(?:vol(?:ume)?\.?)\s*)(\d{1,3})\s*$")
+
+
+def next_volume_title(title: str) -> str:
+    """'Calm Mandalas' -> 'Calm Mandalas, Volume 2'; 'Calm Mandalas Vol. 2' -> 'Calm Mandalas Vol. 3'."""
+    title = " ".join((title or "").split())
+    match = _VOLUME_RE.search(title)
+    if match:
+        return title[:match.start(2)] + str(int(match.group(2)) + 1)
+    suffix = ", Volume 2"
+    return title[:200 - len(suffix)].rstrip(" ,") + suffix
+
+
+def make_another(session: Session, source: ColoringBook, *, title: str, subtitle: str | None = None,
+                 trim_key: str | None = None, level: str | None = None, designs: int | None = None,
+                 actor: str = OWNER, rng: random.Random | None = None) -> ColoringBook:
+    """A new book like ``source``: the same kind, styles (puzzle types, page types), word lists, author, paper,
+    cover colors and back text, with every page drawn new. Size, detail level and count can change."""
+    options = options_of(source)
+    book = create_book(session, kind=source.kind, title=title, subtitle=subtitle, author=source.author,
+                       styles=list(styles_of(source)), level=level or source.level,
+                       designs=designs if designs is not None else len(pages_of(source)),
+                       trim_key=trim_key or source.trim_key, paper=source.paper, actor=actor, rng=rng,
+                       themes=options.get("themes"), custom_words=options.get("custom_words"))
+    book.cover_style = source.cover_style
+    book.cover_palette = source.cover_palette
+    book.back_text = source.back_text
+    from kdp_autopilot.db.models import UserSetting
+
+    session.add(UserSetting(key=BASED_ON_KEY + book.id, value=source.id))
+    session.flush()
+    record_audit(session, _act(book, "book_made_from"), actor=actor, entity_type="coloring_book", entity_id=book.id,
+                 details={"from": source.id, "from_title": source.title})
+    return book
+
+
+def based_on(session: Session, book_id: str) -> ColoringBook | None:
+    """The book this one was made from with "Make another like this", if it still exists."""
+    from kdp_autopilot.db.models import UserSetting
+
+    row = session.scalar(select(UserSetting).where(UserSetting.key == BASED_ON_KEY + book_id))
+    return session.get(ColoringBook, row.value) if row is not None else None
+
+
 def list_books(session: Session, kind: str | None = None) -> list[ColoringBook]:
     query = select(ColoringBook).order_by(ColoringBook.updated_at.desc())
     if kind is not None:
@@ -437,6 +484,9 @@ def delete_book(session: Session, book: ColoringBook, files_root: Path, *, actor
     cp.delete_records(session, book.id, files_root)
     folder = _book_dir(files_root, book.id)
     session.query(MakerIdentifier).filter(MakerIdentifier.book_id == book.id).delete()
+    from kdp_autopilot.db.models import UserSetting
+
+    session.query(UserSetting).filter(UserSetting.key == BASED_ON_KEY + book.id).delete()
     record_audit(session, _act(book, "book_deleted"), actor=actor, entity_type="coloring_book", entity_id=book.id,
                  details={"title": book.title})
     session.delete(book)

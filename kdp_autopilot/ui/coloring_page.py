@@ -16,6 +16,7 @@ from kdp_autopilot.services import coloring as cs
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.services.production import load_spec
 from kdp_autopilot.ui.coloring_kdp_pages import open_book_button
+from kdp_autopilot.ui.series import render_make_another
 
 NEW_BOOK = "__new__"
 INTRO = ("The app draws the coloring pages itself: mandalas, geometric tiles, doodle patterns and quilt blocks. "
@@ -137,6 +138,7 @@ def _book_view(ctx: AppContext, book_id: str, trims: dict[str, str]) -> None:
     _designs(ctx, book_id, pages, info["level"], width_pt, height_pt)
     _cover(ctx, book_id, info, cover_png)
     _files(ctx, book_id, info)
+    render_make_another(ctx, "coloring", book_id, trims)
 
     with st.expander("Delete this coloring book"):
         sure = st.checkbox("Yes, delete this book and its files", key=f"cl_del_ok_{book_id}")

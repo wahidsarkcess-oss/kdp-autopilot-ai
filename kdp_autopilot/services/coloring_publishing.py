@@ -26,9 +26,12 @@ Nothing here contacts Amazon or KDP, and nothing costs money.
 from __future__ import annotations
 
 import hashlib
+import html
 import io
 import json
+import re
 import zipfile
+from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -47,6 +50,7 @@ from kdp_autopilot.db.models import (
     UserSetting,
 )
 from kdp_autopilot.domain.enums import (
+    AI_DISCLOSURE_LABELS,
     PUBLICATION_STATUS_LABELS,
     BookFormat,
     CheckStatus,
@@ -210,7 +214,31 @@ def books(session: Session, kind: str | None = None) -> list[ColoringBook]:
 
 def draft_for(session: Session, book_id: str, files_root: Path | None) -> Draft:
     book = _book(session, book_id)
-    return draft(facts_for(session, book, files_root), lst.load_rules(session))
+    facts = facts_for(session, book, files_root)
+    rules = lst.load_rules(session)
+    result = draft(facts, rules)
+    return _from_series(session, book, facts, rules, result)
+
+
+def _from_series(session: Session, book: ColoringBook, facts, rules, result: Draft) -> Draft:
+    """A book made with "Make another like this" starts from the earlier book's latest listing: its keywords,
+    categories, reading age and price (never below KDP's minimum for this book). The description is drafted
+    from this book, so its numbers are right."""
+    source = cs.based_on(session, book.id)
+    row = latest_listing(session, source.id) if source is not None else None
+    if row is None:
+        return result
+    earlier = listing_data(row)
+    update = {"keywords": list(earlier.keywords), "categories": list(earlier.categories),
+              "reading_age_min": earlier.reading_age_min, "reading_age_max": earlier.reading_age_max}
+    note = (f"Keywords, categories, reading age and price come from '{source.title}', the book this one was made "
+            "from. Read them again: change any that don't fit this book.")
+    if earlier.paperback_price and facts.page_count:
+        minimum = minimum_paperback_price(rules, facts.paper, facts.page_count)
+        update["paperback_price"] = round(max(earlier.paperback_price, minimum), 2)
+        if earlier.paperback_price < minimum:
+            note += f" The price was raised to KDP's minimum for {facts.page_count} pages."
+    return Draft(listing=result.listing.model_copy(update=update), notes=[note, *result.notes])
 
 
 def _file_path(files_root: Path, rel: str) -> Path:
@@ -610,6 +638,97 @@ def guided_steps(listing: ColoringListingData | None, snapshot: dict | None = No
         "Submit on KDP only when you are satisfied. Then come back here and press 'I submitted it on KDP'.",
         "When KDP emails that the book is live, record its ASIN here and press 'KDP published it'.",
     ]
+
+
+@dataclass(frozen=True)
+class KdpField:
+    """One box of KDP's paperback form, ready to copy: ``value`` is pasted as is; ``hint`` says what to do."""
+
+    section: str
+    label: str
+    value: str
+    hint: str = ""
+
+
+def plain_description(description: str) -> str:
+    """The description without its simple HTML: paragraphs on their own lines and "• " list items."""
+    text = re.sub(r"(?i)<li[^>]*>", "\n• ", description or "")
+    text = re.sub(r"(?i)</p\s*>|<br\s*/?>|</ul\s*>|</ol\s*>", "\n", text)
+    text = re.sub(r"<[^>]+>", "", text)
+    text = html.unescape(text)
+    lines = [" ".join(line.split()) for line in text.splitlines()]
+    out: list[str] = []
+    for line in lines:
+        if line.startswith("• ") and out and not out[-1]:
+            out.pop()  # a list follows its heading directly
+        if line or (out and out[-1]):
+            out.append(line)
+    return "\n".join(out).strip()
+
+
+def split_author(author: str) -> tuple[str, str]:
+    """KDP asks for first and last name separately: the last word is the last name, the rest the first name."""
+    words = (author or "").split()
+    if len(words) < 2:
+        return (words[0] if words else "", "")
+    return " ".join(words[:-1]), words[-1]
+
+
+def kdp_form_fields(listing: ColoringListingData | None, snapshot: dict | None = None) -> list[KdpField]:
+    """Every value to enter on KDP for an approved coloring book, puzzle book or journal, in the order of KDP's
+    paperback form (Details, Content, Rights and pricing). Only what was approved is used."""
+    if listing is None:
+        return []
+    paperback = (snapshot or {}).get("paperback", {})
+    kind = KIND_OF_BOOK_KIND.get((snapshot or {}).get("book_kind", "coloring_book"), "coloring")
+    first, last = split_author(listing.author)
+    details, content, pricing = "1. Paperback details", "2. Paperback content", "3. Rights and pricing"
+    fields = [
+        KdpField(details, "Language", listing.language),
+        KdpField(details, "Book title", listing.title),
+    ]
+    if listing.subtitle:
+        fields.append(KdpField(details, "Subtitle", listing.subtitle))
+    fields += [
+        KdpField(details, "Author: first name", first, "Check the split: KDP has separate boxes for first, middle "
+                                                         "and last name."),
+        KdpField(details, "Author: last name", last),
+        KdpField(details, "Description (plain text)", plain_description(listing.description),
+                 "Paste this in KDP's description box."),
+        KdpField(details, "Description (with formatting tags)", listing.description,
+                 "Only if you want the bold heading and list: use it where KDP accepts HTML. If KDP shows the tags "
+                 "as text, use the plain text above."),
+    ]
+    for i, keyword in enumerate([k for k in listing.keywords if k.strip()], 1):
+        fields.append(KdpField(details, f"Keyword {i}", keyword))
+    for i, category in enumerate([c for c in listing.categories if c.strip()], 1):
+        fields.append(KdpField(details, f"Category {i}", category,
+                               "KDP's category picker has no box to paste in: type words from this to find it."))
+    if listing.reading_age_min is not None or listing.reading_age_max is not None:
+        fields.append(KdpField(details, "Reading age", f"{listing.reading_age_min or ''} to "
+                                                       f"{listing.reading_age_max or ''}".strip()))
+    fields.append(KdpField(details, "Low-content book", "Leave unticked" if kind != "journal" else "Tick it",
+                           low_content_note(kind)))
+    trim = str(paperback.get("trim", "")).replace("x", " x ")
+    fields += [
+        KdpField(content, "ISBN", listing.paperback_isbn or ("KDP's free ISBN" if kind != "journal" else
+                                                             "Your own ISBN, or publish without one"),
+                 "" if listing.paperback_isbn else "Choose this option on KDP; there is nothing to paste."),
+        KdpField(content, "Ink and paper", _paper_label(paperback.get("paper", PaperType.BW_WHITE.value))),
+        KdpField(content, "Trim size", f"{trim} in" if trim else ""),
+        KdpField(content, "Bleed", "No bleed"),
+        KdpField(content, "Manuscript", "paperback-interior.pdf"
+                 + (f" ({paperback['pages']} pages)" if paperback.get("pages") else ""),
+                 "Upload this file from the approved package."),
+        KdpField(content, "Book cover", "paperback-cover.pdf", "Choose 'Upload a cover you already have'."),
+        KdpField(content, "AI-generated content: text", AI_DISCLOSURE_LABELS[listing.ai_text]),
+        KdpField(content, "AI-generated content: images", AI_DISCLOSURE_LABELS[listing.ai_images]),
+        KdpField(pricing, "Primary marketplace", listing.marketplace),
+    ]
+    if listing.paperback_price:
+        fields.append(KdpField(pricing, "List price (USD)", f"{listing.paperback_price:.2f}",
+                               "KDP shows the real printing cost and minimum price next to it."))
+    return [f for f in fields if f.value]
 
 
 def _checklist_key(book_id: str) -> str:

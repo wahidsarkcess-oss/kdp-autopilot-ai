@@ -18,6 +18,7 @@ from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.services.production import load_spec
 from kdp_autopilot.ui import theme
 from kdp_autopilot.ui.coloring_kdp_pages import open_book_button
+from kdp_autopilot.ui.series import render_make_another
 
 NEW_BOOK = "__new__"
 PER_SCREEN = 12
@@ -199,6 +200,7 @@ def _book_view(ctx: AppContext, kind: str, book_id: str, trims: dict[str, str]) 
         _journal_pages(ctx, book_id, pages, data)
     _cover(ctx, kind, book_id, data, cover_png)
     _files(ctx, kind, book_id, data)
+    render_make_another(ctx, kind, book_id, trims)
 
     with st.expander(f"Delete this {info.label.lower()}"):
         sure = st.checkbox("Yes, delete this book and its files", key=f"{p}_del_ok_{book_id}")

@@ -3,6 +3,30 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.14.4: copy boxes for KDP and "make another like this"
+
+- **Enter on KDP.** After you approve a book (coloring, puzzle or journal),
+  Publishing Manager lists each box of KDP's paperback form in KDP's order,
+  in three groups like KDP's own pages: language, title, subtitle, author
+  first and last name, the description (plain text, and with its formatting
+  tags), each keyword, each category, reading age, the low-content answer,
+  ISBN, ink and paper, trim size, bleed, the two files, the AI answers, the
+  marketplace and the price. Each value has a copy button. On a phone, tap a
+  box to show it. The earlier step-by-step text is under **Guided KDP steps**.
+- **Make another like this.** A new panel on the Coloring book, Puzzle book
+  and Journal pages makes the next book of a series: the same styles, level,
+  author, paper, word lists or page types, cover style, cover colors and
+  back text, with every design new. The title is filled in as "..., Volume
+  2" (or the next number), and the size, level and count can be changed. The
+  new book opens straight away.
+- **The next book's listing.** Its first draft takes the earlier book's
+  keywords, categories, reading age and price, says so in a note, and raises
+  the price to KDP's minimum for the new page count if needed. The
+  description is drafted fresh for the new book, and the rights and AI boxes
+  start unticked. Deleting a book forgets its series link.
+- No database change.
+- Tests: 989.
+
 ## v0.14.3: keep me signed in on this device
 
 - **Keep me signed in.** The sign-in page has a box, off by default: **Keep

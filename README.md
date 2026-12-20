@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.14.3.** All eight phases of the build specification are built,
+> **Status: v0.14.4.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -119,7 +119,20 @@ or account is needed, and it works on any computer.
    image tool, but you give the answer yourself. If you redraw a page, change
    the cover or details, make the files again, save a new listing, or a file
    changes on disk, the approval is cancelled and you approve again. The app
-   never uploads anything to KDP.
+   never uploads anything to KDP. Once approved, **Enter on KDP** lists every
+   box of KDP's paperback form in KDP's order (title, subtitle, author first
+   and last name, description, each keyword and category, trim size, files,
+   AI answers, price), each with a copy button: copy one, paste it on KDP,
+   take the next. On a phone, tap a box first to show its copy button.
+7. **Make the next book.** On the book's page, **Make another like this**
+   starts the next book of a series: the same styles, detail level, author,
+   paper, cover colors and back text, with every design new. The title is
+   filled in as "..., Volume 2" and you can change the size, level and number
+   of designs. Its listing starts from the earlier book's keywords,
+   categories, reading age and price (raised if the new book's printing costs
+   more); the description is drafted fresh. You still check the new book,
+   make its files, tick the rights boxes and approve it. Puzzle books and
+   journals have the same button.
 
 The interior starts with a title page, a copyright page with coloring tips, a
 "This book belongs to" page with circles to test colors, and a blank page.
@@ -764,7 +777,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (969 tests at v0.14.3).
+v0.13.0 and the online mode of v0.14.0 are built and tested (989 tests at v0.14.4).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.

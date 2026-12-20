@@ -374,8 +374,9 @@ def _approved(ctx, book_id, info, listing, snapshot, ticks, signed_in, status, k
         name, data = st.session_state[key]
         st.download_button("Download the approved package", data, file_name=name, mime="application/zip",
                            key="pmc_download")
-    st.markdown("**Guided KDP steps**")
-    st.markdown("\n".join(f"{i}. {s}" for i, s in enumerate(cp.guided_steps(listing, snapshot), 1)))
+    _kdp_form(listing, snapshot)
+    with st.expander("Guided KDP steps", expanded=False):
+        st.markdown("\n".join(f"{i}. {s}" for i, s in enumerate(cp.guided_steps(listing, snapshot), 1)))
     st.markdown(f"Official KDP website (open it yourself): [{cp.KDP_URL}]({cp.KDP_URL})")
     if status not in (PublicationStatus.OWNER_APPROVED, PublicationStatus.SUBMISSION_IN_PROGRESS):
         return
@@ -392,6 +393,25 @@ def _approved(ctx, book_id, info, listing, snapshot, ticks, signed_in, status, k
             st.error(str(exc))
         else:
             _flash("Checklist saved.")
+
+
+def _kdp_form(listing, snapshot) -> None:
+    """The approved details in the order of KDP's paperback form, each in a box with a copy button."""
+    fields = cp.kdp_form_fields(listing, snapshot)
+    if not fields:
+        return
+    st.markdown("**Enter on KDP**")
+    st.caption("Open KDP in another tab (create a new paperback). Then copy each value below and paste it in the "
+               "box of the same name. On a phone, tap a box first: its copy button shows at the top right.")
+    section = None
+    for field in fields:
+        if field.section != section:
+            section = field.section
+            st.markdown(f"*{section}*")
+        st.caption(field.label)
+        st.code(field.value, language=None, wrap_lines=True)
+        if field.hint:
+            st.caption(field.hint)
 
 
 def _actions(ctx: AppContext, book_id: str, actions: list[str], signed_in: bool) -> None:
