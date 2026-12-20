@@ -31,7 +31,7 @@ private network).
 | Do not expose private manuscript files publicly | Phase 8 puts the owner sign-in in front of **every** page, so no manuscript, report or download is reachable without it. Static file serving is off. The server listens on this computer only unless the owner starts the home Wi-Fi script, which first checks that the owner password exists and sign-in is on. | `test_login_gate.py`, `test_hardening.py` |
 | Show pasted and AI text safely | Best-seller lists, CSV files and Claude's answers are shown through `theme.md` (escaped, shown exactly as typed) or `theme.no_images` (chapters and reports keep their formatting, but Markdown pictures are turned off), so pasted text can't make the browser load a picture from the internet. Raw HTML is never rendered from such text; the few `st.html` blocks escape every value. | `test_markdown_safety.py` |
 | Owner authentication before approval actions | Approval needs a signed-in owner session **and** the password typed again within five minutes. | `test_owner_auth.py`, `test_kdp_ui.py` |
-| Secure session handling appropriate to the deployment | Random 256-bit token kept only in the server-side session of the open browser tab (never in a cookie or address); the database keeps only its SHA-256. Sessions end after 30 idle minutes, 8 hours, sign-out, or a password change. Five wrong passwords lock sign-in for five minutes, and five wrong setup codes cancel the one-time code (a new one is made at the next start). Passwords are stored as salted scrypt hashes and never logged. Streamlit's XSRF and CORS protection are on and error details are hidden from the browser. | `test_owner_auth.py`, `test_login_gate.py`, `test_hardening.py` |
+| Secure session handling appropriate to the deployment | Random 256-bit token kept in the server-side session of the open browser tab (never in the address); the database keeps only its SHA-256. Sessions end after 30 idle minutes, 8 hours, sign-out, or a password change. "Keep me signed in on this device" (off by default) also keeps the token in a cookie on that device (SameSite=Strict, Secure over HTTPS, 7 days); that session ends 7 days after its last use, on sign-out, on "Sign out everywhere" (Settings > Security, which lists the devices) or on a password change, its token is replaced at most once a day, and approvals still need the password re-entered. Five wrong passwords lock sign-in for five minutes, and five wrong setup codes cancel the one-time code (a new one is made at the next start). Passwords are stored as salted scrypt hashes and never logged. Streamlit's XSRF and CORS protection are on and error details are hidden from the browser. | `test_owner_auth.py`, `test_login_gate.py`, `test_hardening.py`, `test_remember_me.py` |
 
 Other points checked in this audit:
 
@@ -67,7 +67,15 @@ Other points checked in this audit:
    (that is how the owner proves access to the computer). Logs are kept out of
    Git and out of backups.
 5. **Refreshing the browser signs you out**, because the session lives only in
-   the open tab. This is deliberate (no long-lived cookie).
+   the open tab, unless you tick **Keep me signed in on this device**. That
+   box trusts the device: anyone using it unlocked can open the app for up to
+   7 days after it was last used (view, edit, delete and download books;
+   approving still needs the password). The cookie is written by a page
+   script, because Streamlit cannot send cookie headers, so it cannot be
+   HttpOnly: a script injected into the page could read it. The app escapes
+   book text and blocks images and raw HTML in it, replaces the token at most
+   once a day, and can end every sign-in from Settings > Security > **Sign out
+   everywhere**. Tick the box only on your own devices.
 6. **Security headers** such as Content-Security-Policy cannot be set from
    Streamlit itself. They would need a reverse proxy, which only matters if
    the app is ever put on the internet.

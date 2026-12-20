@@ -127,8 +127,10 @@ def test_settings_page_shows_cost_limits(tmp_path, monkeypatch):
     at = _page(tmp_path, monkeypatch, "settings").run()
     assert not at.exception, at.exception
     assert at.title[0].value == "Settings"
-    # Since Phase 8 the only control is the (working) backup button; the configuration itself stays read-only.
-    assert [b.label for b in at.button] == ["Create a full backup now"]
+    # The configuration itself stays read-only. The controls are the backup button and, since v0.14.3,
+    # "Sign out everywhere" (Security tab), which stays disabled until its confirmation box is ticked.
+    assert [b.label for b in at.button] == ["Create a full backup now", "Sign out everywhere"]
+    assert next(b for b in at.button if b.label == "Sign out everywhere").disabled
     df = at.dataframe[0].value
     row = df[df["Setting"] == "Max external API spend (USD)"]
     assert row["Value"].iloc[0] == "0"

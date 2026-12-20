@@ -3,6 +3,33 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.14.3: keep me signed in on this device
+
+- **Keep me signed in.** The sign-in page has a box, off by default: **Keep
+  me signed in on this device for 7 days**. With it ticked, a reload, Safari
+  reloading a tab in the background, or a page link opened in a new tab signs
+  straight back in. The sign-in ends 7 days after you last use the app on
+  that device, when you sign out there, on **Sign out everywhere**, or when
+  the password changes. Approving a book still asks for the password.
+- **How it works.** The random sign-in token is also kept in a cookie on that
+  device (SameSite=Strict, HTTPS-only online, 7 days); the database keeps
+  only its SHA-256. The token is replaced at most once a day when the app is
+  opened, so an old copy stops working. The cookie is written by a page
+  script (Streamlit cannot send cookie headers), so it cannot be HttpOnly;
+  SECURITY.md lists this risk.
+- **Devices in Settings.** Settings > Security lists the devices kept signed
+  in (device, when signed in, last used) and has **Sign out everywhere**.
+- **Fewer online saves.** Using the app used to write the sign-in's "last
+  seen" time on every click, which counted as a change and saved the online
+  copy about every 30 seconds while you worked. It is now written at most
+  once a minute and is not a reason to save on its own; it goes with the
+  next real change.
+- **Database v14.** Sign-ins gain three columns (remembered, device, when the
+  token last changed). The app updates the database by itself at the next
+  start, after a backup as usual.
+
+Tests: 969.
+
 ## v0.14.2: a shorter path from a made book to KDP
 
 - **Next buttons.** After the files of a coloring book, puzzle book or

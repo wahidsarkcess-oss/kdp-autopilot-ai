@@ -279,6 +279,22 @@ def _v13_competitor_classes(connection: Connection) -> None:
             connection.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
 
 
+_V14_COLUMNS = (
+    ("owner_sessions", "remembered", "BOOLEAN NOT NULL DEFAULT 0"),
+    ("owner_sessions", "device", "VARCHAR(100)"),
+    ("owner_sessions", "token_set_at", "DATETIME"),
+)
+
+
+def _v14_remembered_sign_in(connection: Connection) -> None:
+    """'Keep me signed in on this device': which sign-ins are remembered, on what device, and when the token last
+    changed. Existing sign-ins stay ordinary (not remembered)."""
+    for table, column, ddl in _V14_COLUMNS:
+        existing = {c["name"] for c in inspect(connection).get_columns(table)}
+        if column not in existing:
+            connection.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(1, "Phase 1 baseline: settings, audit, AI usage, niches, research, competitors, projects", _baseline),
     Migration(
@@ -328,6 +344,8 @@ MIGRATIONS: tuple[Migration, ...] = (
               _v12_marketplace_and_category),
     Migration(13, "Competitor classes: the planned book on each niche and direct, related, indirect or unrelated "
                   "on each competitor (the owner's choice is never overwritten)", _v13_competitor_classes),
+    Migration(14, "Keep me signed in: remembered sign-ins, their device and when their token last changed",
+              _v14_remembered_sign_in),
 )
 LATEST_VERSION = MIGRATIONS[-1].version
 

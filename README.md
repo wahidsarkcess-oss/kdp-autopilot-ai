@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.14.2.** All eight phases of the build specification are built,
+> **Status: v0.14.3.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -21,7 +21,8 @@ own computer with free tools.
    `scripts\windows\start.bat`. It opens the app in your browser (it picks
    another port by itself if 8501 is busy).
 2. **Sign in:** on the first start, type the setup code shown in the black
-   window and choose a password.
+   window and choose a password. On your own phone or computer, tick **Keep me
+   signed in on this device for 7 days** so a reload doesn't ask again.
 3. **Research a niche:** open *Research > Research a niche* and follow the 8
    steps. Copy an Amazon Best Sellers page in your own browser and paste it in
    step 3; the app reads it, sorts competitors and scores the niche, or says
@@ -763,7 +764,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (936 tests at v0.14.2).
+v0.13.0 and the online mode of v0.14.0 are built and tested (969 tests at v0.14.3).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.

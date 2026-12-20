@@ -134,7 +134,7 @@ def test_upgrade_v12_to_v13_keeps_books_unsorted(tmp_path, settings):
     _make_v12_database(db, settings)
     engine = create_db_engine(db)
     result = upgrade_database(engine, db, tmp_path / "backups")
-    assert LATEST_VERSION == 13 and result.from_version == 12 and result.applied == (13,)
+    assert LATEST_VERSION == 14 and result.from_version == 12 and result.applied == (13, 14)
     with engine.connect() as conn:
         assert conn.execute(text("SELECT title, relevance, relevance_source FROM competitors")).one() == (
             "Old book", None, None)

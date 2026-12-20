@@ -7,6 +7,10 @@ signing in once covers both, and every rule there applies: salted scrypt
 hash, five wrong passwords lock sign-in for five minutes, sessions end after
 30 idle minutes or 8 hours, and the token lives only in this browser
 session's memory on the server (the database keeps its SHA-256).
+
+"Keep me signed in on this device" (off by default) also keeps the token in a
+cookie on the device (``ui/device_cookie.py``), so a reload signs straight
+back in for 7 days after the last use. Approvals still ask for the password.
 """
 
 from __future__ import annotations
@@ -19,9 +23,12 @@ from kdp_autopilot import APP_NAME, cloud_sync
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.services import owner_auth as auth
 from kdp_autopilot.services.bootstrap import AppContext
+from kdp_autopilot.ui import device_cookie
 from kdp_autopilot.ui.kdp_pages import TOKEN_KEY
 
 NOTICE_KEY = "login_notice"
+RESTORE_TRIED = "_remember_tried"  # the cookie is tried once per browser session, when the page opens
+REMEMBER_LABEL = "Keep me signed in on this device for 7 days"
 
 
 def token() -> str | None:
@@ -31,6 +38,28 @@ def token() -> str | None:
 def signed_in(ctx: AppContext) -> bool:
     with session_scope(ctx.session_factory) as session:
         return auth.current_session(session, token()) is not None
+
+
+def restore_from_cookie(ctx: AppContext) -> None:
+    """Sign straight back in from this device's "keep me signed in" cookie, once per browser session.
+
+    A cookie that no longer works is left alone: another tab may have just written a renewed one. Signing in
+    again overwrites it, and signing out deletes it.
+    """
+    if st.session_state.get(RESTORE_TRIED):
+        return
+    st.session_state[RESTORE_TRIED] = True
+    if signed_in(ctx):
+        return
+    cookie = device_cookie.read()
+    if cookie is None:
+        return
+    with session_scope(ctx.session_factory) as session:
+        result = auth.restore(session, cookie, device_cookie.device_label())
+    if result is None:
+        return
+    st.session_state[TOKEN_KEY] = result.token
+    device_cookie.remember(result.token)  # written again, so the cookie also lasts 7 more days
 
 
 def _setup_form(ctx: AppContext) -> None:
@@ -62,13 +91,23 @@ def _sign_in_form(ctx: AppContext) -> None:
     st.caption("Enter the owner password for this app. It is not your Amazon or KDP password.")
     with st.form("gate_login"):
         password = st.text_input("Owner password", type="password")
+        remember = st.checkbox(REMEMBER_LABEL, value=False,
+                               help="A reload or reopening the app signs you straight back in on this device. "
+                                    "Approving a book still asks for the password.")
+        st.caption("Don't tick this on a shared computer.")
         go = st.form_submit_button("Sign in", type="primary", width="stretch", icon=":material/lock_open:")
     if go:
         with session_scope(ctx.session_factory) as session:
-            result = auth.login(session, password)
+            result = auth.login(session, password, remember=remember,
+                                device=device_cookie.device_label() if remember else None)
         if result.ok:
             st.session_state[TOKEN_KEY] = result.token
             st.session_state.pop(NOTICE_KEY, None)
+            if remember:
+                device_cookie.remember(result.token)
+                cloud_sync.save_soon()  # online, the remembered sign-in survives a restart of the app
+            elif device_cookie.read() is not None:
+                device_cookie.forget()  # an old cookie on this device is not wanted any more
             st.rerun()
         st.error(result.message)
     st.caption("Forgot it? On the computer running the app, run `python -m kdp_autopilot.owner_cli` to set a new "
@@ -103,7 +142,14 @@ def sidebar_account(ctx: AppContext) -> None:
             st.caption("Sign-in is switched off (development only). Only the Publishing Manager asks for the "
                        "owner password.")
             return
-        st.caption(":material/verified_user: Signed in as the owner. You are signed out after 30 idle minutes.")
+        with session_scope(ctx.session_factory) as session:
+            row = auth.current_session(session, token())
+            remembered = bool(row and row.remembered)
+        if remembered:
+            st.caption(":material/verified_user: Signed in as the owner, kept signed in on this device until you "
+                       "sign out or don't use the app for 7 days.")
+        else:
+            st.caption(":material/verified_user: Signed in as the owner. You are signed out after 30 idle minutes.")
         if line := online_status_line():
             st.caption(line)
         if st.button("Sign out", key="gate_logout", icon=":material/logout:", width="stretch"):
@@ -111,6 +157,7 @@ def sidebar_account(ctx: AppContext) -> None:
                 auth.logout(session, token())
             cloud_sync.save_soon()
             st.session_state.pop(TOKEN_KEY, None)
+            device_cookie.forget()
             st.session_state[NOTICE_KEY] = "Signed out."
             st.rerun()
 

@@ -26,7 +26,9 @@ a paid service, a hosting account or a subscription.
    choose an owner password (12 characters or more). This password is for
    this app only. Never use or enter your Amazon or KDP password here.
 4. Sign in. Every page needs the owner password. Refreshing the browser
-   signs you out; you are also signed out after 30 idle minutes.
+   signs you out, and you are signed out after 30 idle minutes, unless you
+   tick **Keep me signed in on this device for 7 days** (only on your own
+   devices). Approving a book always asks for the password.
 5. To stop the app, close the black window.
 
 `start.bat` listens on this computer only. Nothing else can reach it.

@@ -55,8 +55,22 @@ V13_COLUMNS = {
 }
 
 
+V14_COLUMNS = ("remembered", "device", "token_set_at")
+
+
+def make_like_v13(con: sqlite3.Connection) -> None:
+    """Remove the v14 "keep me signed in" columns from owner sessions."""
+    present = {row[1] for row in con.execute("PRAGMA table_info(owner_sessions)")}
+    for column in V14_COLUMNS:
+        if column in present:
+            con.execute(f"ALTER TABLE owner_sessions DROP COLUMN {column}")
+    con.execute("DELETE FROM schema_version WHERE version = 14")
+    con.commit()
+
+
 def make_like_v12(con: sqlite3.Connection) -> None:
-    """Remove the v13 planned-book and competitor class columns."""
+    """Remove the v14 and v13 additions (remembered sign-ins; planned book and competitor classes)."""
+    make_like_v13(con)
     for table, columns in V13_COLUMNS.items():
         present = {row[1] for row in con.execute(f"PRAGMA table_info({table})")}
         if present & set(columns):

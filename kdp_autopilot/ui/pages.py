@@ -385,9 +385,51 @@ def _render_backups(ctx: AppContext) -> None:
         )
 
 
+def _render_devices(ctx: AppContext) -> None:
+    """Devices kept signed in ("keep me signed in on this device"), and a button that signs out everywhere."""
+    from kdp_autopilot.services import owner_auth as auth
+    from kdp_autopilot.ui import device_cookie
+    from kdp_autopilot.ui.kdp_pages import TOKEN_KEY
+
+    st.markdown("**Devices kept signed in**")
+    token = st.session_state.get(TOKEN_KEY)
+    with session_scope(ctx.session_factory) as session:
+        here = auth.current_session(session, token)
+        here_id = here.id if here else None
+        rows = [{"Device": (r.device or "Unknown device") + (" (this device)" if r.id == here_id else ""),
+                 "Signed in": f"{r.created_at:%Y-%m-%d %H:%M} UTC", "Last used": _ago(r.last_seen_at),
+                 "Until (if not used)": f"{r.expires_at:%Y-%m-%d} UTC"} for r in auth.remembered_sessions(session)]
+    if rows:
+        st.dataframe(rows, hide_index=True, width="stretch")
+    else:
+        st.caption("None. Tick “Keep me signed in on this device” when you sign in to stay signed in on a device "
+                   "for 7 days after you last use it.")
+    st.caption("Lost a phone, or signed in on a computer that isn't yours? Sign out everywhere. Every device, this "
+               "one included, then needs the password again.")
+    sure = st.checkbox("Yes, sign out on every device", key="settings_signout_all_sure")
+    if st.button("Sign out everywhere", key="settings_signout_all", icon=":material/logout:", disabled=not sure):
+        try:
+            with session_scope(ctx.session_factory) as session:
+                auth.sign_out_everywhere(session, token)
+        except auth.AuthError as exc:
+            st.error(str(exc))
+            return
+        from kdp_autopilot import cloud_sync
+        from kdp_autopilot.ui.login import NOTICE_KEY
+
+        cloud_sync.save_soon()
+        st.session_state.pop(TOKEN_KEY, None)
+        device_cookie.forget()
+        st.session_state[NOTICE_KEY] = "Signed out on every device."
+        st.rerun()
+
+
 def _render_security(ctx: AppContext) -> None:
     from kdp_autopilot.deploy_check import run_deploy_checks
 
+    if ctx.settings.require_login:
+        _render_devices(ctx)
+        st.divider()
     st.caption("Checks to pass before other devices (such as your iPhone) can reach the app. "
                "See docs/DEPLOYMENT.md and SECURITY.md in the project folder.")
     report = run_deploy_checks(ctx.settings)
@@ -397,6 +439,8 @@ def _render_security(ctx: AppContext) -> None:
         "**What protects your data**\n\n"
         "- Every page needs the owner password; five wrong tries lock sign-in for five minutes.\n"
         "- Sessions end after 30 idle minutes or 8 hours, on sign-out, or when the password changes.\n"
+        "- “Keep me signed in on this device” (off unless you tick it) ends 7 days after you last use the app on "
+        "that device, on sign-out, on “Sign out everywhere”, or when the password changes.\n"
         "- Approving a book needs the password typed again.\n"
         "- The app listens on this computer only unless you start it with the home Wi-Fi script.\n"
         "- Uploads are limited by type and size and checked by content; file names are cleaned.\n"

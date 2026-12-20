@@ -15,6 +15,10 @@ owner's own computer:
 * Sign-in creates a random session token kept only in the browser session's
   memory; the database stores just its SHA-256. Sessions end after 30 idle
   minutes or 8 hours, on sign-out, or when the password changes.
+* "Keep me signed in on this device" also keeps the token in a cookie on that
+  device. Such a session ends 7 days after it was last used, on sign-out, on
+  "Sign out everywhere", or when the password changes. Its token is replaced at
+  most once a day when the app is opened again, so an old copy stops working.
 * Five wrong passwords lock sign-in for five minutes.
 * Approving publication also needs the password re-entered within the last
   five minutes.
@@ -47,6 +51,10 @@ LOCKOUT = timedelta(minutes=5)
 IDLE_TIMEOUT = timedelta(minutes=30)
 ABSOLUTE_TIMEOUT = timedelta(hours=8)
 REAUTH_WINDOW = timedelta(minutes=5)
+REMEMBER_FOR = timedelta(days=7)  # a remembered session ends this long after it was last used
+TOKEN_RENEW_EVERY = timedelta(days=1)  # a remembered session's token is replaced at most this often
+TOUCH_EVERY = timedelta(minutes=1)  # "last seen" is written at most this often (fewer database writes)
+DEVICE_MAX = 100
 SCRYPT_N, SCRYPT_R, SCRYPT_P = 2 ** 14, 8, 1
 
 
@@ -265,7 +273,7 @@ class LoginResult:
     token: str | None = None
 
 
-def login(session: Session, password: str) -> LoginResult:
+def login(session: Session, password: str, *, remember: bool = False, device: str | None = None) -> LoginResult:
     """Sign in. Never raises for a wrong password, so the caller's transaction keeps the failure count."""
     owner = get_owner(session)
     if owner is None:
@@ -278,11 +286,68 @@ def login(session: Session, password: str) -> LoginResult:
     token = secrets.token_urlsafe(32)
     now = _now()
     session.add(OwnerSession(token_sha256=_token_hash(token), created_at=now, last_seen_at=now,
-                             expires_at=now + ABSOLUTE_TIMEOUT))
+                             expires_at=now + (REMEMBER_FOR if remember else ABSOLUTE_TIMEOUT),
+                             remembered=remember, device=_device(device), token_set_at=now))
     owner.last_login_at = now
     session.flush()
-    record_audit(session, "owner_login", actor=OWNER, entity_type="owner")
+    record_audit(session, "owner_login", actor=OWNER, entity_type="owner", details={"remembered": remember})
     return LoginResult(True, "Signed in.", token)
+
+
+def _device(label: str | None) -> str | None:
+    label = " ".join((label or "").split())[:DEVICE_MAX]
+    return label or None
+
+
+@dataclass(frozen=True)
+class Restored:
+    token: str  # the token to keep from now on (a new one when it was replaced)
+    renewed: bool
+
+
+def restore(session: Session, token: str | None, device: str | None = None) -> Restored | None:
+    """Sign in again from the token in a "keep me signed in" cookie, or None when it no longer works.
+
+    Opening the app counts as using it, so the session lasts another 7 days. The token is replaced when it is
+    older than a day; the cookie must then be written with the new token, and the old one stops working.
+    """
+    row = _live_session(session, token, touch=False)
+    if row is None or not row.remembered:
+        return None
+    now = _now()
+    renewed = row.token_set_at is None or _aware(row.token_set_at) + TOKEN_RENEW_EVERY <= now
+    if renewed:
+        token = secrets.token_urlsafe(32)
+        row.token_sha256 = _token_hash(token)
+        row.token_set_at = now
+    row.last_seen_at = now
+    row.expires_at = now + REMEMBER_FOR
+    if device := _device(device):
+        row.device = device
+    session.flush()
+    if renewed:
+        record_audit(session, "owner_remembered_token_renewed", actor=OWNER, entity_type="owner")
+    return Restored(token, renewed)
+
+
+def remembered_sessions(session: Session) -> list[OwnerSession]:
+    """Live "keep me signed in" sessions, most recently used first."""
+    now = _now()
+    rows = session.scalars(select(OwnerSession).where(OwnerSession.remembered.is_(True),
+                                                      OwnerSession.revoked_at.is_(None))).all()
+    live = [r for r in rows if _aware(r.expires_at) > now]
+    return sorted(live, key=lambda r: _aware(r.last_seen_at), reverse=True)
+
+
+def sign_out_everywhere(session: Session, token: str | None) -> int:
+    """End every session on every device, this one included. Returns how many were ended."""
+    require_owner(session, token)
+    count = len(session.scalars(select(OwnerSession.id).where(OwnerSession.revoked_at.is_(None))).all())
+    _revoke_all(session)
+    session.flush()
+    record_audit(session, "owner_signed_out_everywhere", actor=OWNER, entity_type="owner",
+                 details={"sessions": count})
+    return count
 
 
 def _live_session(session: Session, token: str | None, *, touch: bool = True) -> OwnerSession | None:
@@ -292,10 +357,14 @@ def _live_session(session: Session, token: str | None, *, touch: bool = True) ->
     if row is None or row.revoked_at is not None:
         return None
     now = _now()
-    if _aware(row.expires_at) <= now or _aware(row.last_seen_at) + IDLE_TIMEOUT <= now:
+    if _aware(row.expires_at) <= now:
         return None
-    if touch:
+    if not row.remembered and _aware(row.last_seen_at) + IDLE_TIMEOUT <= now:
+        return None
+    if touch and _aware(row.last_seen_at) + TOUCH_EVERY <= now:
         row.last_seen_at = now
+        if row.remembered:
+            row.expires_at = now + REMEMBER_FOR  # 7 days from the last use
         session.flush()
     return row
 

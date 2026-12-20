@@ -808,6 +808,10 @@ class OwnerSession(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     reauth_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # last password re-entry
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # "Keep me signed in on this device": the token is also kept in a cookie on that device (schema v14).
+    remembered: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text_clause("0"))
+    device: Mapped[str | None] = mapped_column(String(100))  # e.g. "iPhone · Safari", from the browser's own label
+    token_set_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # when the token last changed
 
 
 class ListingVersion(Base):

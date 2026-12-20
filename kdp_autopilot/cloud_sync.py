@@ -768,16 +768,45 @@ def _only_drafts(objects) -> bool:
     return all(isinstance(o, UserSetting) and (o.key or "").startswith(PREFIX) for o in objects)
 
 
+_TOUCH_FIELDS = frozenset({"last_seen_at", "expires_at"})
+
+
+def _only_session_touches(objects) -> bool:
+    """True when every changed row is a sign-in whose "last seen" time (and, for a remembered sign-in, its end
+    time) moved forward. Such commits are not worth an online save of their own: they go with the next one.
+    A sign-in, sign-out, renewed token or anything else is a real change."""
+    from sqlalchemy import inspect as sa_inspect
+
+    from kdp_autopilot.db.models import OwnerSession
+
+    if not objects:
+        return False
+    for o in objects:
+        if not isinstance(o, OwnerSession):
+            return False
+        state = sa_inspect(o)
+        if state.pending or state.deleted:
+            return False
+        changed = {a.key for a in state.attrs if a.history.has_changes()}
+        if not changed or not changed <= _TOUCH_FIELDS:
+            return False
+    return True
+
+
 def watch_sessions(session_factory, sync: CloudSync) -> None:
     """Mark the data as changed after every database commit that wrote something.
 
-    A commit that only kept drafts is marked ``draft_only``, so it is saved online on the longer draft gap.
+    A commit that only kept drafts is marked ``draft_only``, so it is saved online on the longer draft gap. A
+    commit that only moved a sign-in's "last seen" time is not marked at all.
     """
     from sqlalchemy import event
 
     def after_flush(session, _context) -> None:
+        changed = [*session.new, *session.dirty, *session.deleted]
+        if _only_session_touches(changed):
+            return  # saved with the next real change
         session.info["kdp_wrote"] = True
-        if not _only_drafts([*session.new, *session.dirty, *session.deleted]):
+        if not _only_drafts(changed):
             session.info["kdp_real_write"] = True
 
     def after_commit(session) -> None:

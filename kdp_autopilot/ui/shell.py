@@ -14,7 +14,8 @@ from kdp_autopilot.db.migrations import MigrationError
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.services import ui_prefs
 from kdp_autopilot.services.bootstrap import AppContext, bootstrap
-from kdp_autopilot.ui import (analytics_pages, coloring_page, create_book_page, dashboard_pages, factory_pages,
+from kdp_autopilot.ui import (analytics_pages, coloring_page, create_book_page, dashboard_pages, device_cookie,
+                              factory_pages,
                               kdp_pages, login, maker_pages, pages, production_pages, quality_pages, research_flow_page,
                               research_pages,
                               theme)
@@ -76,6 +77,9 @@ def run() -> None:
         st.stop()
     heartbeat(ctx.settings)  # lets the restore command see that the app is in use
 
+    if ctx.settings.require_login:
+        login.restore_from_cookie(ctx)  # "keep me signed in on this device"
+    device_cookie.apply_pending()  # writes or deletes that cookie after a sign-in or sign-out
     if ctx.settings.require_login and not login.signed_in(ctx):
         # Nothing but the sign-in page is built until the owner signs in, whatever address was opened.
         login.render_gate(ctx)
