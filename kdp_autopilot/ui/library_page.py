@@ -6,6 +6,7 @@ import streamlit as st
 
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.services import book_factory as bf
+from kdp_autopilot.services import coloring as cs
 from kdp_autopilot.services import home
 from kdp_autopilot.services import library as lib
 from kdp_autopilot.services.bootstrap import AppContext
@@ -73,7 +74,8 @@ def _book_row(ctx: AppContext, card: home.BookCard, has_files: bool) -> None:
                                "approved text), so you can restore it under 'Deleted books' below.")
                 else:
                     st.caption("The book and its files are deleted for good. Download them first if you want "
-                               "to keep a copy.")
+                               "to keep a copy. A book approved for KDP is taken off your lists instead, with "
+                               "its files and approval history kept, so you can restore it below.")
                 sure = st.checkbox(f"Yes, delete '{card.title}'", key=f"lib_sure_{key}")
                 if st.button("Delete this book", type="primary", key=f"lib_del_{key}", disabled=not sure):
                     try:
@@ -96,20 +98,25 @@ def _zip(ctx: AppContext, kind: str, book_id: str):
 
 def _deleted(ctx: AppContext) -> None:
     with session_scope(ctx.session_factory) as session:
-        rows = [(p.id, bf.book_title(p), when[:10]) for p, when in bf.list_deleted(session)]
+        rows = [(home.TEXT, p.id, bf.book_title(p), when[:10]) for p, when in bf.list_deleted(session)]
+        rows += [(b.kind or "coloring", b.id, b.title, when[:10]) for b, when in cs.list_hidden(session)]
     if not rows:
         return
+    rows.sort(key=lambda r: r[3], reverse=True)
     st.divider()
     with st.expander(f"Deleted books ({len(rows)})", icon=":material/restore_from_trash:"):
-        st.caption("Written books you deleted. Restore one to see it in every list again.")
-        for pid, title, when in rows:
+        st.caption("Books you deleted whose records are kept. Restore one to see it in every list again.")
+        for kind, book_id, title, when in rows:
             cols = st.columns([4, 1])
-            cols[0].markdown(f"**{theme.md(title)}** · deleted {when}")
-            if cols[1].button("Restore", key=f"lib_restore_{pid}"):
+            cols[0].markdown(f"**{theme.md(title)}** · {KIND_LABELS.get(kind, 'Book').lower()} · deleted {when}")
+            if cols[1].button("Restore", key=f"lib_restore_{kind}_{book_id}"):
                 try:
                     with session_scope(ctx.session_factory) as session:
-                        bf.restore_project(session, pid)
-                except bf.FactoryError as exc:
+                        if kind == home.TEXT:
+                            bf.restore_project(session, book_id)
+                        else:
+                            cs.restore_book(session, book_id)
+                except (bf.FactoryError, cs.ColoringError) as exc:
                     st.session_state["lib_error"] = str(exc)
                     st.rerun()
                 _flash(f"'{title}' was restored.")

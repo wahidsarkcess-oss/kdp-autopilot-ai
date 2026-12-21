@@ -311,11 +311,70 @@ def based_on(session: Session, book_id: str) -> ColoringBook | None:
     return session.get(ColoringBook, row.value) if row is not None else None
 
 
-def list_books(session: Session, kind: str | None = None) -> list[ColoringBook]:
+def list_books(session: Session, kind: str | None = None, *, include_hidden: bool = False) -> list[ColoringBook]:
+    """The owner's books, newest change first; books the owner deleted but that are kept (see hide_book) are left
+    out unless include_hidden."""
     query = select(ColoringBook).order_by(ColoringBook.updated_at.desc())
     if kind is not None:
         query = query.where(ColoringBook.kind == get_kind(kind).key)
-    return list(session.scalars(query))
+    books = list(session.scalars(query))
+    if include_hidden:
+        return books
+    hidden = hidden_ids(session)
+    return [b for b in books if b.id not in hidden]
+
+
+# A book approved for KDP keeps its approval history (the database refuses to remove it), so when the owner deletes
+# it, it is hidden from every list instead, with its files, and can be restored. No schema change: the mark is a
+# user setting, as for written books.
+HIDDEN_KEY = "deleted_made_book:"
+
+
+def hidden_ids(session: Session) -> set[str]:
+    from kdp_autopilot.db.models import UserSetting
+
+    keys = session.scalars(select(UserSetting.key).where(UserSetting.key.startswith(HIDDEN_KEY)))
+    return {k[len(HIDDEN_KEY):] for k in keys}
+
+
+def list_hidden(session: Session) -> list[tuple[ColoringBook, str]]:
+    """(book, when it was deleted), most recent first."""
+    from kdp_autopilot.db.models import UserSetting
+
+    out = []
+    for row in session.scalars(select(UserSetting).where(UserSetting.key.startswith(HIDDEN_KEY))):
+        book = session.get(ColoringBook, row.key[len(HIDDEN_KEY):])
+        if book is not None:
+            out.append((book, json.loads(row.value).get("deleted_at", "")))
+    return sorted(out, key=lambda item: item[1], reverse=True)
+
+
+def hide_book(session: Session, book: ColoringBook, *, actor: str = OWNER) -> None:
+    """Delete a book from the owner's lists while keeping its files and approval history."""
+    from kdp_autopilot.db.models import UserSetting
+
+    if book.id in hidden_ids(session):
+        raise ColoringError("This book is already deleted.")
+    when = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    session.add(UserSetting(key=HIDDEN_KEY + book.id, value=json.dumps({"deleted_at": when,
+                                                                        "title": (book.title or "")[:300]})))
+    session.flush()
+    record_audit(session, _act(book, "book_deleted_kept"), actor=actor, entity_type="coloring_book",
+                 entity_id=book.id, details={"title": (book.title or "")[:200]})
+
+
+def restore_book(session: Session, book_id: str, *, actor: str = OWNER) -> ColoringBook:
+    from kdp_autopilot.db.models import UserSetting
+
+    row = session.scalar(select(UserSetting).where(UserSetting.key == HIDDEN_KEY + book_id))
+    book = session.get(ColoringBook, book_id)
+    if row is None or book is None:
+        raise ColoringError("This book is not in the deleted books.")
+    session.delete(row)
+    session.flush()
+    record_audit(session, _act(book, "book_restored"), actor=actor, entity_type="coloring_book",
+                 entity_id=book.id, details={"title": (book.title or "")[:200]})
+    return book
 
 
 def get_book(session: Session, book_id: str, kind: str | None = None) -> ColoringBook:

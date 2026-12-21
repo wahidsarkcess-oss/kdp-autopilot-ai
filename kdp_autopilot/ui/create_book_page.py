@@ -104,7 +104,7 @@ def _delete_book(ctx: AppContext, project_id: str, title: str) -> None:
         st.caption("The book disappears from every list and page of the app. Its records (chapters, approved "
                    "versions, files and the history of what was done) are kept, as the app keeps every approved "
                    "text, so you can restore it under 'Deleted books'. A book approved, submitted or published "
-                   "on KDP can't be deleted.")
+                   "on KDP keeps its status and sales history too.")
         sure = st.checkbox(f"Yes, delete '{title}'", key=f"cb_del_sure_{project_id}")
         if st.button("Delete this book", type="primary", key=f"cb_del_{project_id}", disabled=not sure,
                      icon=":material/delete:"):

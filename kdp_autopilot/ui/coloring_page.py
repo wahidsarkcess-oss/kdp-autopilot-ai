@@ -13,6 +13,7 @@ from kdp_autopilot.coloring.patterns import LEVELS, STYLE_KEYS
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.domain.enums import PAPER_TYPE_LABELS, CheckStatus, PaperType
 from kdp_autopilot.services import coloring as cs
+from kdp_autopilot.services import library as lib
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.services.production import load_spec
 from kdp_autopilot.ui import theme
@@ -145,16 +146,20 @@ def _book_view(ctx: AppContext, book_id: str, trims: dict[str, str]) -> None:
     render_make_another(ctx, "coloring", book_id, trims)
 
     with st.expander("Delete this coloring book"):
+        st.caption("Deletes the book and its files. A book approved for KDP is taken off your lists instead, with "
+                   "its files and approval history kept; restore it in My books under 'Deleted books'.")
         sure = st.checkbox("Yes, delete this book and its files", key=f"cl_del_ok_{book_id}")
         if st.button("Delete book", key=f"cl_del_{book_id}", disabled=not sure):
             try:
                 with session_scope(ctx.session_factory) as session:
-                    cs.delete_book(session, cs.get_book(session, book_id), ctx.settings.resolved_data_dir)
-            except cs.ColoringError as exc:
+                    # an approved book is taken off the lists with its files and approval history kept
+                    message = lib.delete(session, ctx.settings.resolved_data_dir, "coloring", book_id,
+                                         confirmed=sure)
+            except lib.LibraryError as exc:
                 st.error(str(exc))
             else:
                 st.session_state.pop("cl_book", None)
-                _say("Coloring book deleted.")
+                _say(message)
 
 
 def _details(ctx: AppContext, book_id: str, info: dict, styles: tuple[str, ...], count: int,

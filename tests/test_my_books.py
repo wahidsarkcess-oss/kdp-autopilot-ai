@@ -80,8 +80,9 @@ def test_deleting_from_my_books(session_factory, settings, started):  # noqa: F8
         assert started in bf.deleted_ids(s)
         other = qb.start_book(s, topic="Bird feeders", accept_unscored=True).id
         s.get(Project, other).status = PublicationStatus.PUBLISHED
-        with pytest.raises(lib.LibraryError, match="kept"):
-            lib.delete(s, root, lib.TEXT, other, confirmed=True)
+        # v0.18.1: a book on KDP can be deleted too; it is hidden and keeps its status and records
+        assert "restore it" in lib.delete(s, root, lib.TEXT, other, confirmed=True)
+        assert other in bf.deleted_ids(s) and s.get(Project, other).status == PublicationStatus.PUBLISHED
 
 
 def test_my_books_page(env):  # noqa: F811

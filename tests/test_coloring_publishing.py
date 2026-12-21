@@ -434,6 +434,34 @@ def test_approved_book_is_kept(session_factory, root, approved):
         cs.delete_book(s, s.get(ColoringBook, approved["book"]), root)
 
 
+def test_deleting_an_approved_book_hides_it_and_keeps_its_history(session_factory, root, approved):
+    """v0.18.1: the owner can delete an approved book. Its approval history can't be removed, so it is hidden from
+    every list with its files kept, and can be restored."""
+    from kdp_autopilot.db.models import AuditLog
+    from kdp_autopilot.services import home
+    from kdp_autopilot.services import library as lib
+
+    book_id = approved["book"]
+    with session_scope(session_factory) as s:
+        files = sorted(p for p in Path(root).rglob("*") if p.is_file() and book_id in str(p))
+        message = lib.delete(s, root, "coloring", book_id, confirmed=True)
+        assert "approved for KDP" in message and "restore it" in message
+        assert book_id not in {b.id for b in cs.list_books(s)} and cp.books(s) == []
+        assert book_id in {b.id for b in cs.list_books(s, include_hidden=True)}
+        assert book_id not in {c.book_id for c in home.overview(s, root).books}
+        assert [b.id for b, _ in cs.list_hidden(s)] == [book_id]
+        assert s.get(ColoringApproval, approved["approval"]) is not None  # the approval history is kept
+        assert s.query(AuditLog).filter(AuditLog.action.like("%book_deleted_kept")).count() == 1
+        with pytest.raises(cs.ColoringError, match="already deleted"):
+            cs.hide_book(s, s.get(ColoringBook, book_id))
+    assert files and all(p.exists() for p in files)  # the files are kept
+    with session_scope(session_factory) as s:
+        cs.restore_book(s, book_id)
+        assert book_id in {b.id for b in cs.list_books(s)} and cs.list_hidden(s) == []
+        with pytest.raises(cs.ColoringError, match="not in the deleted books"):
+            cs.restore_book(s, book_id)
+
+
 # --- upgrading ------------------------------------------------------------------------------------
 
 def test_upgrade_from_v8_keeps_coloring_books_and_adds_the_kdp_tables(tmp_path):

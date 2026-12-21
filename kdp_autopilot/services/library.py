@@ -2,7 +2,8 @@
 
 A written book is "deleted" by hiding it (its approved versions and history can't be removed; see
 book_factory.delete_project) and can be restored. A coloring, puzzle or journal book is deleted for real with its
-files, unless it was approved for KDP. Both refusals come from the existing services.
+files, unless it was approved for KDP: then it is hidden the same way, with its files and approval history kept
+(coloring.hide_book), and can be restored.
 """
 
 from __future__ import annotations
@@ -106,8 +107,14 @@ def delete(session: Session, files_root: Path, kind: str, book_id: str, *, confi
         if kind == TEXT:
             project = bf.delete_project(session, book_id, confirmed=True)
             return f"'{bf.book_title(project)}' was deleted. You can restore it under 'Deleted books'."
+        from kdp_autopilot.services import coloring_publishing as cp
+
         book = cs.get_book(session, book_id)
         title = book.title
+        if cp.deletion_problem(session, book_id):
+            cs.hide_book(session, book)
+            return (f"'{title}' was deleted from your books. It was approved for KDP, so its files and approval "
+                    "history are kept and you can restore it under 'Deleted books'.")
         cs.delete_book(session, book, files_root)
         return f"'{title}' and its files were deleted."
     except (bf.FactoryError, cs.ColoringError) as exc:

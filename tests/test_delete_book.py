@@ -1,5 +1,5 @@
 """v0.17.1: the owner can delete a written book. It leaves every list and page, its records stay (approved versions
-and history can't be removed), and it can be restored. A book approved, submitted or published on KDP is kept."""
+and history can't be removed), and it can be restored. Since v0.18.1 that includes a book on KDP."""
 
 from __future__ import annotations
 
@@ -10,7 +10,6 @@ from streamlit.testing.v1 import AppTest
 
 from kdp_autopilot.db.models import AuditLog, ChapterRevision, Project
 from kdp_autopilot.db.session import session_scope
-from kdp_autopilot.domain.enums import PublicationStatus
 from kdp_autopilot.services import book_factory as bf
 from kdp_autopilot.services import home
 from kdp_autopilot.services import quick_book as qb
@@ -45,13 +44,18 @@ def test_deleting_hides_a_book_keeps_its_records_and_can_be_undone(session_facto
 
 
 @pytest.mark.parametrize("status", bf.KEEP_ON_KDP)
-def test_a_book_on_kdp_is_kept(session_factory, started, status):  # noqa: F811
+def test_a_book_on_kdp_can_be_deleted_and_keeps_its_status(session_factory, started, status):  # noqa: F811
+    """v0.18.1: the owner deletes what they want. A book on KDP is hidden like any other; its status and records
+    stay, so it can be restored."""
     with session_scope(session_factory) as s:
         s.get(Project, started).status = status
-        with pytest.raises(bf.FactoryError, match="kept"):
-            bf.delete_project(s, started, confirmed=True)
-        s.get(Project, started).status = PublicationStatus.ON_HOLD
+        with pytest.raises(bf.FactoryError, match="Tick the box"):
+            bf.delete_project(s, started, confirmed=False)
         bf.delete_project(s, started, confirmed=True)
+        assert started not in {p.id for p in bf.list_projects(s)}
+        assert s.get(Project, started).status == status
+        bf.restore_project(s, started)
+        assert started in {p.id for p in bf.list_projects(s)} and s.get(Project, started).status == status
 
 
 def test_delete_and_restore_buttons_on_create_a_book(env):  # noqa: F811

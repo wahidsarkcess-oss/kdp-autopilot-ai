@@ -3,6 +3,16 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.18.1: delete any book
+
+- Every book can be deleted, also one approved, submitted or published on
+  KDP. A written book is hidden as before, keeping its status and records.
+  A coloring, puzzle or journal book approved for KDP is taken off every
+  list with its files and approval history kept (that history can never
+  be erased); a never-approved one is still deleted with its files.
+- Deleted books on My books lists both kinds, with Restore. The Coloring
+  book, Puzzle book and Journal pages delete the same way.
+
 ## v0.18.0: Creator Studio
 
 - New look in **light and dark mode**: midnight-navy sidebar, orange

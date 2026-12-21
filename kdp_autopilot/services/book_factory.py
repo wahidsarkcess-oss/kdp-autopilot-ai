@@ -157,6 +157,8 @@ def list_projects(session: Session, *, include_deleted: bool = False) -> list[Pr
 # keeps its records, so it can be restored. No schema change: the mark is a user setting.
 
 DELETED_KEY = "deleted_book:"
+# Statuses of a book that is on KDP or on its way there. Such a book can be deleted too (v0.18.1): like any other,
+# it is hidden and keeps its records, approval history and status, and its sales stay matched to it.
 KEEP_ON_KDP = (PublicationStatus.OWNER_APPROVED, PublicationStatus.SUBMISSION_IN_PROGRESS,
                PublicationStatus.SUBMITTED, PublicationStatus.PUBLISHED)
 
@@ -186,9 +188,6 @@ def delete_project(session: Session, project_id: str, *, confirmed: bool, actor:
         raise FactoryError("This book project does not exist")
     if project_id in deleted_ids(session):
         raise FactoryError("This book is already deleted.")
-    if project.status in KEEP_ON_KDP:
-        raise FactoryError("This book is approved, submitted or published on KDP, so it is kept: its KDP status "
-                           "and sales stay tracked. Mark it on hold in the Publishing Manager instead.")
     if not confirmed:
         raise FactoryError("Tick the box to confirm that you want to delete this book.")
     when = datetime.now(timezone.utc).isoformat(timespec="seconds")
