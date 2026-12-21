@@ -1,6 +1,6 @@
 # KDP AUTOPILOT AI - runtime dependencies (Phases 1-8 and the Coloring book maker).
 # Every package here is free and open source. No paid API client is listed.
-streamlit>=1.50,<2
+streamlit>=1.52,<2
 SQLAlchemy>=2.0,<3
 pydantic>=2.6,<3
 # CSV research import (already installed with Streamlit; listed because Phase 2 uses it directly).

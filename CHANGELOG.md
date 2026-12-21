@@ -3,6 +3,21 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.17.3: My books
+
+- New **My books** page, second in the menu: every book (written,
+  coloring, puzzle, journal) with **Open**, **Download (ZIP)** and
+  **Delete**, a search box and a kind filter. The ZIP holds a written
+  book's text (Markdown) and its book files, or a coloring, puzzle or
+  journal book's files; a missing or changed file is left out. It is made
+  only when Download is pressed.
+- Delete asks for a tick. A written book is hidden and can be restored
+  under **Deleted books** on the same page; a coloring, puzzle or journal
+  book is deleted with its files. A book approved, submitted or published
+  on KDP is kept.
+- Home links to My books. Streamlit 1.52 or later is needed (the ZIP is
+  made on demand).
+
 ## v0.17.2: case studies and exercises in one step
 
 - Claims to verify has **Case studies and exercises: record them

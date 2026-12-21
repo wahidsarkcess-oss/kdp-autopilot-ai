@@ -139,8 +139,9 @@ def _books(view: home.Overview) -> None:
     for i, card in enumerate(shown):
         _book_card(card, i)
     if len(view.books) > len(shown):
-        st.caption(f"{len(view.books) - len(shown)} more on the Create a book, Coloring book, Puzzle book and "
-                   "Journal and planner pages.")
+        st.caption(f"{len(view.books) - len(shown)} more in My books.")
+    _open_page("my-books", "All my books: open, download or delete", key="home_my_books",
+               icon=":material/folder_open:")
 
 
 def _sales_and_activity(ctx: AppContext) -> None:

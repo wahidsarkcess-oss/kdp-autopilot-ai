@@ -31,6 +31,8 @@ SECTIONS: tuple[Section, ...] = (
     Section("dashboard", "Home", ":material/space_dashboard:", 1,
             "Your books at a glance, what to do next on each, and quick ways to start a new one.", built=True,
             group="Start here"),
+    Section("my-books", "My books", ":material/folder_open:", 1,
+            "Every book you worked on, to open, download as one ZIP, or delete.", built=True, group="Start here"),
     Section("create-book", "Create a book", ":material/auto_stories:", 3,
             "A guided path from a topic to finished book files, one step at a time.", built=True,
             group="Start here"),

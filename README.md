@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.17.2.** All eight phases of the build specification are built,
+> **Status: v0.17.3.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -32,6 +32,16 @@ own computer with free tools.
 5. **Publish yourself:** the *KDP Listing Builder* and *Publishing Manager*
    prepare the listing and files and need your password to approve. The app
    never uploads or publishes anything; you do that on KDP.
+
+## My books
+
+**My books**, right under Home in the menu, lists every book you have worked
+on: written books, coloring books, puzzle books and journals. Each has
+**Open** (carry on where you left off), **Download (ZIP)** (the text and every
+book file made so far) and **Delete** (tick to confirm). A deleted written
+book can be restored under **Deleted books** at the bottom of the page; a
+coloring, puzzle or journal book is deleted with its files. A book approved,
+submitted or published on KDP can't be deleted.
 
 ## Create a book
 
@@ -890,7 +900,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (1,257 tests at v0.17.2).
+v0.13.0 and the online mode of v0.14.0 are built and tested (1,260 tests at v0.17.3).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.

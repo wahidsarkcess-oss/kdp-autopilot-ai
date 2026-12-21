@@ -32,8 +32,8 @@ def test_publishing_pages_come_right_after_the_book_makers():
     assert GROUPS[:3] == ("Start here", "Publish and sell", "Research")
     titles = [s.title for s in short_menu()]
     assert len(titles) == SHORT_MENU
-    assert titles[:8] == ["Home", "Create a book", "Coloring book", "Puzzle book", "Journal and planner",
-                          "KDP Listing Builder", "Publishing Manager", "Sales Analytics"]
+    assert titles[:9] == ["Home", "My books", "Create a book", "Coloring book", "Puzzle book",
+                          "Journal and planner", "KDP Listing Builder", "Publishing Manager", "Sales Analytics"]
     assert "Research a niche" in titles
     # Every page is still in the menu exactly once; the rest sit behind "View more".
     flat = [s.key for items in menu().values() for s in items]
