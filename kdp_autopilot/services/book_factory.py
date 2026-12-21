@@ -37,6 +37,7 @@ from kdp_autopilot.db.models import (
     NicheEvidence,
     OpportunityScore,
     Project,
+    UserSetting,
 )
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.domain.enums import (
@@ -141,8 +142,74 @@ def create_project(session: Session, niche_id: int, *, accept_not_recommended: b
     return project
 
 
-def list_projects(session: Session) -> list[Project]:
-    return list(session.scalars(select(Project).order_by(Project.created_at.desc())))
+def list_projects(session: Session, *, include_deleted: bool = False) -> list[Project]:
+    """The books, newest first. A deleted book is left out unless asked for."""
+    rows = list(session.scalars(select(Project).order_by(Project.created_at.desc())))
+    if include_deleted:
+        return rows
+    hidden = deleted_ids(session)
+    return [p for p in rows if p.id not in hidden]
+
+
+# --- deleting a book ---------------------------------------------------------------------------
+# A written book's history (chapter revisions, approved versions and their hashes, book files, approvals) can't be
+# removed: the database refuses it by design. Deleting a book takes it out of every list and page of the app and
+# keeps its records, so it can be restored. No schema change: the mark is a user setting.
+
+DELETED_KEY = "deleted_book:"
+KEEP_ON_KDP = (PublicationStatus.OWNER_APPROVED, PublicationStatus.SUBMISSION_IN_PROGRESS,
+               PublicationStatus.SUBMITTED, PublicationStatus.PUBLISHED)
+
+
+def deleted_ids(session: Session) -> set[str]:
+    keys = session.scalars(select(UserSetting.key).where(UserSetting.key.startswith(DELETED_KEY)))
+    return {k[len(DELETED_KEY):] for k in keys}
+
+
+def list_deleted(session: Session) -> list[tuple[Project, str]]:
+    """(book, when it was deleted), most recent first."""
+    out = []
+    for row in session.scalars(select(UserSetting).where(UserSetting.key.startswith(DELETED_KEY))):
+        project = session.get(Project, row.key[len(DELETED_KEY):])
+        if project is not None:
+            out.append((project, json.loads(row.value).get("deleted_at", "")))
+    return sorted(out, key=lambda item: item[1], reverse=True)
+
+
+def book_title(project: Project) -> str:
+    return (project.manuscript.title if project.manuscript else None) or project.working_title
+
+
+def delete_project(session: Session, project_id: str, *, confirmed: bool, actor: str = OWNER) -> Project:
+    project = session.get(Project, project_id)
+    if project is None:
+        raise FactoryError("This book project does not exist")
+    if project_id in deleted_ids(session):
+        raise FactoryError("This book is already deleted.")
+    if project.status in KEEP_ON_KDP:
+        raise FactoryError("This book is approved, submitted or published on KDP, so it is kept: its KDP status "
+                           "and sales stay tracked. Mark it on hold in the Publishing Manager instead.")
+    if not confirmed:
+        raise FactoryError("Tick the box to confirm that you want to delete this book.")
+    when = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    session.add(UserSetting(key=DELETED_KEY + project_id,
+                            value=json.dumps({"deleted_at": when, "title": book_title(project)[:300]})))
+    session.flush()
+    record_audit(session, "book_deleted", actor=actor, entity_type="project", entity_id=project_id,
+                 details={"title": book_title(project)[:200], "status": project.status.value})
+    return project
+
+
+def restore_project(session: Session, project_id: str, *, actor: str = OWNER) -> Project:
+    row = session.scalar(select(UserSetting).where(UserSetting.key == DELETED_KEY + project_id))
+    project = session.get(Project, project_id)
+    if row is None or project is None:
+        raise FactoryError("This book is not in the deleted books.")
+    session.delete(row)
+    session.flush()
+    record_audit(session, "book_restored", actor=actor, entity_type="project", entity_id=project_id,
+                 details={"title": book_title(project)[:200]})
+    return project
 
 
 def get_project(session: Session, project_id: str) -> Project:

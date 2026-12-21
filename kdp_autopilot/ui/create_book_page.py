@@ -78,6 +78,7 @@ def render_create_book(ctx: AppContext) -> None:
     if project_id == NEW_BOOK:
         _steps(qb.STEP_START)
         _step_topic(ctx)
+        _deleted_books(ctx)
         return
     with session_scope(ctx.session_factory) as session:
         progress = qb.progress(session, project_id)
@@ -94,6 +95,47 @@ def render_create_book(ctx: AppContext) -> None:
         _step_done(ctx, project_id)
     st.divider()
     render_workflow(ctx, project_id)
+    _delete_book(ctx, project_id, names[project_id])
+    _deleted_books(ctx)
+
+
+def _delete_book(ctx: AppContext, project_id: str, title: str) -> None:
+    with st.expander("Delete this book", icon=":material/delete:"):
+        st.caption("The book disappears from every list and page of the app. Its records (chapters, approved "
+                   "versions, files and the history of what was done) are kept, as the app keeps every approved "
+                   "text, so you can restore it under 'Deleted books'. A book approved, submitted or published "
+                   "on KDP can't be deleted.")
+        sure = st.checkbox(f"Yes, delete '{title}'", key=f"cb_del_sure_{project_id}")
+        if st.button("Delete this book", type="primary", key=f"cb_del_{project_id}", disabled=not sure,
+                     icon=":material/delete:"):
+            try:
+                with session_scope(ctx.session_factory) as session:
+                    bf.delete_project(session, project_id, confirmed=sure)
+            except bf.FactoryError as exc:
+                st.error(str(exc))
+                return
+            st.session_state.pop("cb_project", None)
+            _flash(f"'{title}' was deleted. You can restore it under 'Deleted books'.")
+
+
+def _deleted_books(ctx: AppContext) -> None:
+    with session_scope(ctx.session_factory) as session:
+        rows = [(p.id, bf.book_title(p), when[:10]) for p, when in bf.list_deleted(session)]
+    if not rows:
+        return
+    with st.expander(f"Deleted books ({len(rows)})", icon=":material/restore_from_trash:"):
+        for pid, title, when in rows:
+            cols = st.columns([4, 1])
+            cols[0].markdown(f"**{theme.md(title)}** · deleted {when}")
+            if cols[1].button("Restore", key=f"cb_restore_{pid}"):
+                try:
+                    with session_scope(ctx.session_factory) as session:
+                        bf.restore_project(session, pid)
+                except bf.FactoryError as exc:
+                    st.error(str(exc))
+                    return
+                st.session_state["cb_select_next"] = pid
+                _flash(f"'{title}' was restored.")
 
 
 def _steps(current: int) -> None:

@@ -3,6 +3,14 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.17.1: delete a book
+
+- Create a book has **Delete this book** under each written book (tick to
+  confirm). The book leaves every list and page of the app. Its records
+  stay, because approved versions and their history can't be removed, so
+  **Deleted books** can restore it. A book approved, submitted or published
+  on KDP can't be deleted. Both actions are audited. No schema change.
+
 ## v0.17.0: the writing check, right after you paste
 
 - The book had many claims to fix because the clinical writing prompt told
