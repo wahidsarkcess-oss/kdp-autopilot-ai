@@ -6,15 +6,13 @@ from datetime import datetime, timezone
 
 import streamlit as st
 
-from kdp_autopilot import APP_NAME, __version__, backup
+from kdp_autopilot import backup
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.domain.enums import CheckStatus
 from kdp_autopilot.services import home, ui_prefs
 from kdp_autopilot.services.audit import recent_audit_entries, record_audit
 from kdp_autopilot.services.bootstrap import AppContext
-from kdp_autopilot.services.dashboard import research_card
 from kdp_autopilot.services.health import HealthReport, run_health_checks
-from kdp_autopilot.services.stats import dashboard_stats
 from kdp_autopilot.ui import theme
 from kdp_autopilot.ui.navigation import Section
 
@@ -78,10 +76,6 @@ def _ago(when: datetime | None) -> str:
     return ""
 
 
-def _greeting() -> str:
-    hour = datetime.now().hour
-    return "Good morning" if hour < 12 else "Good afternoon" if hour < 18 else "Good evening"
-
 
 def _start_cards() -> None:
     left, right = st.columns(2)
@@ -106,42 +100,6 @@ def _start_cards() -> None:
         st.caption("Lined, dotted, graph, gratitude, daily and weekly planner pages, ready to print, with a "
                    "matching cover.")
         _open_page("journal-maker", "Make a journal", key="home_journal", icon=":material/add:")
-
-
-def _book_card(card: home.BookCard, index: int) -> None:
-    tone = {"done": "done", "wait": "wait"}.get(card.tone, "")
-    kind_pill = theme.pill(_KIND_PILLS[card.kind], "color") if card.kind in _KIND_PILLS else ""
-    with st.container(border=True, key=f"card_book_{index}"):
-        text_col, action_col = st.columns([3, 1.2], vertical_alignment="center")
-        with text_col:
-            st.html(f'<div class="kdp-book-title">{theme.esc(card.title)}</div>'
-                    f'<div style="margin:0.35rem 0 0.2rem">{theme.pill(card.stage, tone)} {kind_pill}</div>'
-                    f'<div class="kdp-muted">{theme.esc(card.detail)}'
-                    + (f' · updated {theme.esc(_ago(card.updated_at))}' if card.updated_at else "") + "</div>")
-            st.progress(min(max(card.progress, 0.0), 1.0))
-            st.markdown(f"**Next:** {theme.no_images(card.next_step)}")
-            for problem in card.problems[:3]:
-                st.warning(theme.no_images(problem), icon=":material/error:")
-        with action_col:
-            _open_page(card.page_key, "Continue", key=f"home_go_{index}", icon=":material/arrow_forward:",
-                       primary=index == 0, select=(card.kind, card.book_id))
-
-
-def _books(view: home.Overview) -> None:
-    st.subheader("Your books")
-    if not view.books:
-        with st.container(border=True, key="card_empty_books"):
-            st.markdown("**No books yet.** Start one above: a written book takes an evening or two with Claude, "
-                        "and a coloring book, puzzle book or journal takes a few minutes. Each book will show "
-                        "here with its next step.")
-        return
-    shown = view.books[:6]
-    for i, card in enumerate(shown):
-        _book_card(card, i)
-    if len(view.books) > len(shown):
-        st.caption(f"{len(view.books) - len(shown)} more in My books.")
-    _open_page("my-books", "All my books: open, download or delete", key="home_my_books",
-               icon=":material/folder_open:")
 
 
 def _sales_and_activity(ctx: AppContext) -> None:
@@ -171,62 +129,11 @@ def _sales_and_activity(ctx: AppContext) -> None:
             st.markdown(f"{theme.md(item.text)} :gray[· {_ago(item.when)}]")
 
 
-def _research_card(ctx: AppContext) -> None:
-    with session_scope(ctx.session_factory) as session:
-        card = research_card(session)
-    with st.container(border=True, key="card_research"):
-        st.markdown("#### :material/travel_explore: Research")
-        if not card.niches:
-            st.caption("No niches researched yet. Paste an Amazon best-seller list to size up a niche before you "
-                       "make a book; Research a niche walks you through it in 8 steps.")
-            _open_page("research-a-niche", "Research a niche", key="home_research")
-            return
-        a, b, c = st.columns(3)
-        a.metric("Niches", card.niches)
-        b.metric("Books recorded", card.books)
-        c.metric("Best score", "none yet" if card.best_score is None else f"{card.best_score:.0f} / 100")
-        if card.best_niche:
-            st.caption(f"Best scored niche so far: {theme.md(card.best_niche)}.")
-        _open_page("research-dashboard", "Open the Research Dashboard", key="home_research")
-        _open_page("research-a-niche", "Research a niche", key="home_research_flow", icon=":material/route:")
-
-
 def render_dashboard(ctx: AppContext) -> None:
-    st.title("Home")
-    with session_scope(ctx.session_factory) as session:
-        view = home.overview(session, ctx.settings.resolved_data_dir)
-        stats = dashboard_stats(session)
+    """Home: the Creator Studio dashboard (ui/studio_page.py)."""
+    from kdp_autopilot.ui.studio_page import render_studio
 
-    if view.books:
-        lead = (f"You have {len(view.books)} book{'s' if len(view.books) != 1 else ''} here. "
-                "Each one below shows its next step, so you can pick up where you left off.")
-    else:
-        lead = ("Make your first book: write one with Claude, or let the app make a coloring book, puzzle book "
-                "or journal for you.")
-    theme.hero(_greeting(), "What would you like to make today?", lead)
-    _start_cards()
-
-    cols = st.columns(4)
-    cols[0].metric("Books", len(view.books))
-    cols[1].metric("In progress", view.in_progress)
-    cols[2].metric("Ready to publish", view.ready)
-    cols[3].metric("Published", view.published)
-
-    _books(view)
-    _sales_and_activity(ctx)
-    _research_card(ctx)
-
-    report = run_health_checks(ctx.settings, ctx.engine)
-    with st.expander("System status and spending", icon=":material/verified_user:"):
-        _health_summary(report)
-        st.caption(f"External AI spend so far: ${stats.external_ai_spend_usd:.2f} (paid AI is off unless you turn "
-                   f"it on). {stats.niches} niches and {stats.competitors} competitors researched. Full details "
-                   "are on the System Health page.")
-    st.caption("Nothing is ever published automatically. Every book needs your approval, and you submit it "
-               "yourself on the official KDP website.")
-    theme.footer(f"{APP_NAME} v{__version__}", f"Listings for {ctx.settings.marketplace} (research picks a store "
-                 "per niche)", "Online, saved to your private GitHub repository" if ctx.settings.cloud_mode
-                 else "Runs on your own computer")
+    render_studio(ctx)
 
 
 def render_health(ctx: AppContext) -> None:
@@ -274,10 +181,14 @@ def _render_menu_choice(ctx: AppContext) -> None:
 
     with session_scope(ctx.session_factory) as session:
         full = ui_prefs.full_menu(session)
+    st.markdown("**Appearance**")
+    from kdp_autopilot.ui import appearance
+    appearance.switch(ctx, key="theme_switch_settings")
+    st.caption("Light or dark. Saved for every device you use.")
     st.markdown("**Menu**")
     shown = ", ".join(s.title for s in short_menu())
-    st.caption(f"The menu shows the pages you use for every book ({shown}). The others are under “View more” "
-               "at the bottom of the menu.")
+    st.caption(f"Turn this off to show only the pages you use for every book ({shown}); the others then sit "
+               "under “View more” at the bottom of the menu.")
     wanted = st.toggle("Always show every page in the menu", value=full, key="settings_full_menu")
     if wanted != full:
         with session_scope(ctx.session_factory) as session:

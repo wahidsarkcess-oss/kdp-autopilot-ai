@@ -105,7 +105,7 @@ def test_sign_in_shows_the_app_and_sign_out_hides_it(app, db):
     assert not at.metric
     sign_in(at)
     assert at.title[0].value == "Home"
-    assert [m.label for m in at.metric][0] == "Books"
+    assert [m.label for m in at.metric][0].endswith("Books in progress")  # v0.18 Creator Studio cards
     assert "Signed in as the owner" in " ".join(c.value for c in at.sidebar.caption)
     at.sidebar.button[0].click().run()
     assert at.title[0].value == "KDP AUTOPILOT AI"

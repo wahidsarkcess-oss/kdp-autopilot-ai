@@ -23,34 +23,68 @@ toolbarMode = "viewer"
 [browser]
 gatherUsageStats = false
 
-# Premium look (v0.11). Colors only; every font used is bundled with Streamlit or already on the
-# computer, so nothing is downloaded when the app opens.
+# Creator Studio look (v0.18): Midnight Navy, Orange, Gold and Emerald, in a light and a dark palette.
+# [theme] holds what both share; [theme.light] and [theme.dark] extend it, so Streamlit offers both and
+# draws every control, table and chart in the chosen one. Fonts are bundled with Streamlit or already on the
+# computer, so nothing is downloaded when the app opens. Leave "base" out: it would lock one palette.
 [theme]
-base = "light"
-primaryColor = "#4F46E5"
-backgroundColor = "#F7F8FC"
-secondaryBackgroundColor = "#EEF0F8"
-textColor = "#171B2E"
-linkColor = "#4338CA"
 linkUnderline = false
-borderColor = "#E1E4EF"
-dataframeBorderColor = "#E6E8F2"
-dataframeHeaderBackgroundColor = "#F1F2F9"
 showWidgetBorder = true
 showSidebarBorder = false
-baseRadius = "0.7rem"
-buttonRadius = "0.6rem"
+baseRadius = "0.75rem"
+buttonRadius = "0.65rem"
 font = "sans-serif"
 headingFont = "sans-serif"
-headingFontWeights = [700, 700, 600, 600, 600, 600]
-metricValueFontWeight = 700
-greenColor = "#15803D"
-chartCategoricalColors = ["#4F46E5", "#F59E0B", "#10B981", "#EC4899", "#0EA5E9", "#8B5CF6", "#64748B"]
+headingFontWeights = [800, 700, 700, 600, 600, 600]
+metricValueFontWeight = 800
+chartCategoricalColors = ["#FF9F0A", "#16C784", "#3B82F6", "#FFC247", "#A855F7", "#EF4444", "#64748B"]
 
 [theme.sidebar]
-backgroundColor = "#0F1430"
-secondaryBackgroundColor = "#1B2350"
-textColor = "#DCE0F5"
-primaryColor = "#A5B4FC"
-borderColor = "#2A335F"
-linkColor = "#C7D2FE"
+backgroundColor = "#071225"
+secondaryBackgroundColor = "#111D35"
+textColor = "#D5DEEE"
+primaryColor = "#FF9F0A"
+borderColor = "#1C2B4A"
+linkColor = "#FFC247"
+
+[theme.light]
+primaryColor = "#F59E0B"
+backgroundColor = "#F4F6FC"
+secondaryBackgroundColor = "#F8FAFF"
+textColor = "#101A30"
+linkColor = "#C2410C"
+borderColor = "#E2E7F1"
+dataframeBorderColor = "#E6EAF3"
+dataframeHeaderBackgroundColor = "#F1F4FB"
+greenColor = "#16A765"
+orangeColor = "#D97706"
+redColor = "#DC2626"
+
+[theme.light.sidebar]
+backgroundColor = "#071225"
+secondaryBackgroundColor = "#111D35"
+textColor = "#D5DEEE"
+primaryColor = "#FF9F0A"
+borderColor = "#1C2B4A"
+linkColor = "#FFC247"
+
+[theme.dark]
+primaryColor = "#FF9F0A"
+backgroundColor = "#080F20"
+secondaryBackgroundColor = "#111D35"
+textColor = "#F8FAFC"
+linkColor = "#FFC247"
+borderColor = "#22314F"
+dataframeBorderColor = "#22314F"
+dataframeHeaderBackgroundColor = "#182744"
+greenColor = "#16C784"
+orangeColor = "#F59E0B"
+redColor = "#EF4444"
+
+[theme.dark.sidebar]
+backgroundColor = "#071225"
+secondaryBackgroundColor = "#111D35"
+textColor = "#D5DEEE"
+primaryColor = "#FF9F0A"
+borderColor = "#1C2B4A"
+linkColor = "#FFC247"

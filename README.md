@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.17.3.** All eight phases of the build specification are built,
+> **Status: v0.18.0.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -28,10 +28,41 @@ own computer with free tools.
    step 3; the app reads it, sorts competitors and scores the niche, or says
    INSUFFICIENT DATA when there is too little to go on.
 4. **Make a book:** *Create a book* (written books), *Coloring book*, *Puzzle
-   book* or *Journal and planner* under *Start here*.
+   book* or *Journal and planner* under *Workspace*.
 5. **Publish yourself:** the *KDP Listing Builder* and *Publishing Manager*
    prepare the listing and files and need your password to approve. The app
    never uploads or publishes anything; you do that on KDP.
+
+## Home: the Creator Studio
+
+Home opens with a top bar (greeting, **Search** your books by title,
+**Alerts** for problems the tracker found on a book, the **AI** services the
+app can use, and the **Light / Dark** switch), then:
+
+* four cards: **Books in progress**, **Ready to publish**, **Research
+  opportunities** (niches you scored, and how many are worth pursuing) and
+  **Quality score** (checks passed in each book's latest quality report, or
+  "Not checked yet"). Every number comes from your own records;
+* **Continue your work**: your unpublished books with cover, stage, progress,
+  last change and a **Continue** button;
+* **Publishing readiness** of a written book: manuscript, claims, originality,
+  quality, files, listing and your approval, green / amber / red / grey;
+* **Research spotlight**: your best scored niches, with their real score,
+  demand and competition, or "not evaluated" where there was too little data;
+* **AI assistant**: Claude by copy and paste (always on), Ollama (only on your
+  own computer) and paid AI (off unless you turn it on). There is no chat;
+* **Quick tools**, the start cards, sales and recent activity.
+
+## Light and dark mode
+
+Use the **Light / Dark** switch on Home, in the sidebar or in Settings. The
+choice is saved and follows you to your phone. Streamlit switches theme only
+when the page loads, so the switch reloads the page once; when you are not
+kept signed in on that device it saves the choice for the next visit instead
+(Streamlit's own ⋮ > Settings switches at once). The menu is grouped as
+Workspace, Publishing, Research, Production, Trust & Quality, and Account &
+help (Settings, **Help**, System Health). Every page is shown; Settings can
+fold the menu to the first ten.
 
 ## My books
 
@@ -183,7 +214,7 @@ book approved for KDP is kept with its history and cannot be deleted.
 
 ## Puzzle books, journals and planners
 
-Two makers under *Start here*, built like the Coloring book page. Both are
+Two makers under *Workspace*, built like the Coloring book page. Both are
 made by the app's own code on your computer: no AI, no account, no cost.
 
 * **Puzzle book.** Pick word searches, sudoku and mazes (one or more), the
@@ -803,8 +834,12 @@ kdp_autopilot/
   services/health.py         Health/status checks
   services/audit.py          Audit trail
   services/stats.py          Dashboard counts
+  services/studio.py         Creator Studio (Home) data: cards, readiness, spotlight, AI status
   ui/navigation.py           Sections and phases (pure data)
   ui/pages.py                Page renderers
+  ui/studio_page.py          Home (Creator Studio dashboard)
+  ui/appearance.py           Light / dark switch
+  ui/help_page.py            Help
   ui/shell.py                Page config, start-up errors, navigation
   ui/research_pages.py       Market Scanner, Opportunities, Research Library
   ui/dashboard_pages.py      Research Dashboard (overview and history charts)
@@ -900,7 +935,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (1,260 tests at v0.17.3).
+v0.13.0 and the online mode of v0.14.0 are built and tested (1,279 tests at v0.18.0).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.

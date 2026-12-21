@@ -20,31 +20,30 @@ class Section:
     group: str = "Workspace"  # the heading this page sits under in the sidebar menu
 
 
-# Sidebar headings, in menu order. The everyday path comes first: make a book, then list, approve and sell it,
-# then research. The menu shows the first ``SHORT_MENU`` pages and puts the rest behind "View more", unless the
-# owner chose to always see every page (Settings).
-GROUPS: tuple[str, ...] = ("Start here", "Publish and sell", "Research", "Write and design", "Check", "System")
-SHORT_MENU = 10  # how many pages Streamlit shows before its "View more" button
+# Sidebar headings, in menu order (Creator Studio, v0.18): make a book, then publish and sell it, research,
+# production tools, checks, and the owner's settings and help at the bottom. Every heading can be folded.
+GROUPS: tuple[str, ...] = ("Workspace", "Publishing", "Research", "Production", "Trust & Quality", "Account & help")
+SHORT_MENU = 10  # how many pages Streamlit shows before its "View more" button (when the full menu is off)
 
 
 SECTIONS: tuple[Section, ...] = (
     Section("dashboard", "Home", ":material/space_dashboard:", 1,
             "Your books at a glance, what to do next on each, and quick ways to start a new one.", built=True,
-            group="Start here"),
+            group="Workspace"),
     Section("my-books", "My books", ":material/folder_open:", 1,
-            "Every book you worked on, to open, download as one ZIP, or delete.", built=True, group="Start here"),
+            "Every book you worked on, to open, download as one ZIP, or delete.", built=True, group="Workspace"),
     Section("create-book", "Create a book", ":material/auto_stories:", 3,
             "A guided path from a topic to finished book files, one step at a time.", built=True,
-            group="Start here"),
+            group="Workspace"),
     Section("coloring-book", "Coloring book", ":material/brush:", 5,
             "The app draws mandala, geometric, doodle and quilt pages and makes the print PDF and cover.",
-            built=True, group="Start here"),
+            built=True, group="Workspace"),
     Section("puzzle-book", "Puzzle book", ":material/extension:", 5,
             "The app makes word search, sudoku and maze puzzles with answers at the back, plus the print PDF "
-            "and cover.", built=True, group="Start here"),
+            "and cover.", built=True, group="Workspace"),
     Section("journal-maker", "Journal and planner", ":material/menu_book:", 5,
             "The app draws lined, dot grid and graph pages, daily and weekly planners and gratitude pages, plus "
-            "the print PDF and cover.", built=True, group="Start here"),
+            "the print PDF and cover.", built=True, group="Workspace"),
     Section("research-a-niche", "Research a niche", ":material/route:", 2,
             "A guided path in 8 steps: why you are researching, store and category, import a best-seller list, "
             "review, sort competitors, add ranks and prices, analysis, and the report.", built=True,
@@ -62,33 +61,36 @@ SECTIONS: tuple[Section, ...] = (
             group="Research"),
     Section("book-factory", "Book Factory", ":material/factory:", 3,
             "Concepts, outlines and chapters via manual Claude prompts or local Ollama.", built=True,
-            group="Write and design"),
+            group="Production"),
     Section("manuscript-editor", "Manuscript Editor", ":material/edit_note:", 3,
-            "Edit chapters with full version history.", built=True, group="Write and design"),
+            "Edit chapters with full version history.", built=True, group="Production"),
     Section("cover-studio", "Cover Studio", ":material/palette:", 5,
             "Production files: interior PDF, DOCX, Kindle EPUB, front and paperback covers, with formatting checks.",
-            built=True, group="Write and design"),
+            built=True, group="Production"),
     Section("originality-guard", "Originality Guard", ":material/policy:", 4,
-            "Similarity, repetition, title, trademark and copyright-risk checks.", built=True, group="Check"),
+            "Similarity, repetition, title, trademark and copyright-risk checks.", built=True, group="Trust & Quality"),
     Section("quality-control", "Quality Control", ":material/fact_check:", 4,
             "Content, formatting and compliance checks (PASS / WARNING / FAIL / NOT_EVALUABLE).", built=True,
-            group="Check"),
+            group="Trust & Quality"),
     Section("kdp-listing-builder", "KDP Listing Builder", ":material/sell:", 6,
             "Description, keywords, categories, prices, specifications and the rights and AI checklists, "
-            "checked and saved as versions.", built=True, group="Publish and sell"),
+            "checked and saved as versions.", built=True, group="Publishing"),
     Section("publishing-manager", "Publishing Manager", ":material/publish:", 6,
             "Owner sign-in, approval tied to exact file versions, publishing checklist, guided KDP steps, "
-            "status tracking and ASINs.", built=True, group="Publish and sell"),
+            "status tracking and ASINs.", built=True, group="Publishing"),
     Section("sales-analytics", "Sales Analytics", ":material/monitoring:", 7,
             "Import KDP reports, royalties, KENP, expenses and profit dashboards, with export.", built=True,
-            group="Publish and sell"),
+            group="Publishing"),
     Section("settings", "Settings", ":material/settings:", 1,
-            "Effective configuration and cost-control limits.", built=True, group="System"),
+            "Effective configuration and cost-control limits.", built=True, group="Account & help"),
+    Section("help", "Help", ":material/help:", 1,
+            "How each part of the app works, where to start, and what the app never does for you.", built=True,
+            group="Account & help"),
 )
 
 HEALTH_SECTION = Section(
     "system-health", "System Health", ":material/health_and_safety:", 1,
-    "Live status checks for configuration, database and cost control.", built=True, group="System",
+    "Live status checks for configuration, database and cost control.", built=True, group="Account & help",
 )
 
 PHASES: tuple[tuple[int, str], ...] = (

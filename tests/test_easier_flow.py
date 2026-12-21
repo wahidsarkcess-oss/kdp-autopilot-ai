@@ -29,7 +29,7 @@ from tests.test_quality_ui import widget
 # --- menu ----------------------------------------------------------------------------------------------------
 
 def test_publishing_pages_come_right_after_the_book_makers():
-    assert GROUPS[:3] == ("Start here", "Publish and sell", "Research")
+    assert GROUPS[:3] == ("Workspace", "Publishing", "Research")
     titles = [s.title for s in short_menu()]
     assert len(titles) == SHORT_MENU
     assert titles[:9] == ["Home", "My books", "Create a book", "Coloring book", "Puzzle book",
@@ -40,15 +40,16 @@ def test_publishing_pages_come_right_after_the_book_makers():
     assert len(flat) == len(set(flat)) > SHORT_MENU
 
 
-def test_full_menu_choice_is_stored_and_off_by_default(env):
-    with session_scope(env.session_factory) as s:
-        assert ui_prefs.full_menu(s) is False
-        ui_prefs.set_full_menu(s, True)
+def test_full_menu_choice_is_stored_and_on_by_default(env):
+    # v0.18: every page shows until the owner chooses the short menu (a hidden page looked missing).
     with session_scope(env.session_factory) as s:
         assert ui_prefs.full_menu(s) is True
         ui_prefs.set_full_menu(s, False)
     with session_scope(env.session_factory) as s:
         assert ui_prefs.full_menu(s) is False
+        ui_prefs.set_full_menu(s, True)
+    with session_scope(env.session_factory) as s:
+        assert ui_prefs.full_menu(s) is True
 
 
 SETTINGS = """
@@ -61,15 +62,15 @@ pages.render_settings(bootstrap())
 def test_settings_page_turns_the_full_menu_on_and_off(env):
     at = run(SETTINGS)
     toggle = widget(at.toggle, "Always show every page in the menu")
-    assert toggle.value is False
+    assert toggle.value is True
     assert "KDP Listing Builder" in " ".join(c.value for c in at.caption)
-    toggle.set_value(True).run()
+    toggle.set_value(False).run()
     assert not at.exception
     with session_scope(env.session_factory) as s:
-        assert ui_prefs.full_menu(s) is True
-    widget(at.toggle, "Always show every page in the menu").set_value(False).run()
-    with session_scope(env.session_factory) as s:
         assert ui_prefs.full_menu(s) is False
+    widget(at.toggle, "Always show every page in the menu").set_value(True).run()
+    with session_scope(env.session_factory) as s:
+        assert ui_prefs.full_menu(s) is True
 
 
 SHELL = """
@@ -96,16 +97,16 @@ def test_the_app_menu_follows_the_full_menu_choice(tmp_path, monkeypatch):
     st.cache_resource.clear()
     at = AppTest.from_string(SHELL, default_timeout=60).run()
     assert not at.exception, at.exception
-    assert at.session_state["nav_expanded"] is False
+    assert at.session_state["nav_expanded"] is True  # every page shows by default (v0.18)
     engine = create_db_engine(tmp_path / "data" / "kdp_autopilot.db")
     try:
         with session_scope(make_session_factory(engine)) as s:
-            ui_prefs.set_full_menu(s, True)
+            ui_prefs.set_full_menu(s, False)
     finally:
         engine.dispose()
     at.run()
     assert not at.exception, at.exception
-    assert at.session_state["nav_expanded"] is True
+    assert at.session_state["nav_expanded"] is False
     st.cache_resource.clear()
 
 

@@ -10,7 +10,7 @@ from tests.conftest import PROJECT_ROOT
 REQUIRED_NAV = [
     "Home", "My books", "Create a book", "Coloring book", "Puzzle book", "Journal and planner", "Research a niche", "Market Scanner", "Research Dashboard", "Opportunities", "Research Library", "Book Factory", "Manuscript Editor",
     "Cover Studio", "Originality Guard", "Quality Control", "KDP Listing Builder", "Publishing Manager",
-    "Sales Analytics", "Settings",
+    "Sales Analytics", "Settings", "Help",
 ]
 
 
@@ -25,7 +25,7 @@ def test_navigation_keys_unique_and_phases_valid():
     assert all(s.phase in valid for s in all_sections())
     # Exactly the sections of the phases built so far are marked as built
     assert {s.key for s in all_sections() if s.built} == {
-        "my-books", "create-book", "coloring-book", "puzzle-book", "journal-maker", "dashboard", "settings", HEALTH_SECTION.key, "research-a-niche", "market-scanner", "research-dashboard", "opportunities", "research-library",
+        "my-books", "create-book", "coloring-book", "puzzle-book", "journal-maker", "dashboard", "settings", "help", HEALTH_SECTION.key, "research-a-niche", "market-scanner", "research-dashboard", "opportunities", "research-library",
         "book-factory", "manuscript-editor", "cover-studio", "originality-guard", "quality-control",
         "kdp-listing-builder", "publishing-manager", "sales-analytics",
     }
@@ -66,9 +66,9 @@ def test_app_starts_and_dashboard_renders(tmp_path, monkeypatch):
     at = _sign_in(at, tmp_path)
     assert not at.exception, at.exception
     assert at.title[0].value == "Home"
-    labels = [m.label for m in at.metric]
-    assert labels == ["Books", "In progress", "Ready to publish", "Published"]
-    assert at.metric[0].value == "0"
+    labels = [m.label.split(": ", 1)[-1] for m in at.metric]  # v0.18 Creator Studio cards
+    assert labels == ["Books in progress", "Ready to publish", "Research opportunities", "Quality score"]
+    assert [m.value for m in at.metric] == ["0", "0", "0", "Not checked yet"]
     assert any("System status: PASS" in s.value for s in at.success)
     assert any("No books yet" in m.value for m in at.markdown)  # the empty state guides a new owner
     assert (tmp_path / "data" / "kdp_autopilot.db").exists()

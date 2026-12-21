@@ -105,7 +105,7 @@ def test_menu_groups_every_page_once_with_home_first():
     assert list(grouped) == list(GROUPS)
     flat = [s.key for items in grouped.values() for s in items]
     assert sorted(flat) == sorted(s.key for s in all_sections())
-    assert [s.title for s in grouped["Start here"]] == ["Home", "My books", "Create a book", "Coloring book", "Puzzle book",
+    assert [s.title for s in grouped["Workspace"]] == ["Home", "My books", "Create a book", "Coloring book", "Puzzle book",
                                                    "Journal and planner"]
 
 
@@ -142,7 +142,10 @@ def test_home_page_lists_books_with_their_next_step(env):
     at = AppTest.from_string(HOME, default_timeout=60).run()
     assert not at.exception, at.exception
     assert at.title[0].value == "Home"
-    assert [m.value for m in at.metric][:2] == ["2", "2"]
+    # v0.18 Creator Studio cards: real counts only; nothing checked or researched yet says so
+    cards = {m.label.split(": ", 1)[-1]: m.value for m in at.metric[:4]}
+    assert cards == {"Books in progress": "2", "Ready to publish": "0", "Research opportunities": "0",
+                     "Quality score": "Not checked yet"}, cards
     text = " ".join(m.value for m in at.markdown)
     assert "**Next:**" in text and "Write the next chapters." in text
     assert "Write its KDP listing" in text

@@ -3,6 +3,32 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.18.0: Creator Studio
+
+- New look in **light and dark mode**: midnight-navy sidebar, orange
+  buttons, gold highlights, rounded cards. Both palettes are full Streamlit
+  themes (`.streamlit/config.toml`), so every control, table and chart
+  follows them. The **Light / Dark** switch is on Home, in the sidebar and
+  in Settings; the choice is saved in the database and in the browser and
+  applies on every page. Switching reloads the page once, only where that
+  keeps the owner signed in; elsewhere it applies on the next visit.
+- **Home is now the Creator Studio**: top bar (search books, alerts from
+  the tracker, AI status, theme), hero "Your KDP Success Journey Starts
+  Here" with CREATE A BOOK and EXPLORE OPPORTUNITIES, four cards (books in
+  progress, ready to publish, research opportunities, quality score),
+  Continue your work with covers and progress, Publishing readiness
+  (green / amber / red / grey), Research spotlight, AI assistant and Quick
+  tools. All from the app's own records (`services/studio.py`); with
+  nothing recorded the page says so ("Not checked yet", "No niche scored
+  yet"). No figure is estimated or invented, and nothing is published
+  without the owner's approval.
+- Menu groups: Workspace, Publishing, Research, Production, Trust &
+  Quality, Account & help. New **Help** page. The full menu is shown by
+  default (Settings can fold it to ten pages).
+- Phone and tablet layouts: cards two by two on a phone, top bar and hero
+  stacked, no sideways scrolling; larger touch targets.
+- No schema change, no new dependency, no network call.
+
 ## v0.17.3: My books
 
 - New **My books** page, second in the menu: every book (written,

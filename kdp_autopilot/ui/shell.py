@@ -14,7 +14,7 @@ from kdp_autopilot.db.migrations import MigrationError
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.services import ui_prefs
 from kdp_autopilot.services.bootstrap import AppContext, bootstrap
-from kdp_autopilot.ui import (analytics_pages, coloring_page, create_book_page, dashboard_pages, device_cookie,
+from kdp_autopilot.ui import (analytics_pages, appearance, help_page, coloring_page, create_book_page, dashboard_pages, device_cookie,
                               factory_pages,
                               kdp_pages, library_page, login, maker_pages, pages, production_pages, quality_pages, research_flow_page,
                               research_pages,
@@ -36,6 +36,7 @@ def _page_for(section: Section, ctx: AppContext) -> st.Page:
         "dashboard": pages.render_dashboard,
         "my-books": library_page.render_my_books,
         "settings": pages.render_settings,
+        "help": help_page.render_help,
         "research-a-niche": research_flow_page.render_research_flow,
         "market-scanner": research_pages.render_market_scanner,
         "research-dashboard": dashboard_pages.render_research_dashboard,
@@ -68,14 +69,15 @@ def run() -> None:
     # "auto" collapses the sidebar into a menu button on phones.
     st.set_page_config(page_title=APP_NAME, page_icon=str(theme.ICON), layout="wide",
                        initial_sidebar_state="auto")
-    theme.apply()
     try:
         ctx = _get_context()
     except (ConfigError, MigrationError, CloudSyncError) as exc:
+        theme.apply()
         st.error(f"KDP Autopilot AI could not start: {exc}")
         if isinstance(exc, CloudSyncError):
             st.caption("Your saved online copy was not changed. Reload this page to try again.")
         st.stop()
+    theme.apply(appearance.saved(ctx))
     heartbeat(ctx.settings)  # lets the restore command see that the app is in use
 
     if ctx.settings.require_login:
@@ -86,6 +88,9 @@ def run() -> None:
         login.render_gate(ctx)
         return
     theme.brand()
+    appearance.sync(ctx)
+    with st.sidebar:
+        appearance.switch(ctx, key="theme_switch_sidebar")
     login.sidebar_account(ctx)
 
     built = {s.key: _page_for(s, ctx) for s in all_sections()}

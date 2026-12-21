@@ -1,0 +1,71 @@
+"""Help (v0.18): where to start, what each page does, and what the app never does for you.
+
+Built from the menu itself, so every page is listed with its own description and a working link."""
+
+from __future__ import annotations
+
+import streamlit as st
+
+from kdp_autopilot.services.bootstrap import AppContext
+from kdp_autopilot.ui import theme
+from kdp_autopilot.ui.navigation import menu
+
+START = (
+    ("Write a book with Claude", "create-book",
+     "Create a book takes you from a topic to finished files in six steps. The app gives you a prompt, you paste "
+     "it into claude.ai (free), and paste Claude's answer back. Right after each paste the writing check flags "
+     "sentences that need a source, with a ready-made fix prompt."),
+    ("Make a coloring book, puzzle book or journal", "coloring-book",
+     "The app draws the pages itself and makes the print PDF and cover. No AI or account needed."),
+    ("Check it", "quality-control",
+     "Originality Guard and Quality Control check the text, the files and the KDP rules. Claims that need a "
+     "source stay open until you verify them; nothing is verified for you."),
+    ("List and approve it", "kdp-listing-builder",
+     "Write the description, keywords, categories and price, then approve the exact files with your password in "
+     "the Publishing Manager. You upload them to KDP yourself."),
+    ("Find, download or delete a book", "my-books",
+     "My books lists every book with Open, Download (one ZIP) and Delete."),
+)
+
+NEVER = (
+    "publish, upload or submit anything to Amazon KDP: you do that yourself after approving the book;",
+    "sign in to Amazon or KDP, or ask for those passwords;",
+    "read Amazon pages for you: research uses lists and links you paste or type in;",
+    "spend money on AI: paid AI is off and the spending limit is $0 unless you change both;",
+    "mark a health, medical or research claim as verified: you check each one against a source;",
+    "invent sales, rankings or reviews: every number shown comes from what you entered or imported.",
+)
+
+
+def render_help(ctx: AppContext) -> None:
+    st.title("Help")
+    st.caption("How the app works, where to start, and what it never does for you.")
+
+    st.subheader("Where to start")
+    for n, (title, page, text) in enumerate(START, 1):
+        with st.container(border=True, key=f"card_help_{n}"):
+            st.markdown(f"**{n}. {title}**")
+            st.caption(text)
+            theme.link(page, "Open", icon=":material/arrow_forward:")
+
+    st.subheader("Every page")
+    for group, sections in menu().items():
+        with st.expander(group, icon=":material/folder_open:"):
+            for section in sections:
+                st.markdown(f"{section.icon} **{section.title}**: {section.summary}")
+                theme.link(section.key, f"Open {section.title}")
+
+    st.subheader("What the app never does")
+    st.markdown("\n".join(f"- It never {line}" for line in NEVER))
+
+    st.subheader("Appearance and menu")
+    st.markdown("- **Light or dark:** use the switch at the top of the menu on the left, or on Home. Your choice is "
+                "saved for every device.\n"
+                "- **Menu:** every heading in the menu can be folded. On a phone, the menu opens with the button at "
+                "the top left. Settings can shorten the menu to the pages you use most.")
+
+    st.subheader("Your data")
+    where = ("Your books are saved in the app's database and, online, copied to your private GitHub data "
+             "repository." if ctx.settings.cloud_mode else
+             "Your books are saved in the app's database on this computer. Settings > Backups makes a backup file.")
+    st.markdown(f"- {where}\n- Sign-in uses your owner password; approvals ask for it again.")
