@@ -27,6 +27,16 @@ TEACHING_HEADING = re.compile(
     r"review questions|questions to think about|check your(?:self| understanding)|quiz|worked examples?|"
     r"competency checklist|self-assessment|reflection questions|apply it yourself|warm-up|challenge|try it)\b", re.I)
 _HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
+# A label on its own line in bold ("**Case Study 1: Mr Silva**") works as a heading below every Markdown level.
+_LABEL = re.compile(r"^(?:\*\*|__)([^*_\n]{2,120}?):?(?:\*\*|__):?$")
+# A paragraph that starts with a teaching label ("Case study: Mr Silva, 78, …", "**Practice 2:** Calculate …").
+_LEAD = re.compile(
+    r"^(?:\*\*|__)?((?:case stud(?:y|ies)|scenario|practi[cs]e(?: exercises?| questions?)?|exercises?|activity|"
+    r"answers?|answer (?:key|guide)|worked examples?|quiz|review questions?|try it)\b[^:\n*_]{0,60}?)"
+    r"(?:\*\*|__)?\s*[:\u2013\u2014]\s*(?:\*\*|__)?\s*(.*)$", re.I)
+LABEL_LEVEL = 7
+# A named patient or person ("Mr Silva", "Mrs. Okafor") usually means a case study; offered to the owner, not ticked.
+CASE_PERSON = re.compile(r"\b(?:Mr|Mrs|Ms|Miss|Mx)\.?\s+[A-Z][a-z]+")
 MAX_FLAGS = 60
 
 
@@ -52,13 +62,22 @@ def sections(content: str) -> list[Section]:
     heading, teaching, level, lines = "", False, 0, []
     teaching_level = 0
     for line in (content or "").splitlines():
-        m = _HEADING.match(line.strip())
-        if m:
+        stripped = line.strip()
+        m = _HEADING.match(stripped)
+        label = _LABEL.match(stripped) if not m else None
+        if label and len(label.group(1).split()) > 12:
+            label = None
+        lead = _LEAD.match(stripped) if not (m or label) else None
+        if m or label or lead:
             out.append(Section(heading, "\n".join(lines), teaching))
-            level, heading, lines = len(m.group(1)), m.group(2), []
+            if m:
+                level, heading = len(m.group(1)), m.group(2)
+            else:
+                level, heading = LABEL_LEVEL, (label or lead).group(1).strip()
+            lines = [line] if lead else []  # the label stays: it is part of the sentence
             if teaching and level > teaching_level:
                 continue  # a sub-heading inside a teaching section stays teaching material
-            teaching = bool(TEACHING_HEADING.search(heading))
+            teaching = bool(lead) or bool(TEACHING_HEADING.search(heading))
             teaching_level = level if teaching else 0
             continue
         lines.append(line)
@@ -66,15 +85,20 @@ def sections(content: str) -> list[Section]:
     return [s for s in out if s.text.strip()]
 
 
-def in_teaching_sections(content: str) -> set[str]:
-    """Claim keys of the sentences under teaching headings (for the bulk teaching-material choice in Quality
-    Control: the owner still confirms each list)."""
-    keys = set()
+def teaching_places(content: str) -> dict[str, str]:
+    """Claim key -> the teaching heading the sentence sits under (case study, exercise, answers…)."""
+    places: dict[str, str] = {}
     for section in sections(content):
         if section.teaching:
             for sentence in sentences(qc._prose(section.text)):
-                keys.add(qc.claim_key(" ".join(sentence.split())))
-    return keys
+                places.setdefault(qc.claim_key(" ".join(sentence.split())), section.heading)
+    return places
+
+
+def in_teaching_sections(content: str) -> set[str]:
+    """Claim keys of the sentences under teaching headings (for the bulk teaching-material choice in Quality
+    Control: the owner still confirms each list)."""
+    return set(teaching_places(content))
 
 
 def _fix_for(claim: qc.Claim) -> str:

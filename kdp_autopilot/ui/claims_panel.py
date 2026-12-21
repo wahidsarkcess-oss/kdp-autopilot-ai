@@ -41,6 +41,7 @@ def render_claims(ctx: AppContext, project_id: str, version_id: int) -> None:
         chapters, _, _ = og.version_texts(session, version)
         missed = qc.possible_missed_claims(chapters, [s.claim for s in statuses])
         chapter_ids = {c.title: corr.chapter_id_for(session, version, c.title) for c in chapters}
+        candidates = svc.teaching_candidates(session, version)
     st.caption("The app finds sentences with a figure, a promise, a research claim or a health statement. It never "
                "decides whether one is true: you open a trusted source, confirm it says this, and record where. "
                "Health, medical, research and science claims (and every figure in clinical material) must be "
@@ -71,6 +72,9 @@ def render_claims(ctx: AppContext, project_id: str, version_id: int) -> None:
                    "still read every fact yourself.")
     elif not open_:
         st.success("Every claim found has your verdict. Run the quality review again to update the report.")
+
+    if candidates:
+        _teaching_together(ctx, version_id, candidates)
 
     if statuses:
         query = st.text_input("Search claims", key=f"claims_q_{version_id}", placeholder="A word from the sentence")
@@ -138,6 +142,46 @@ def render_claims(ctx: AppContext, project_id: str, version_id: int) -> None:
                              svc.add_manual_claim(s, version_id, c, t, k), "Claim added.")
             if len(missed) > MISSED_SHOWN:
                 st.caption(f"Showing the first {MISSED_SHOWN}; add others with 'Add a claim the screen missed'.")
+
+
+TEACHING_NOTE = "Case-study patients, practice questions and answers: teaching material, not taught as fact"
+
+
+def _teaching_together(ctx: AppContext, version_id: int, candidates: list[svc.TeachingCandidate]) -> None:
+    ticked = sum(c.under_heading for c in candidates)
+    with st.expander(f"Case studies and exercises: record them together ({len(candidates)} found)",
+                     icon=":material/school:"):
+        st.caption("These open claims sit under a case-study, exercise, question or answers heading (ticked), or "
+                   "name a patient, which often means a case study (not ticked: read them first). Untick anything "
+                   "the reader is meant to learn as fact: that still needs a source. Each ticked sentence is "
+                   "recorded as teaching material with your note, as if you had recorded it on its own; you can "
+                   "reopen any of them later.")
+        with st.form(f"claims_tb_{version_id}"):
+            note = st.text_input("Your note for all of them", value=TEACHING_NOTE, max_chars=300,
+                                 key=f"claims_tb_note_{version_id}")
+            chosen = []
+            chapter = None
+            for c in candidates:
+                if c.status.claim.chapter != chapter:
+                    chapter = c.status.claim.chapter
+                    st.markdown(f"**{theme.md(chapter)}**")
+                where = f"under '{c.place}'" if c.place else "names a patient"
+                text = c.status.claim.text
+                label = f"{text[:220]}{'…' if len(text) > 220 else ''}  ({where})"
+                if st.checkbox(label, value=c.under_heading, key=f"claims_tb_{version_id}_{c.status.claim.key}"):
+                    chosen.append(c.status.claim.key)
+            if st.form_submit_button(f"Record the ticked sentences as teaching material ({ticked} ticked at first)",
+                                     type="primary"):
+                try:
+                    with session_scope(ctx.session_factory) as session:
+                        done, refused = svc.record_teaching_many(session, version_id, chosen, note)
+                except svc.ClaimError as exc:
+                    st.error(str(exc))
+                    return
+                message = f"{done} sentence(s) recorded as teaching material."
+                if refused:
+                    message += f" {len(refused)} could not be: " + "; ".join(r for _, r in refused[:3])
+                _flash(message)
 
 
 def _pills(status: svc.ClaimStatus, must: bool, severity: str) -> str:

@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.17.1.** All eight phases of the build specification are built,
+> **Status: v0.17.2.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -371,7 +371,13 @@ often fail the JSON checks, and a refused answer can simply be generated again.
    note saying what each is: never a sentence marked SOURCE NEEDED (or
    tracked after one was replaced) or one with research wording. Each is
    listed in the findings report with your note, the quality check says how
-   many there are, and any of them can be reopened. Questions and
+   many there are, and any of them can be reopened. **Case studies and
+   exercises: record them together** lists the open claims under a case
+   study, exercise, question or answers heading (Markdown headings, bold
+   labels such as **Case Study 1: Mr Silva**, or a paragraph starting
+   "Case study:"), ticked, and those naming a patient, not ticked. Untick
+   what the reader must learn as fact, write one note and record them in
+   one step; each follows the same rules as a single verdict. Questions and
    clock times (07:30 to 19:30) are not claims; a question with a claim word
    or figure is listed as a possible miss. Possible false positives and
    possible missed claims are shown as hints; nothing is decided for you.
@@ -884,7 +890,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (1,254 tests at v0.17.1).
+v0.13.0 and the online mode of v0.14.0 are built and tested (1,257 tests at v0.17.2).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.

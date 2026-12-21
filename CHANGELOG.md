@@ -3,6 +3,19 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.17.2: case studies and exercises in one step
+
+- Claims to verify has **Case studies and exercises: record them
+  together**. It lists the open claims under a case-study, exercise,
+  question or answers heading (ticked) and those that name a patient
+  ("Mr Silva", not ticked). The owner unticks anything taught as fact,
+  writes one note and records the rest as teaching material in one step.
+  Each goes through the single-verdict rules (never a SOURCE NEEDED
+  sentence or research wording) and gets the heading added to its note.
+- Bold labels on their own line ("**Case Study 1: Mr Silva**") and
+  paragraphs starting with a label ("Case study: …", "Practice 2: …") now
+  count as teaching headings, also for the writing check.
+
 ## v0.17.1: delete a book
 
 - Create a book has **Delete this book** under each written book (tick to

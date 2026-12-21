@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 
 from kdp_autopilot.db.models import ClaimReview, ManualClaim, ManuscriptVersion, UserSetting
 from kdp_autopilot.quality import claims as qc
+from kdp_autopilot.quality import writing_check as wc
 from kdp_autopilot.services import originality as og
 from kdp_autopilot.services.audit import record_audit
 
@@ -207,6 +208,67 @@ def record_verdict(session: Session, version_id: int, claim_key: str, verdict: s
                  entity_id=str(version.id), details={"claim": claim_key, "verdict": verdict,
                                                      "kinds": list(match.claim.kinds), "evidence": evidence_id})
     return row
+
+
+# --- case studies and exercises in one step (v0.17.2) -------------------------------------------------
+
+@dataclass(frozen=True)
+class TeachingCandidate:
+    status: ClaimStatus
+    place: str  # the heading it sits under, or "" when only a named patient suggests a case study
+    under_heading: bool  # under a case-study, exercise or answers heading (offered ticked)
+
+
+def teaching_candidates(session: Session, version: ManuscriptVersion) -> list[TeachingCandidate]:
+    """Open claims that may be recorded as teaching material and look like it: under a case-study, exercise,
+    question or answers heading, or naming a patient ("Mr Silva"). The owner reads and confirms the list."""
+    chapters, _, _ = og.version_texts(session, version)
+    clinical = is_clinical(session, version.manuscript.project_id)
+    places: dict[tuple[str, str], str] = {}
+    for chapter in chapters:
+        for key, heading in wc.teaching_places(chapter.content).items():
+            places[(chapter.title, key)] = heading
+    out = []
+    for status in claims_for_version(session, version):
+        claim = status.claim
+        if qc.settled_by(status.verdict, claim, clinical) or not qc.teaching_allowed(claim):
+            continue
+        heading = places.get((claim.chapter, claim.key))
+        if heading is not None:
+            out.append(TeachingCandidate(status, heading, True))
+        elif wc.CASE_PERSON.search(claim.text):
+            out.append(TeachingCandidate(status, "", False))
+    return out
+
+
+def record_teaching_many(session: Session, version_id: int, keys: list[str], note: str, *,
+                         actor: str = OWNER) -> tuple[int, list[tuple[str, str]]]:
+    """Record each ticked claim as teaching material with the owner's note (and the heading it sits under).
+    Every one goes through the same rules as a single verdict; a refused one is reported, not recorded."""
+    note = " ".join((note or "").split())
+    if len(note) < MIN_TEACHING_NOTE:
+        raise ClaimError("Say in a short note what these are (for example, case-study patients' observations and "
+                         "practice questions) and that the reader is not meant to learn them as fact.")
+    if not keys:
+        raise ClaimError("Tick at least one sentence.")
+    version = og.get_version(session, version_id)
+    places = {c.status.claim.key: c.place for c in teaching_candidates(session, version)}
+    done, refused = 0, []
+    for key in dict.fromkeys(keys):
+        if key not in places:
+            refused.append((key, "It is no longer an open case-study or exercise sentence in this version."))
+            continue
+        full = f"{note} (under '{places[key]}')" if places[key] else note
+        try:
+            with session.begin_nested():
+                record_verdict(session, version_id, key, TEACHING, note=full[:MAX_NOTE], actor=actor)
+        except ClaimError as exc:
+            refused.append((key, str(exc)))
+            continue
+        done += 1
+    record_audit(session, "claims_teaching_recorded_together", actor=actor, entity_type="manuscript_version",
+                 entity_id=str(version_id), details={"recorded": done, "refused": len(refused)})
+    return done, refused
 
 
 def last_manual_at(session: Session, project_id: str) -> datetime | None:
