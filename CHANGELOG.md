@@ -3,6 +3,20 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.18.2: fewer false alarms in handwriting books
+
+- "stroke" in a sentence about letters, pencils, tracing or stroke order
+  ("Every stroke has a start dot", "letter styles and stroke orders") is a
+  pen stroke, not the illness: it is no longer flagged as a health term,
+  neither as a claim nor as a possible missed claim. A sentence that also
+  speaks of the illness (brain, clot, symptoms, emergency, 999, patient,
+  risk ...) is still flagged.
+- A span of time ("Keep sessions short: 5–10 minutes is plenty") is no
+  longer called a clinical figure. Next to a medical word such a sentence
+  is still counted as a claim, as before.
+- Possible missed claims show the sentence as the reader sees it (bold
+  and lists), not with `**` marks.
+
 ## v0.18.1: delete any book
 
 - Every book can be deleted, also one approved, submitted or published on

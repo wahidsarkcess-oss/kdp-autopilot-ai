@@ -24,6 +24,6 @@ web server settings, full backups with verification and restore, deployment
 scripts and checks for Windows and iPhone access, and mobile layout checks.
 """
 
-__version__ = "0.18.1"
+__version__ = "0.18.2"
 APP_NAME = "KDP AUTOPILOT AI"
 CURRENT_PHASE = 8

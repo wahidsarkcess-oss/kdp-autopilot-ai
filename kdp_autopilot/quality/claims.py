@@ -32,7 +32,7 @@ MANUAL_KINDS = (MEDICAL, SCIENTIFIC, STATISTIC, ABSOLUTE)
 STRICT_KINDS = frozenset({MEDICAL, SCIENTIFIC, MARKED})
 MAX_CLAIMS = 400
 
-_MEDICAL_TERMS = re.compile(
+_MEDICAL_WORDS = re.compile(
     r"\b(?:dos(?:e|es|age|ing)|mg|mcg|milligrams?|medications?|medicines?|drugs?|prescri\w+|diagnos\w+|"
     r"symptoms?|disease|disorders?|infections?|antibiotics?|vaccines?|insulin|blood pressure|blood sugar|"
     r"cholesterol|heart rate|pulse|patients?|clinical|contraindicat\w+|side effects?|overdose|toxic|"
@@ -51,6 +51,42 @@ _MEDICAL_TERMS = re.compile(
     r"heart failure|malnutrition|malnourish\w*|microorganisms?|bacteria|spores|c\.? ?difficile|clostridioides|"
     r"saturations?|spo2|spo₂|news2|early warning scores?|delirium|pneumonia|blood clots?|thrombo\w+|"
     r"incontinen\w+|constipation|diarrho?ea|hydration|oedema|edema)\b", re.I)
+
+
+# "stroke" is also a pen, pencil or brush stroke. In a sentence about letters, tracing or handwriting ("Every stroke
+# has a start dot", "letter styles and stroke orders") it is not the illness, unless the sentence also speaks of
+# the illness (brain, clot, symptoms, emergency ...). Masked with the same number of characters, so the positions of
+# the other words do not move.
+_WRITING_CONTEXT = re.compile(
+    r"\b(?:letters?|pencils?|pens?|crayons?|markers?|brush(?:es)?|handwriting|alphabet|upper ?case|lower ?case|"
+    r"trac(?:e|es|ed|ing)|start dots?|stop squares?|stroke orders?|arrows?|calligraphy|paint\w*|draw\w*|"
+    r"(?:down|up|first|second|third|next|each|every|one|single|curved|straight|slanting) strokes?)\b", re.I)
+_STROKE_ILLNESS = re.compile(
+    r"\b(?:brain|clot\w*|paralys\w+|droop\w*|slurred|symptoms?|emergency|hospital|ambulance|999|911|112|"
+    r"patients?|survivors?|aphasia|tia|transient ischaemic|transient ischemic|haemorrhagic|hemorrhagic|"
+    r"ischaemic|ischemic|f\.?a\.?s\.?t\.?|blood|risk|rehabilitation|recovery)\b", re.I)
+_STROKE = re.compile(r"\bstrokes?\b", re.I)
+
+
+def _medical_sense(text: str) -> str:
+    """The text with words used in a non-medical sense blanked out (same length)."""
+    if _STROKE.search(text) and _WRITING_CONTEXT.search(text) and not _STROKE_ILLNESS.search(text):
+        text = _STROKE.sub(lambda m: "_" * len(m.group(0)), text)
+    return text
+
+
+class _MedicalTerms:
+    """_MEDICAL_WORDS, matched only where the word is used in its medical sense."""
+
+    def search(self, text: str):
+        return _MEDICAL_WORDS.search(_medical_sense(text))
+
+    def finditer(self, text: str):
+        return _MEDICAL_WORDS.finditer(_medical_sense(text))
+
+
+_MEDICAL_TERMS = _MedicalTerms()
+
 # Words for people that every care text uses: alone, they do not make a sentence a health claim the owner can't
 # dismiss (see may_dismiss).
 _ROLE_TERMS = frozenset({"nurse", "nurses", "nursing", "patient", "patients"})
@@ -265,7 +301,9 @@ def false_positive_hints(claim: Claim) -> tuple[str, ...]:
 
 
 _CLINICAL_FIGURE = re.compile(r"\b\d+(?:\.\d+)?\s?(?:mg|mcg|ml|mmhg|bpm|mmol|units?|°\s?[cf]|degrees)\b"
-                              r"|\b\d+\s?(?:to|-|–)\s?\d+\s?(?:mg|ml|mmhg|bpm|mmol|hours?|minutes?)\b", re.I)
+                              r"|\b\d+\s?(?:to|-|–)\s?\d+\s?(?:mg|ml|mmhg|bpm|mmol)\b", re.I)
+# No spans of time here ("5–10 minutes"): next to a medical word such a sentence is already counted as a claim, and
+# without one it is a practice time or a recipe ("Keep sessions short: 5–10 minutes is plenty"), not a clinical one.
 _PLAIN_FACT = re.compile(r"\b(?:is|are) (?:safe|unsafe|dangerous|harmless|effective|proven|recommended)\b"
                          r"|\b(?:safe|effective) (?:for|in|during)\b", re.I)
 # A first-aid or care instruction worded as a plain imperative ("Lie the person on their side ...", "Keep the arm

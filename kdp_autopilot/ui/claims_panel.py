@@ -133,7 +133,7 @@ def render_claims(ctx: AppContext, project_id: str, version_id: int) -> None:
                        "and cite, reword or leave it, or track it as a claim.")
             for index, (chapter_title, text, reason) in enumerate(missed[:MISSED_SHOWN]):
                 st.html(f'<div class="kdp-muted">{theme.esc(chapter_title)} · {theme.esc(reason)}</div>')
-                st.markdown(f"> {theme.md(text)}")
+                st.markdown(f"> {theme.no_images(text)}")  # the sentence as the reader sees it
                 with st.form(f"claim_track_{version_id}_{index}"):
                     t_kinds = st.multiselect("Claim type", list(qc.MANUAL_KINDS), format_func=qc.KIND_LABELS.get,
                                              key=f"claim_track_k_{version_id}_{index}")
