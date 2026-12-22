@@ -69,8 +69,10 @@ TASK_LABELS = {
 }
 # Where each task has an OpenRouter button in this version. Tasks not listed keep using copy and paste.
 TASK_USED_IN = {
-    Task.BOOK_PLANNING: "Create a book, step 2 (plan the book)",
-    Task.WRITING: "Create a book, steps 3 and 4 (write chapters, write failed chapters again)",
+    Task.BOOK_PLANNING: "Create a book, step 2 (plan the book); Book Factory (concepts, titles, reader, table of "
+                        "contents, chapter briefs)",
+    Task.WRITING: "Create a book, steps 3 and 4 (write chapters, write failed chapters again); Book Factory "
+                  "(chapters)",
     Task.EDITING: "Writing check (fix flagged sentences), in Create a book and Quality Control",
     Task.MARKETING: "KDP Listing Builder (draft the description, keywords and categories)",
 }
@@ -373,7 +375,7 @@ def _check_result(result: GenerationResult, planned: Plan, catalogue: Catalogue)
     if planned.free and result.cost_microusd > 0:
         warnings.append(f"OpenRouter reported a cost of ${money(Decimal(result.cost_microusd) / MICRO)} for a "
                         "request sent as free. It is recorded; check your OpenRouter account.")
-    if planned.free and planned.model == FREE_ROUTER and used and not used.endswith(":free") \
+    if planned.free and planned.model == FREE_ROUTER and used and used != FREE_ROUTER and not used.endswith(":free") \
             and not (catalogue.get(used) and catalogue.get(used).is_free):  # type: ignore[union-attr]
         warnings.append(f"The free router used '{used}', which the model list does not show as free.")
     if result.details.get("truncated"):

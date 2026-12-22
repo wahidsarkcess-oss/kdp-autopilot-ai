@@ -526,3 +526,10 @@ def test_create_a_book_offers_openrouter_only_when_ready_and_runs_through_the_sa
         records = s.scalars(select(GenerationRecord)).all()
     assert [h.task for h in hist] == ["Writing", "Book planning"] and all(h.status == "ok" for h in hist)
     assert {r.provider for r in records} == {"openrouter"}
+
+
+def test_a_reply_naming_the_free_router_itself_is_not_flagged(tmp_path, session_factory):
+    set_prefs(session_factory)
+    out = orr.generate(session_factory, settings_with(tmp_path), orr.Task.WRITING, REQ,
+                       transport=FakeOpenRouter(model=orc.FREE_ROUTER))
+    assert out.warnings == ()
