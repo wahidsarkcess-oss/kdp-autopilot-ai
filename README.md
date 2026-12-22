@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.19.0.** All eight phases of the build specification are built,
+> **Status: v0.19.1.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -79,11 +79,14 @@ free.
    is on by default and the default model is `openrouter/free`, which picks
    a free model.
 3. Press **Refresh the model list** to choose a model for each task (book
-   planning, writing, editing; market research, marketing, quality control
+   planning, writing, editing, marketing; market research, quality control
    and claims assistance can be set too, for later).
 4. In **Create a book**, "Who writes the text?" now offers OpenRouter. Press
    the button to plan the book or write the next chapter; in the writing
-   check, "Or let OpenRouter write the fixes" fills in the fixes.
+   check, "Or let OpenRouter write the fixes" fills in the fixes. In the
+   **KDP Listing Builder**, "Draft the description, keywords and
+   categories with OpenRouter" fills those three fields from the approved
+   text; you check them, tick that the description is accurate and save.
 
 The answer goes through the same checks as a pasted answer. AI never
 approves, verifies a claim, settles an originality finding, publishes or
@@ -978,7 +981,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (1,327 tests at v0.19.0).
+v0.13.0 and the online mode of v0.14.0 are built and tested (1,338 tests at v0.19.1).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.

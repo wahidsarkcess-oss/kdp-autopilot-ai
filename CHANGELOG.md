@@ -3,6 +3,18 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.19.1: listing drafts from OpenRouter
+
+- KDP Listing Builder: "Draft the description, keywords and categories with
+  OpenRouter" (the Marketing model). It reads the approved text's title,
+  reader, chapter titles and the start of each chapter, and fills those
+  three fields only. Keywords over the length limit, duplicates and extra
+  keywords or categories are left out with a note.
+- The owner still reads, edits, ticks that the description is accurate and
+  saves; the model's draft never ticks that box, and every listing check
+  runs on save. It never adds sales, rankings, reviews or awards, and the
+  app cannot check that a category exists on KDP.
+
 ## v0.19.0: OpenRouter AI Model Manager
 
 - Optional OpenRouter support through its OpenAI-compatible API, with the

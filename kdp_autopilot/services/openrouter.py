@@ -72,6 +72,7 @@ TASK_USED_IN = {
     Task.BOOK_PLANNING: "Create a book, step 2 (plan the book)",
     Task.WRITING: "Create a book, steps 3 and 4 (write chapters, write failed chapters again)",
     Task.EDITING: "Writing check (fix flagged sentences), in Create a book and Quality Control",
+    Task.MARKETING: "KDP Listing Builder (draft the description, keywords and categories)",
 }
 
 

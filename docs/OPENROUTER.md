@@ -69,8 +69,10 @@ That risk was not taken. Instead:
 
 ## 5. What is not wired yet
 
-Market research, marketing, quality control and claims assistance can each be given a model, but have no
-OpenRouter button in this version: they keep using copy and paste. The Book Factory stage pipeline is also
+Market research, quality control and claims assistance can each be given a model, but have no OpenRouter
+button yet: they keep using copy and paste. Marketing got one in v0.19.1: the KDP Listing Builder drafts the
+description, keywords and categories (`services/listing_ai.py`); the draft only fills the form, the owner's
+"describes this book accurately" box is never ticked by it, and the listing checks run on save. The Book Factory stage pipeline is also
 unchanged.
 
 ## 6. Validation
