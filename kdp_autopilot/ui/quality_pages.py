@@ -283,6 +283,10 @@ def render_quality_control(ctx: AppContext) -> None:
         from kdp_autopilot.ui.proofread_panel import render_proofread
 
         render_proofread(ctx, version_id, prefix=f"qc_pf_{version_id}")
+        st.divider()
+        from kdp_autopilot.ui.lengthen_panel import render_lengthen
+
+        render_lengthen(ctx, version_id, prefix=f"qc_ln_{version_id}")
     with declaration_tab:
         _declaration(ctx, project_id)
     with citations_tab:

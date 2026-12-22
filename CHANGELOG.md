@@ -3,6 +3,20 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.19.5: make a short chapter longer
+
+- Quality Control > Fix and proofread: "Make a short chapter longer" lists
+  chapters shorter than the others (shortest first) with the length to aim
+  for: 90% of the typical chapter, or the chapter's own target if larger.
+- "Make this chapter longer with OpenRouter" (Writing model), or copy and
+  paste with Claude. The prompt gives the chapter, its brief and the
+  readers' ages, and says to keep every existing paragraph word for word,
+  match the format and spelling, and add no quotations, facts or claims.
+- An answer that drops or changes an existing paragraph, is not longer, or
+  is not a chapter is refused. A good one becomes one proposed correction:
+  accept it in Corrections and apply it as a new version, then approve
+  that version again.
+
 ## v0.19.4: UK spelling, long sentences shown, quotations decided together
 
 - Spelling: a UK spelling whose US form is a known word (colour, centre,
