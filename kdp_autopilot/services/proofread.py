@@ -32,7 +32,8 @@ SYSTEM = (
     "You are a careful proofreader. Fix only real spelling, grammar and punctuation mistakes. Keep the author's "
     "words, meaning, tone, facts, numbers, names, sources and formatting. Do not add or remove content. In "
     "handwriting, phonics and alphabet books, single letters, letter names, letter rows (like 'a a a' or 'z z') "
-    "and tracing lines are intentional: leave them. Answer with one JSON object and nothing else."
+    "and tracing lines are intentional: leave them. Keep the book's spelling: UK spellings (colour, centre, "
+    "recognise, practise) stay UK and US spellings stay US. Answer with one JSON object and nothing else."
 )
 
 

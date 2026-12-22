@@ -113,3 +113,14 @@ def record_decision(session: Session, version_id: int, quote_key: str, dispositi
                  entity_id=str(version.id), details={"quote": quote_key, "disposition": disposition,
                                                      "category": match.quote.category, "words": match.quote.words})
     return row
+
+
+def mark_own_wording(session: Session, version_id: int, quote_keys, *, actor: str = OWNER) -> int:
+    """Record "Original wording (my own words)" for each listed quotation that has no decision yet, after the owner
+    confirmed it for all of them at once. Quotations already decided are left as they are. Returns how many."""
+    version = og.get_version(session, version_id)
+    wanted = set(quote_keys)
+    open_ones = [q for q in quotations_for_version(session, version) if q.quote.key in wanted and q.disposition is None]
+    for status in open_ones:
+        record_decision(session, version_id, status.quote.key, ORIGINAL, actor=actor)
+    return len(open_ones)

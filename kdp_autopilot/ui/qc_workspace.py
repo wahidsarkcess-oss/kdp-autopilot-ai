@@ -108,6 +108,22 @@ def render_quotations(ctx: AppContext, project_id: str, version_id: int) -> None
               and (chapter == ALL or s.quote.chapter == chapter)]
     if not chosen:
         st.info("Nothing to show with these filters.")
+    open_shown = [s.quote.key for s in chosen if s.disposition is None and s.quote.needs_decision]
+    if len(open_shown) > 1:
+        with st.expander(f"Mark all {len(open_shown)} shown as my own wording", icon=":material/done_all:"):
+            st.caption("For books whose quotes are your own text, such as activity prompts, page instructions or "
+                       "speech you wrote. Read the list first: anything copied from another book, song, poem or "
+                       "person needs its own decision instead. Use the Chapter filter to do one chapter at a time.")
+            with st.form(f"quote_bulk_{version_id}"):
+                sure = st.checkbox(f"I confirm all {len(open_shown)} quotations shown below are original wording "
+                                   "written for this book (by me, or by the AI I used), not copied from anywhere.",
+                                   key=f"quote_bulk_ok_{version_id}")
+                if st.form_submit_button("Mark them as my own wording", type="primary"):
+                    if not sure:
+                        st.error("Tick the confirmation first.")
+                    else:
+                        _run(ctx, lambda s, keys=tuple(open_shown): quotes_svc.mark_own_wording(s, version_id, keys),
+                             f"{len(open_shown)} quotation(s) marked as your own wording.")
     options = [d for d in quotes_svc.DISPOSITION_LABELS if d != quotes_svc.REOPENED]
     for status in chosen:
         q = status.quote

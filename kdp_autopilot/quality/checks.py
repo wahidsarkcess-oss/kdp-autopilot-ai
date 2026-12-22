@@ -214,17 +214,18 @@ def check_grammar(data: QualityInput) -> QualityCheck:
         issues.append(f"Space before punctuation: '{m.group(0).strip()}'")
     for m in _MULTI_PUNCT.finditer(prose):
         issues.append(f"Repeated punctuation: '{m.group(0)}'")
-    long_sentences = 0
+    long_sentences: list[str] = []
     for sentence in sentences(prose):
         stripped = sentence.lstrip("\"'“‘(")
         if stripped and stripped[0].isalpha() and stripped[0].islower():
             issues.append(f"Sentence starts in lower case: '{sentence[:50]}'")
         if len(words(sentence)) > LONG_SENTENCE_WORDS:
-            long_sentences += 1
+            long_sentences.append(sentence)
         if sentence.count("(") != sentence.count(")"):
             issues.append(f"Unbalanced brackets: '{sentence[:50]}'")
     if long_sentences:
-        issues.append(f"{long_sentences} sentence(s) longer than {LONG_SENTENCE_WORDS} words")
+        issues.append(f"{len(long_sentences)} sentence(s) longer than {LONG_SENTENCE_WORDS} words")
+        issues += [f"Long sentence ({len(words(x))} words): '{' '.join(x.split()[:12])} …'" for x in long_sentences[:5]]
     note = " Basic rule checks only; this is not a full grammar review."
     if not issues:
         return _c("grammar", "Grammar", CheckStatus.PASS, "No rule-based grammar problems found." + note)
@@ -235,6 +236,30 @@ def check_grammar(data: QualityInput) -> QualityCheck:
 def _spellchecker():
     from spellchecker import SpellChecker  # pure-Python, offline dictionary (US English)
     return SpellChecker(language="en")
+
+
+# UK spellings (v0.19.4): a word the US dictionary does not know is accepted as a UK spelling when its US form is
+# known (colour/color, centre/center, recognise/recognize, travelled/traveled, catalogue/catalog, analyse/analyze).
+_UK_RULES = ((re.compile(r"our"), "or"), (re.compile(r"is(e|es|ed|ing|ation|ations)$"), r"iz\1"),
+             (re.compile(r"ys(e|es|ed|ing)$"), r"yz\1"), (re.compile(r"tre(s|d)?$"), r"ter\1"),
+             (re.compile(r"ll(ed|ing|er|ers)$"), r"l\1"), (re.compile(r"ogue(s)?$"), r"og\1"),
+             (re.compile(r"^mould"), "mold"), (re.compile(r"ence$"), "ense"), (re.compile(r"amme(s)?$"), r"am\1"))
+# Sound words common in children's books, which no dictionary lists.
+SOUND_WORDS = frozenset({"boing", "vroom", "whoosh", "zoom", "choo", "chug", "splish", "oink", "baa", "moo", "tweet",
+                         "neigh", "hiss", "zzz", "brrr", "brr", "yay", "woohoo", "whee", "wheee", "ribbit", "tick",
+                         "tock", "tok", "beep", "honk", "toot", "squeak", "plop", "boop", "kaboom", "yippee"})
+
+
+def uk_spelling(word: str, known) -> str | None:
+    """The US form of a UK spelling, if ``word`` is one and the US form is a known word; else None."""
+    for pattern, repl in _UK_RULES:
+        us = pattern.sub(repl, word)
+        if us != word and known(us):
+            return us
+    us = word
+    for pattern, repl in _UK_RULES:
+        us = pattern.sub(repl, us)
+    return us if us != word and known(us) else None
 
 
 def check_spelling(data: QualityInput) -> QualityCheck:
@@ -255,14 +280,20 @@ def check_spelling(data: QualityInput) -> QualityCheck:
             part = part.strip("'")
             if len(part) > 2 and "'" not in part and part not in allow:
                 candidates.append(part)
-    unknown = checker.unknown(set(candidates))
+    unknown = {w for w in checker.unknown(set(candidates)) if w not in SOUND_WORDS}
+    uk = {w for w in unknown if uk_spelling(w, lambda x: not checker.unknown([x]))}
+    unknown -= uk
+    uk_note = ()
+    if uk:
+        uk_note = (f"UK spellings, accepted: {', '.join(sorted(uk)[:10])}. Fine for UK readers; change them if the "
+                   "book is for US readers.",)
     if not unknown:
         return _c("spelling", "Spelling", CheckStatus.PASS,
-                  f"No unknown words among {len(tokens):,} (US English dictionary; names are skipped).")
+                  f"No unknown words among {len(tokens):,} (US and UK English; names are skipped).", uk_note)
     counts = Counter(c for c in candidates if c in unknown)
     rate = sum(counts.values()) / len(tokens)
     listed = [f"{w} ({n}x)" + (f" → {checker.correction(w)}?" if checker.correction(w) not in (None, w) else "")
-              for w, n in counts.most_common(15)]
+              for w, n in counts.most_common(15)] + list(uk_note)
     status = CheckStatus.FAIL if rate > 0.03 else CheckStatus.WARNING
     return _c("spelling", "Spelling", status,
               f"{len(unknown)} unknown word(s), {rate:.1%} of all words. Add correct terms to your spelling list.",
@@ -446,6 +477,16 @@ _VARIANTS = (("email", "e-mail"), ("online", "on-line"), ("website", "web site")
              ("wifi", "wi-fi"), ("okay", "ok"), ("healthcare", "health care"))
 
 
+def _uses(text: str, word: str) -> bool:
+    return re.search(rf"(?<![\w-]){re.escape(word)}(?![\w-])", text) is not None
+
+
+def _uk_book(text: str) -> bool:
+    """More UK spellings than US ones among the watched pairs (practice/practise left out)."""
+    pairs = [p for p in _SPELLING_PAIRS if p != ("practice", "practise")]
+    return sum(_uses(text, uk) for _, uk in pairs) > sum(_uses(text, us) for us, _ in pairs)
+
+
 def check_consistency(data: QualityInput) -> QualityCheck:
     """Consistency across chapters (Book Factory stage 10)."""
     name = "Consistency across chapters"
@@ -463,6 +504,8 @@ def check_consistency(data: QualityInput) -> QualityCheck:
             issues.append(f"Heading '{heading[:60]}' does not match the contents entry '{c.title}'")
     text = normalize(_all_text(data))
     for pair in _SPELLING_PAIRS + _VARIANTS:
+        if pair == ("practice", "practise") and _uk_book(text):
+            continue  # UK English: "practice" is the noun and "practise" the verb, so both are right
         used = [p for p in pair if re.search(rf"(?<![\w-]){re.escape(p)}(?![\w-])", text)]
         if len(used) > 1:
             issues.append("Mixed spellings: " + " / ".join(used))
