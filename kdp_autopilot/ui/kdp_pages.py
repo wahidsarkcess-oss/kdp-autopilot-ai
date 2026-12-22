@@ -14,7 +14,7 @@ import streamlit as st
 from pydantic import ValidationError
 
 from kdp_autopilot import cloud_sync
-from kdp_autopilot.db.models import Project
+from kdp_autopilot.db.models import ManuscriptVersion, Project
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.domain.enums import (
     AI_DISCLOSURE_SHORT,
@@ -28,6 +28,8 @@ from kdp_autopilot.domain.enums import (
 from kdp_autopilot.listing.model import RIGHTS_CHECKLIST, ListingData, ai_checklist
 from kdp_autopilot.services import book_factory as bf
 from kdp_autopilot.services import listing as lst
+from kdp_autopilot.services import listing_ai
+from kdp_autopilot.services import openrouter as orr
 from kdp_autopilot.services import owner_auth as auth
 from kdp_autopilot.services import publishing as pub
 from kdp_autopilot.services import rules_age as ra
@@ -36,6 +38,7 @@ from kdp_autopilot.ui import coloring_kdp_pages as ckp
 from kdp_autopilot.ui.pages import STATUS_BADGE
 from kdp_autopilot.ui.research_pages import _flash, _show_flash, _validation_message
 from kdp_autopilot.ui.rules_panel import rules_freshness
+from kdp_autopilot.ui import openrouter_panel as orp
 from kdp_autopilot.ui import theme
 
 TOKEN_KEY = "owner_session_token"
@@ -99,6 +102,7 @@ def render_listing_builder(ctx: AppContext) -> None:
         with session_scope(ctx.session_factory) as session:
             version = lst.approved_version(session, project_id)
             version_label = f"Version {version.version_no} · {version.word_count:,} words"
+            version_id = version.id
             row = lst.listing_for_version(session, version.id)
             saved = None if row is None else {
                 "data": lst.listing_data(row), "no": row.listing_no, "checks": lst.listing_checks(row),
@@ -125,7 +129,16 @@ def render_listing_builder(ctx: AppContext) -> None:
         with st.expander("Where the draft came from", expanded=saved is None):
             for note in draft.notes:
                 st.markdown(f"- {theme.no_images(note)}")
-    seed = f"{project_id}_{st.session_state.get(reset_key, 0)}_{saved['no'] if saved else 0}"
+    ai_key = f"lb_ai_{project_id}"
+    if orp.is_ready(ctx):
+        _ai_draft(ctx, project_id, version_id, rules, ai_key)
+    suggestion = st.session_state.get(ai_key)
+    if suggestion is not None:
+        # The model's draft fills these three fields only; the owner must confirm the description again.
+        start = start.model_copy(update={"description": suggestion.description, "keywords": suggestion.keywords,
+                                         "categories": suggestion.categories, "description_confirmed": False})
+    seed = (f"{project_id}_{st.session_state.get(reset_key, 0)}_{saved['no'] if saved else 0}"
+            f"_{st.session_state.get(ai_key + '_n', 0)}")
     _listing_form(ctx, project_id, start, context, rules, seed)
     if saved:
         st.subheader(f"Checks for listing {saved['no']}")
@@ -220,7 +233,41 @@ def _listing_form(ctx: AppContext, project_id: str, start: ListingData, context,
         st.error(str(exc))
         return
     st.session_state.pop(f"lb_fresh_{project_id}", None)
+    st.session_state.pop(f"lb_ai_{project_id}", None)
     _flash(f"Listing {number} saved: {status}. Run the quality checks again so they use it.")
+
+
+def _ai_draft(ctx: AppContext, project_id: str, version_id: int, rules, ai_key: str) -> None:
+    """Draft the description, keywords and categories with OpenRouter (v0.19.1). The draft only fills the form."""
+    suggestion = st.session_state.get(ai_key)
+    with st.expander("Draft the description, keywords and categories with OpenRouter",
+                     icon=":material/smart_toy:", expanded=suggestion is not None):
+        st.caption("OpenRouter reads the approved text (title, reader, chapter titles and the start of each "
+                   "chapter) and drafts these three fields below. Read and change them, tick that the description "
+                   "is accurate, then save: the listing checks run as for a listing you typed. It never adds sales, "
+                   "rankings, reviews or awards, and cannot check that a category exists on KDP.")
+        if suggestion is not None:
+            st.success("The OpenRouter draft is in the form below. Nothing is saved until you press 'Check and "
+                       "save listing'.")
+            for note in suggestion.notes:
+                st.warning(theme.no_images(note))
+            if st.button("Remove the OpenRouter draft", key="lb_ai_clear"):
+                st.session_state.pop(ai_key, None)
+                st.session_state[ai_key + "_n"] = st.session_state.get(ai_key + "_n", 0) + 1
+                st.rerun()
+        with session_scope(ctx.session_factory) as session:
+            request = listing_ai.request_for(session, session.get(ManuscriptVersion, version_id), rules)
+        outcome = orp.render_run(ctx, orr.Task.MARKETING, request, key="lb_openrouter",
+                                 label="Draft the listing with OpenRouter")
+        if outcome is None:
+            return
+        try:
+            st.session_state[ai_key] = listing_ai.parse(outcome.result.text, rules)
+        except listing_ai.ListingError as exc:
+            st.error(str(exc))
+            return
+        st.session_state[ai_key + "_n"] = st.session_state.get(ai_key + "_n", 0) + 1
+        st.rerun()
 
 
 def _rules_editor(ctx: AppContext) -> None:
