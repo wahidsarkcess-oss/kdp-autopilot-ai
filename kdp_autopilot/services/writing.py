@@ -121,9 +121,12 @@ def fix_request(session: Session, project_id: str, chapter_id: int, *, version_i
 
 
 def apply_fix_answer(session: Session, project_id: str, chapter_id: int, sentences: tuple[str, ...], answer: str,
-                     *, version_id: int | None = None, actor: str = OWNER) -> FixResult:
+                     *, version_id: int | None = None, actor: str = OWNER, tool: str = "Claude") -> FixResult:
     """Put Claude's fixes in: as a new revision of a draft chapter, or as proposed corrections to an approved
-    version. Refused if the chapter changed since the prompt was made (the numbers would point elsewhere)."""
+    version. Refused if the chapter changed since the prompt was made (the numbers would point elsewhere).
+
+    ``tool`` names who wrote the fixes ("Claude" for a pasted answer, "OpenRouter (<model>)" for v0.19); either way
+    the fixed text counts as AI-written."""
     if not (answer or "").strip():
         raise WritingCheckError("Paste Claude's answer first; the box is empty.")
     title, text, flags = _one(session, project_id, chapter_id, version_id)
@@ -146,8 +149,9 @@ def apply_fix_answer(session: Session, project_id: str, chapter_id: int, sentenc
         result.problems += problems
         if new_text == text:
             raise WritingCheckError(" ".join(result.problems) or "Nothing changed.")
-        ms.add_revision(session, chapter_id, new_text, source=RevisionSource.MANUAL_CLAUDE,
-                        note=f"Writing check: {len(fixes.replacements)} sentence(s) fixed by Claude", actor=actor)
+        source = RevisionSource.MANUAL_CLAUDE if tool == "Claude" else RevisionSource.OLLAMA  # see bf._SOURCE_FOR
+        ms.add_revision(session, chapter_id, new_text, source=source,
+                        note=f"Writing check: {len(fixes.replacements)} sentence(s) fixed by {tool}"[:500], actor=actor)
         result.changed = len(fixes.replacements) - len(problems)
         result.remaining = len(wc.review(new_text, clinical=claims_svc.is_clinical(session, project_id)))
     else:
@@ -162,7 +166,7 @@ def apply_fix_answer(session: Session, project_id: str, chapter_id: int, sentenc
             try:
                 row = corr.propose(session, version_id, chapter_id, matches[0].group(0), new,
                                    kind="CITATION" if flag.marked else "CLAIM",
-                                   summary=f"Writing check fix from Claude: {flag.reason}"[:500], actor=actor)
+                                   summary=f"Writing check fix from {tool}: {flag.reason}"[:500], actor=actor)
             except corr.CorrectionError as exc:
                 result.problems.append(f"FIX {n}: {exc}")
                 continue
@@ -171,5 +175,5 @@ def apply_fix_answer(session: Session, project_id: str, chapter_id: int, sentenc
     record_audit(session, "writing_check_fixes_applied", actor=actor, entity_type="chapter", entity_id=str(chapter_id),
                  details={"chapter": title[:200], "flags": len(flags), "changed": result.changed,
                           "kept": result.kept, "deleted": result.deleted, "version": version_id,
-                          "corrections": result.corrections})
+                          "corrections": result.corrections, "tool": tool[:120]})
     return result

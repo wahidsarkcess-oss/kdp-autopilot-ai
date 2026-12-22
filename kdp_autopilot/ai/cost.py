@@ -76,7 +76,7 @@ def authorize(
 
 def record_usage(session: Session, result: GenerationResult, operation: str) -> AIUsage:
     """Add one ledger row. Local providers are recorded with zero cost."""
-    external = result.provider == ProviderKind.EXTERNAL_API
+    external = result.provider in (ProviderKind.EXTERNAL_API, ProviderKind.OPENROUTER)
     if not external and result.cost_microusd:
         raise ValueError("A local provider cannot have a cost")
     row = AIUsage(

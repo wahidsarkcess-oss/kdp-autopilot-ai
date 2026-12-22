@@ -18,7 +18,9 @@ from kdp_autopilot.services import production as prod
 from kdp_autopilot.services import quality as qc
 from kdp_autopilot.services import quick_book as qb
 from kdp_autopilot.services import templates as tpl
+from kdp_autopilot.services import openrouter as orr
 from kdp_autopilot.services.bootstrap import AppContext
+from kdp_autopilot.ui import openrouter_panel as orp
 from kdp_autopilot.ui import theme
 from kdp_autopilot.ui.drafts import draft_text_area, forget
 from kdp_autopilot.ui.factory_pages import _provider
@@ -27,10 +29,11 @@ from kdp_autopilot.ui.workflow_panel import render_workflow
 from kdp_autopilot.ui.writing_panel import render_writing_check
 
 NEW_BOOK = "__new__"
-MANUAL, OLLAMA = ProviderKind.MANUAL_CLAUDE, ProviderKind.OLLAMA
+MANUAL, OLLAMA, OPENROUTER = ProviderKind.MANUAL_CLAUDE, ProviderKind.OLLAMA, ProviderKind.OPENROUTER
 HOW_LABELS = {
     MANUAL: "Claude, by copy and paste (free, no API)",
     OLLAMA: "Ollama on this computer (free, runs by itself)",
+    OPENROUTER: "OpenRouter (free models first)",
 }
 INTRO = ("Make a whole book in six steps. Each step has one thing to do. With Claude you copy a prompt into "
          "claude.ai, then paste the answer back here. Nothing is uploaded to Amazon: you publish on KDP yourself "
@@ -145,9 +148,12 @@ def _steps(current: int) -> None:
     st.divider()
 
 
-def _how(key: str) -> ProviderKind:
-    choice = st.radio("Who writes the text?", [MANUAL, OLLAMA], format_func=HOW_LABELS.get, horizontal=True,
-                      key=key)
+def _how(ctx: AppContext, key: str) -> ProviderKind:
+    options = [MANUAL, OLLAMA] + ([OPENROUTER] if orp.is_ready(ctx) else [])
+    choice = st.radio("Who writes the text?", options, format_func=HOW_LABELS.get, horizontal=True, key=key)
+    if choice == OPENROUTER:
+        st.caption("OpenRouter writes the answer when you press the button; it goes through the same checks as a "
+                   "pasted answer. Free models are used unless you allowed paid requests in Settings > AI models.")
     if choice == OLLAMA:
         st.caption("Ollama must be installed and running on this computer, with a model chosen in Book Factory > "
                    "AI provider settings. Small local models write weaker books than Claude.")
@@ -237,7 +243,7 @@ def _step_plan(ctx: AppContext, project_id: str) -> None:
     preset = qb.length_preset(length)
     options = qb.PlanOptions(chapters=preset.chapters, words_per_chapter=preset.words,
                              book_type=book_type, notes=notes, template=template)
-    how = _how("cb_how_plan")
+    how = _how(ctx, "cb_how_plan")
     try:
         with session_scope(ctx.session_factory) as session:
             request = qb.plan_request(session, project_id, options)
@@ -247,6 +253,13 @@ def _step_plan(ctx: AppContext, project_id: str) -> None:
     if how == OLLAMA:
         if st.button("Plan the book with Ollama", type="primary", key="cb_plan_ollama"):
             _plan_with_ollama(ctx, project_id, request, options)
+        return
+    if how == OPENROUTER:
+        outcome = orp.render_run(ctx, orr.Task.BOOK_PLANNING, request, key="cb_plan_openrouter",
+                                 label="Plan the book with OpenRouter")
+        if outcome is not None:
+            _save_plan(ctx, project_id, request, outcome.result.text, options, provider=OPENROUTER,
+                       model=outcome.result.model)
         return
     st.markdown("**Copy this prompt into Claude**")
     st.caption(COPY_HELP)
@@ -325,10 +338,13 @@ def _step_write(ctx: AppContext, project_id: str, progress: qb.BookProgress) -> 
             return
     if progress.chapters_written and not _checked_before_next(ctx, project_id):
         return
-    how = _how("cb_how_write")
+    how = _how(ctx, "cb_how_write")
     with session_scope(ctx.session_factory) as session:
         target = max((c.target_words or 0) for c in bf.get_project(session, project_id).manuscript.chapters)
     left = len(progress.unwritten)
+    if how == OPENROUTER:
+        _write_with_openrouter(ctx, project_id, left)
+        return
     if how == OLLAMA:
         st.caption(f"{left} chapter(s) left. Ollama writes them one after another; keep this page open.")
         if st.button(f"Write the {left} remaining chapter(s) with Ollama", type="primary", key="cb_write_ollama"):
@@ -414,6 +430,29 @@ def _write_with_ollama(ctx: AppContext, project_id: str, left: int) -> None:
     st.rerun()
 
 
+def _write_with_openrouter(ctx: AppContext, project_id: str, left: int) -> None:
+    """One chapter per press, so every request (and every paid one) is the owner's own decision."""
+    with session_scope(ctx.session_factory) as session:
+        ids = qb.next_chapter_ids(session, project_id, 1)
+        if not ids:
+            return
+        request = qb.chapters_request(session, project_id, ids)
+    st.caption(f"{left} chapter(s) left. OpenRouter writes one chapter each time you press the button.")
+    outcome = orp.render_run(ctx, orr.Task.WRITING, request, key="cb_write_openrouter",
+                             label="Write the next chapter with OpenRouter")
+    if outcome is None:
+        return
+    try:
+        with session_scope(ctx.session_factory) as session:
+            batch = qb.apply_chapters(session, project_id, ids, request, outcome.result.text, provider=OPENROUTER,
+                                      model=outcome.result.model)
+    except (qb.QuickBookError, bf.FactoryError, ms.ManuscriptError) as exc:
+        st.error(f"Nothing was saved. {exc}")
+        return
+    st.session_state["cb_batch"] = batch
+    st.rerun()
+
+
 class ChapterTotals:
     def __init__(self) -> None:
         self.result = qb.ChapterBatchResult()
@@ -484,6 +523,22 @@ def _redo_chapters(ctx: AppContext, project_id: str, problems: list[tuple[int, s
     ids = [cid for cid, _, _ in problems][:count]
     with session_scope(ctx.session_factory) as session:
         request = qb.chapters_request(session, project_id, ids, redo=redo)
+    if orp.is_ready(ctx):
+        with st.expander("Or let OpenRouter write the first of these chapters again", icon=":material/smart_toy:"):
+            with session_scope(ctx.session_factory) as session:
+                one = qb.chapters_request(session, project_id, ids[:1], redo=redo)
+            outcome = orp.render_run(ctx, orr.Task.WRITING, one, key="cb_redo_openrouter",
+                                     label="Write it again with OpenRouter")
+            if outcome is not None:
+                try:
+                    with session_scope(ctx.session_factory) as session:
+                        result = qb.apply_chapters(session, project_id, ids[:1], one, outcome.result.text,
+                                                   provider=OPENROUTER, model=outcome.result.model, replace=True)
+                except (qb.QuickBookError, bf.FactoryError, ms.ManuscriptError) as exc:
+                    st.error(f"Nothing was saved. {exc}")
+                else:
+                    st.session_state["cb_batch"] = result
+                    st.rerun()
     st.caption(COPY_HELP + " The new text replaces the old text of these chapters.")
     st.code(request.prompt, language=None, wrap_lines=True, height=220)
     answer = draft_text_area(ctx, "Paste Claude's new answer here", key="cb_redo_answer",

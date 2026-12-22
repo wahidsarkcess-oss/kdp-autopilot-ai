@@ -9,12 +9,17 @@ from __future__ import annotations
 
 import streamlit as st
 
+from kdp_autopilot.ai.base import GenerationRequest
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.services import manuscripts as ms
+from kdp_autopilot.services import openrouter as orr
 from kdp_autopilot.services import writing
 from kdp_autopilot.services.bootstrap import AppContext
+from kdp_autopilot.ui import openrouter_panel as orp
 from kdp_autopilot.ui import theme
 
+FIX_SYSTEM = ("You fix flagged sentences in a book chapter. Follow the instructions exactly and answer only in the "
+              "format they ask for. Never invent a source, citation, study, author, date or figure.")
 COPY_FIX = ("Copy this prompt (the copy button is at its top right), paste it into Claude, then paste Claude's whole "
             "answer below.")
 
@@ -50,6 +55,14 @@ def render_writing_check(ctx: AppContext, project_id: str, *, version_id: int | 
     with session_scope(ctx.session_factory) as session:
         request = writing.fix_request(session, project_id, chapter_id, version_id=version_id)
     st.session_state[sent_key] = request.sentences
+    if orp.is_ready(ctx):
+        with st.expander("Or let OpenRouter write the fixes", icon=":material/smart_toy:"):
+            outcome = orp.render_run(ctx, orr.Task.EDITING,
+                                     GenerationRequest("writing_check_fix", FIX_SYSTEM, request.prompt),
+                                     key=f"{prefix}_or_{chapter_id}", label="Ask OpenRouter for the fixes")
+            if outcome is not None:
+                _apply(ctx, project_id, chapter_id, chosen.title, request.sentences, outcome.result.text,
+                       version_id, prefix, tool=f"OpenRouter ({outcome.result.model})")
     st.caption(COPY_FIX)
     st.code(request.prompt, language=None, wrap_lines=True, height=200)
     box = f"{prefix}_answer_{chapter_id}"
@@ -57,24 +70,29 @@ def render_writing_check(ctx: AppContext, project_id: str, *, version_id: int | 
                           help="Claude answers with one line per sentence: 'FIX 1: …', 'FIX 2: …'.")
     label = "Put Claude's fixes in" if version_id is None else "Propose Claude's fixes as corrections"
     if st.button(label, type="primary", key=f"{prefix}_apply_{chapter_id}"):
-        try:
-            with session_scope(ctx.session_factory) as session:
-                result = writing.apply_fix_answer(session, project_id, chapter_id, shown or request.sentences,
-                                                  answer, version_id=version_id)
-        except (writing.WritingCheckError, ms.ManuscriptError) as exc:
-            st.error(f"Nothing was changed. {exc}")
-            return total
-        msgs = []
-        if version_id is None:
-            msgs.append(("success", f"'{chosen.title}': {result.changed} sentence(s) fixed, {result.kept} kept as "
-                                    f"they are. {result.remaining} still flagged in this chapter."))
-        else:
-            msgs.append(("success", f"'{chosen.title}': {len(result.corrections)} correction(s) proposed. Accept or "
-                                    "reject each in the Corrections tab; the approved text does not change until "
-                                    "you accept them."))
-        msgs += [("warning", p) for p in result.problems]
-        st.session_state[f"{prefix}_msgs"] = msgs
-        st.session_state.pop(box, None)
-        st.session_state.pop(sent_key, None)
-        st.rerun()
+        _apply(ctx, project_id, chapter_id, chosen.title, shown or request.sentences, answer, version_id, prefix)
     return total
+
+
+def _apply(ctx: AppContext, project_id: str, chapter_id: int, title: str, sentences: tuple[str, ...], answer: str,
+           version_id: int | None, prefix: str, *, tool: str = "Claude") -> None:
+    try:
+        with session_scope(ctx.session_factory) as session:
+            result = writing.apply_fix_answer(session, project_id, chapter_id, sentences, answer,
+                                              version_id=version_id, tool=tool)
+    except (writing.WritingCheckError, ms.ManuscriptError) as exc:
+        st.error(f"Nothing was changed. {exc}")
+        return
+    msgs = []
+    if version_id is None:
+        msgs.append(("success", f"'{title}': {result.changed} sentence(s) fixed, {result.kept} kept as "
+                                f"they are. {result.remaining} still flagged in this chapter."))
+    else:
+        msgs.append(("success", f"'{title}': {len(result.corrections)} correction(s) proposed. Accept or "
+                                "reject each in the Corrections tab; the approved text does not change until "
+                                "you accept them."))
+    msgs += [("warning", p) for p in result.problems]
+    st.session_state[f"{prefix}_msgs"] = msgs
+    st.session_state.pop(f"{prefix}_answer_{chapter_id}", None)
+    st.session_state.pop(f"{prefix}_sent_{chapter_id}", None)
+    st.rerun()

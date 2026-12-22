@@ -128,8 +128,11 @@ def test_settings_page_shows_cost_limits(tmp_path, monkeypatch):
     assert not at.exception, at.exception
     assert at.title[0].value == "Settings"
     # The configuration itself stays read-only. The controls are the backup button and, since v0.14.3,
-    # "Sign out everywhere" (Security tab), which stays disabled until its confirmation box is ticked.
-    assert [b.label for b in at.button] == ["Create a full backup now", "Sign out everywhere"]
+    # "Sign out everywhere" (Security tab), which stays disabled until its confirmation box is ticked. Since v0.19 the
+    # AI models tab adds the OpenRouter model-list, test and save buttons; the test stays disabled without a key.
+    assert [b.label for b in at.button] == ["Refresh the model list", "Test the connection", "Save the models",
+                                           "Create a full backup now", "Sign out everywhere"]
+    assert next(b for b in at.button if b.label == "Test the connection").disabled
     assert next(b for b in at.button if b.label == "Sign out everywhere").disabled
     df = at.dataframe[0].value
     row = df[df["Setting"] == "Max external API spend (USD)"]

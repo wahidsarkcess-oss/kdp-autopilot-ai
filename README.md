@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.18.2.** All eight phases of the build specification are built,
+> **Status: v0.19.0.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -63,6 +63,46 @@ kept signed in on that device it saves the choice for the next visit instead
 Workspace, Publishing, Research, Production, Trust & Quality, and Account &
 help (Settings, **Help**, System Health). Every page is shown; Settings can
 fold the menu to the first ten.
+
+## AI models (OpenRouter, optional)
+
+Copy and paste with Claude stays the main way to write, and costs nothing.
+If you want the app to ask an AI model itself, you can use
+[OpenRouter](https://openrouter.ai): one key, many models, several of them
+free.
+
+1. Make a key on openrouter.ai. Put it in the app's secrets, never on a
+   page: on Streamlit Community Cloud open the app's **Settings > Secrets**
+   and add `OPENROUTER_API_KEY = "your key"`; on your computer add
+   `OPENROUTER_API_KEY=your key` to `.env`. Restart the app.
+2. Open **Settings > AI models**, turn OpenRouter on and save. Free-only mode
+   is on by default and the default model is `openrouter/free`, which picks
+   a free model.
+3. Press **Refresh the model list** to choose a model for each task (book
+   planning, writing, editing; market research, marketing, quality control
+   and claims assistance can be set too, for later).
+4. In **Create a book**, "Who writes the text?" now offers OpenRouter. Press
+   the button to plan the book or write the next chapter; in the writing
+   check, "Or let OpenRouter write the fixes" fills in the fixes.
+
+The answer goes through the same checks as a pasted answer. AI never
+approves, verifies a claim, settles an originality finding, publishes or
+uploads anything, and every request and its cost are listed under Usage.
+
+**Free and paid.** A model counts as free only when OpenRouter lists its
+price as exactly $0; unknown pricing is never free. Free requests ask
+OpenRouter for zero-price endpoints and name no fallback model, so nothing
+can switch to a paid model quietly. Paid requests stay off unless every one
+of these is true: free-only mode is off, paid requests are on in Settings >
+AI models with a budget above $0, the app's paid-AI lock is open
+(`KDP_EXTERNAL_AI_ENABLED = "true"` and `KDP_MAX_EXTERNAL_API_SPEND_USD`
+above 0), the estimate fits both limits, and you tick the confirmation for
+that one request. When OpenRouter does not report a request's cost, the
+estimate (the most it could cost) is counted.
+
+**The key** is used only for requests to openrouter.ai. It is never stored
+in the database, a backup, a log, a prompt or an export, and never shown.
+The model list is public and is fetched without it.
 
 ## My books
 
@@ -688,6 +728,7 @@ All settings are optional. See `.env.example`.
 | `KDP_REQUIRE_LOGIN` | `true` | Sign-in on every page. Cannot be false in production |
 | `KDP_AUTO_BACKUP` | `true` | Full backup at start when the newest is over 24 hours old |
 | `KDP_BACKUP_KEEP` | `14` | Automatic and manual full backups kept (1-365) |
+| `OPENROUTER_API_KEY` | not set | Optional OpenRouter key (also `KDP_OPENROUTER_API_KEY`). Put it in secrets; never stored or shown |
 
 ## Schema upgrades
 
@@ -734,10 +775,10 @@ Older databases upgrade automatically on first start, after a backup.
 ## Safety rules built in from the start
 
 - No Amazon or KDP connection, credentials or passwords; nothing is published.
-- No crawling: Amazon links are only parsed, never opened, and the source checker refuses Amazon hosts. A test fails if any network library is imported outside the Ollama client, the online-mode sync and the optional source checker.
+- No crawling: Amazon links are only parsed, never opened, and the source checker refuses Amazon hosts. A test fails if any network library is imported outside the Ollama client, the online-mode sync, the optional source checker and the optional OpenRouter client (which may contact only openrouter.ai).
 - No copying of reviews, descriptions or book interiors; CSV files with such columns are refused.
 - Uploads are checked for type, size, NUL bytes and binary content; filenames are sanitized; CSV exports are protected against spreadsheet formula injection.
-- No paid API clients in the dependencies; external AI spend is capped at $0. The Ollama client may contact only a local or private address; the optional source checker only public https addresses, and only when you press its button.
+- No paid API clients in the dependencies; external AI spend is capped at $0. OpenRouter is optional, off by default and free-only by default; a paid request needs every lock open and your confirmation. The Ollama client may contact only a local or private address; the optional source checker only public https addresses, and only when you press its button.
 - Prompts tell the model not to copy competitors or imitate any author; answers that do are refused.
 - Database, logs, `.env` and secrets are excluded from Git.
 - Server binds to `localhost` by default.
@@ -937,7 +978,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (1,294 tests at v0.18.2).
+v0.13.0 and the online mode of v0.14.0 are built and tested (1,327 tests at v0.19.0).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.

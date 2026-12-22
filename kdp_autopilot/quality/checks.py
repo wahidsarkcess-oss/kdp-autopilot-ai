@@ -47,6 +47,19 @@ from kdp_autopilot.quality.text import (
 
 ENGINE_VERSION = "6.0"
 AI_SOURCES = {RevisionSource.MANUAL_CLAUDE, RevisionSource.OLLAMA}
+
+
+def revision_tool(source: RevisionSource, provider: str | None, note: str | None = None) -> str:
+    """The tool that wrote a revision, as shown to the owner: the generation record's provider when there is one
+    (OpenRouter text is stored with the OLLAMA source class, see book_factory._SOURCE_FOR). Writing-check fixes
+    have no generation record; their note names OpenRouter when it wrote them."""
+    if source == RevisionSource.OWNER_EDIT:
+        return "owner edit"
+    if provider:
+        return provider.replace("_", " ").lower()
+    if note and "by OpenRouter" in note:
+        return "openrouter"
+    return source.value.replace("_", " ").lower()
 # KDP limits change; these are configurable starting values. Check KDP's current guidance.
 TITLE_SUBTITLE_MAX_CHARS = 200
 LONG_SENTENCE_WORDS = 45
@@ -111,6 +124,7 @@ class QualityInput:
     reading_level: str | None = None
     age_range: str | None = None
     revision_sources: frozenset[RevisionSource] = frozenset()  # every source in the text's revision history
+    ai_tools: frozenset[str] = frozenset()  # the AI tools named by those revisions' generation records (v0.19)
     declaration: Declaration | None = None
     originality: OriginalitySummary | None = None
     competitor_titles: Sequence[str] = ()
@@ -590,7 +604,8 @@ def check_ai_disclosure(data: QualityInput) -> QualityCheck:
     name = "AI-generated content disclosure"
     ai_used = bool(data.revision_sources & AI_SOURCES)
     d = data.declaration
-    used = ", ".join(sorted(s.value.replace("_", " ").lower() for s in data.revision_sources & AI_SOURCES))
+    used = ", ".join(sorted(data.ai_tools or {s.value.replace("_", " ").lower()
+                                              for s in data.revision_sources & AI_SOURCES}))
     if d is None:
         return _p("ai_disclosure", name, CheckStatus.NOT_EVALUABLE,
                   "Record whether AI tools created any text, images or translations."
