@@ -179,8 +179,19 @@ _AN_EXCEPTIONS = ("hour", "honest", "honor", "honour", "heir", "herb")
 _A_EXCEPTIONS = ("uni", "use", "usu", "uti", "eu", "one", "once", "ure", "uro")
 
 
+# Letters said with a vowel sound ("an F", "an S", "an X"); every other letter takes "a" ("a B", "a U").
+_VOWEL_SOUND_LETTERS = set("aefhilmnorsx")
+# A word that never follows the article "a": "A is for apple", "lowercase a is round" use the letter a.
+_NOT_AFTER_ARTICLE = {"is", "was", "has", "and", "or", "looks", "makes", "starts", "ends", "goes", "sits", "comes",
+                      "can", "will", "says", "sounds", "stands", "begins", "turns", "curves", "means"}
+
+
 def _article_problem(article: str, word: str) -> bool:
     w = word.lower()
+    if article.lower() == "a" and w in _NOT_AFTER_ARTICLE:
+        return False  # the letter a, not the article
+    if len(w) == 1:  # a letter name: "an S" and "a U" are right
+        return (article.lower() == "an") != (w in _VOWEL_SOUND_LETTERS)
     vowel = w[0] in "aeiou"
     if article.lower() == "a":
         return vowel and not w.startswith(_A_EXCEPTIONS)
@@ -193,7 +204,8 @@ def check_grammar(data: QualityInput) -> QualityCheck:
         return _c("grammar", "Grammar", CheckStatus.NOT_EVALUABLE, "No prose to check.", confirmable=True)
     issues: list[str] = []
     for m in _REPEATED_WORD.finditer(prose):
-        if m.group(1).lower() not in ("that", "had", "is", "very", "bye", "no", "so", "ha"):
+        if len(m.group(1)) > 1 and m.group(1).lower() not in ("that", "had", "is", "very", "bye", "no", "so", "ha"):
+            # a single letter written twice ("z z", "b b") is letter practice, not a repeated word
             issues.append(f"Repeated word: '{m.group(0)}'")
     for m in _A_AN.finditer(prose):
         if _article_problem(m.group(1), m.group(2)):

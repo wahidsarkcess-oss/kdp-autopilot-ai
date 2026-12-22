@@ -3,6 +3,23 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.19.3: proofreading, and letter names are not mistakes
+
+- Grammar check: a single letter written twice ("z z", "b b") is letter
+  practice, not a repeated word; "A is for apple" and "lowercase a is
+  round" use the letter a, not the article; "an S", "an F", "a U" and
+  "a B" are right (letters take "an" when said with a vowel sound). Real
+  mistakes ("a apple", "an dog", "was was", "a S") are still found.
+- Quality Control: the "Fix with Claude" tab is now "Fix and proofread".
+  Under the writing check, "Proofread grammar and spelling" proofreads one
+  chapter at a time, by copy and paste with Claude or with OpenRouter (the
+  Editing model). The prompt lists what the grammar and spelling checks
+  found in that chapter and tells the model to leave letter names, letter
+  rows and tracing lines alone and not to change facts or content.
+- Each fix becomes a proposed correction on the approved version: accept or
+  reject it in Corrections. A passage not found exactly once is left out
+  with a note. The approved text changes only when you accept.
+
 ## v0.19.2: OpenRouter in the Book Factory
 
 - Book Factory: "AI provider" offers OpenRouter when it is on. Every stage
