@@ -24,7 +24,7 @@
 | `config.Settings` | env/secrets, `SecretStr` for tokens | Added `openrouter_api_key: SecretStr`, read from `OPENROUTER_API_KEY` |
 | Create a book | manual Claude or Ollama for plan, chapters, redo | OpenRouter added as a third choice, only when ready |
 | Writing check | copy/paste fix prompt | "Or let OpenRouter write the fixes" |
-| Book Factory stages | manual Claude or Ollama; `run_generation` refuses external providers | Left unchanged (copy and paste / Ollama) |
+| Book Factory stages | manual Claude or Ollama; `run_generation` refuses external providers | Unchanged in v0.19.0; OpenRouter added in v0.19.2 (see section 5) |
 | `chapter_revisions.source` | CHECK-constrained enum: MANUAL_CLAUDE, OLLAMA, OWNER_EDIT; drives the AI disclosure check | See section 4 |
 | Security tests | network imports allowed in three modules only | OpenRouter client added as the fourth; a test pins its only host |
 
@@ -72,8 +72,9 @@ That risk was not taken. Instead:
 Market research, quality control and claims assistance can each be given a model, but have no OpenRouter
 button yet: they keep using copy and paste. Marketing got one in v0.19.1: the KDP Listing Builder drafts the
 description, keywords and categories (`services/listing_ai.py`); the draft only fills the form, the owner's
-"describes this book accurately" box is never ticked by it, and the listing checks run on save. The Book Factory stage pipeline is also
-unchanged.
+"describes this book accurately" box is never ticked by it, and the listing checks run on save. The Book Factory got OpenRouter in v0.19.2
+(`book_factory.generate_openrouter`): stages use the Book planning model, chapters the Writing model, and each
+request passes `services.openrouter.prepare` first.
 
 ## 6. Validation
 

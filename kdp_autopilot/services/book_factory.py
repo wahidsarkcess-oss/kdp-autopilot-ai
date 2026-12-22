@@ -378,10 +378,11 @@ def prepare_generation(
             "This manuscript has an approved version. Confirm that you want to rewrite a chapter; the approved "
             "version stays unchanged."
         )
-    try:
-        cost.authorize(session, settings, is_external=provider.is_external)
-    except ProviderError as exc:
-        raise FactoryError(str(exc)) from None
+    if provider.kind != ProviderKind.OPENROUTER:  # OpenRouter requests are checked by services.openrouter.prepare
+        try:
+            cost.authorize(session, settings, is_external=provider.is_external)
+        except ProviderError as exc:
+            raise FactoryError(str(exc)) from None
     request = build_request(session, project, stage, chapter_id)
     record = GenerationRecord(
         project_id=project.id, stage=stage, chapter_id=chapter_id if stage == GenerationStage.CHAPTER else None,
@@ -605,6 +606,55 @@ def generate(
     with session_scope(factory) as session:
         complete_generation(session, record_id, result, acknowledge_locked=acknowledge_locked)
     return record_id
+
+
+OPENROUTER_TASK = {GenerationStage.CHAPTER: "writing"}  # every other stage is book planning
+
+
+def openrouter_task(stage: GenerationStage):
+    from kdp_autopilot.services import openrouter as orr
+
+    return orr.Task(OPENROUTER_TASK.get(stage, orr.Task.BOOK_PLANNING.value))
+
+
+def stage_request(session: Session, project_id: str, stage: GenerationStage,
+                  chapter_id: int | None = None) -> GenerationRequest:
+    """The request a stage would send (for showing the model and cost estimate before the owner presses)."""
+    return build_request(session, get_project(session, project_id), stage, chapter_id)
+
+
+def generate_openrouter(factory: sessionmaker[Session], settings: Settings, project_id: str, stage: GenerationStage,
+                        *, chapter_id: int | None = None, acknowledge_locked: bool = False, confirmed: bool = False,
+                        transport=None) -> tuple[int, tuple[str, ...]]:
+    """Run one stage with OpenRouter (v0.19.2). Every OpenRouter rule is checked first (free-only, budget, the
+    owner's confirmation of a paid request); refused requests raise FactoryError and store nothing. The answer
+    goes through the same checks as a pasted one. Returns the request id and any warnings about the reply."""
+    from kdp_autopilot.services import openrouter as orr
+
+    task = openrouter_task(stage)
+    with session_scope(factory) as session:
+        blocker = stage_blocker(session, get_project(session, project_id), stage, chapter_id)
+        if blocker:
+            raise FactoryError(blocker)
+        request = stage_request(session, project_id, stage, chapter_id)
+        try:
+            prepared = orr.prepare(session, settings, task, request, confirmed=confirmed, transport=transport)
+        except ProviderError as exc:
+            raise FactoryError(str(exc)) from None
+        record = prepare_generation(session, settings, project_id, stage, prepared.provider, chapter_id=chapter_id,
+                                    acknowledge_locked=acknowledge_locked)
+        record_id, sent = record.id, request_for(record)
+    try:
+        result = prepared.provider.generate(sent)
+    except ProviderError as exc:
+        with session_scope(factory) as session:
+            orr.record_failure(session, prepared, exc)
+            fail_generation(session, record_id, str(exc))
+        return record_id, ()
+    with session_scope(factory) as session:
+        outcome = orr.record_success(session, prepared, result)
+        complete_generation(session, record_id, outcome.result, acknowledge_locked=acknowledge_locked)
+    return record_id, outcome.warnings
 
 
 def pending_requests(session: Session, project_id: str) -> list[GenerationRecord]:

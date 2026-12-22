@@ -3,6 +3,18 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.19.2: OpenRouter in the Book Factory
+
+- Book Factory: "AI provider" offers OpenRouter when it is on. Every stage
+  button (concepts, titles, reader profile, table of contents, chapter
+  briefs, each chapter) then sends one request when pressed, showing the
+  model and whether it is free first; a paid request needs its own tick.
+  Stages use the Book planning model, chapters the Writing model.
+- Answers go through the same checks as pasted ones; a refused answer or
+  an OpenRouter error is stored as a failed request, not a crash.
+- A reply that names `openrouter/free` itself as the model is no longer
+  flagged as "not shown as free".
+
 ## v0.19.1: listing drafts from OpenRouter
 
 - KDP Listing Builder: "Draft the description, keywords and categories with

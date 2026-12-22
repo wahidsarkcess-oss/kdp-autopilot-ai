@@ -32,6 +32,8 @@ from kdp_autopilot.domain.enums import (
 from kdp_autopilot.factory.parsing import describe_validation_error
 from kdp_autopilot.factory.schemas import Outline, ReaderProfile
 from kdp_autopilot.services import ai_settings, book_factory as bf, manuscripts as ms
+from kdp_autopilot.services import openrouter as orr
+from kdp_autopilot.ui import openrouter_panel as orp
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui.pages import STATUS_BADGE
 from kdp_autopilot.ui.research_pages import _flash, _show_flash
@@ -109,8 +111,55 @@ def _stage_button(ctx, project, stage: GenerationStage, kind: ProviderKind, labe
         blocker = bf.stage_blocker(session, bf.get_project(session, project), stage, chapter_id)
     if blocker:
         st.caption(blocker)
+    if kind == ProviderKind.OPENROUTER and not blocker:
+        _openrouter_button(ctx, project, stage, label, chapter_id=chapter_id, key=key,
+                           acknowledge_locked=acknowledge_locked)
+        return
     if st.button(label, key=key, disabled=bool(blocker), icon=":material/auto_awesome:"):
         _run_stage(ctx, project, stage, kind, chapter_id=chapter_id, acknowledge_locked=acknowledge_locked)
+
+
+def _openrouter_button(ctx, project_id: str, stage: GenerationStage, label: str, *, chapter_id: int | None,
+                       key: str, acknowledge_locked: bool) -> None:
+    """One stage with OpenRouter: the model and price are shown first; a paid request needs its own tick."""
+    task = bf.openrouter_task(stage)
+    try:
+        with session_scope(ctx.session_factory) as session:
+            planned = orr.plan(session, ctx.settings, task,
+                               bf.stage_request(session, project_id, stage, chapter_id))
+    except (bf.FactoryError, ms.ManuscriptError, ValueError) as exc:
+        st.caption(str(exc))
+        return
+    price = "free" if planned.free else (f"paid, up to ${orr.money(planned.estimated_usd)}"
+                                         if planned.estimated_usd is not None else "price unknown")
+    st.caption(f"{orr.TASK_LABELS[task]} model: {theme.md(planned.model)} ({price})")
+    if not planned.allowed:
+        st.warning(theme.no_images(planned.blocked or "OpenRouter cannot be used."), icon=":material/block:")
+        return
+    confirmed = False
+    if planned.needs_confirmation:
+        confirmed = st.checkbox(f"I confirm this one paid request (up to ${orr.money(planned.estimated_usd)})",
+                                key=f"{key}_confirm")
+    if not st.button(f"{label} with OpenRouter", key=key, icon=":material/smart_toy:",
+                     disabled=planned.needs_confirmation and not confirmed):
+        return
+    try:
+        with st.spinner(f"Waiting for {planned.model}…"):
+            rid, warnings = bf.generate_openrouter(ctx.session_factory, ctx.settings, project_id, stage,
+                                                   chapter_id=chapter_id, acknowledge_locked=acknowledge_locked,
+                                                   confirmed=confirmed)
+    except (bf.FactoryError, ms.ManuscriptError) as exc:
+        st.error(theme.no_images(str(exc)))
+        return
+    with session_scope(ctx.session_factory) as session:
+        record = session.get(GenerationRecord, rid)
+        status, error = record.status, record.error
+    note = (" " + " ".join(warnings)) if warnings else ""
+    if status == GenerationStatus.COMPLETED:
+        _flash(f"{STAGE_LABELS[stage]}: answer accepted.{note}")
+    else:
+        st.session_state["factory_error"] = f"{STAGE_LABELS[stage]}: {error}{note}"
+        st.rerun()
 
 
 # --- Book Factory ---------------------------------------------------------------------
@@ -130,8 +179,13 @@ def render_book_factory(ctx: AppContext) -> None:
         if project_id is None:
             st.info("Start a book project to begin, or use the Create a book page for a guided path.")
             return
-        kind = st.radio("AI provider", [ProviderKind.MANUAL_CLAUDE, ProviderKind.OLLAMA], horizontal=True,
-                        format_func=lambda k: PROVIDER_LABELS[k], key="factory_provider")
+        kinds = [ProviderKind.MANUAL_CLAUDE, ProviderKind.OLLAMA] + ([ProviderKind.OPENROUTER]
+                                                                     if orp.is_ready(ctx) else [])
+        kind = st.radio("AI provider", kinds, horizontal=True, format_func=lambda k: PROVIDER_LABELS[k],
+                        key="factory_provider")
+        if kind == ProviderKind.OPENROUTER:
+            st.caption("Each button sends one request to OpenRouter when you press it. Free models are used unless "
+                       "you allowed paid requests in Settings > AI models; a paid request needs its own tick.")
         st.caption(ORIGINALITY_NOTE)
         _project_header(ctx, project_id)
         _pending(ctx, project_id)
