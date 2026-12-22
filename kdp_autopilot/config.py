@@ -63,6 +63,9 @@ class Settings(BaseModel):
     sync_branch: str = "main"
     # Optional owner password given as a secret. Applied at start-up when it is new or has changed.
     owner_password: SecretStr | None = None
+    # Optional OpenRouter key (v0.19), read only from the OPENROUTER_API_KEY secret or environment variable. It is
+    # never stored in the database, written to a log, put in a prompt or a backup, or shown on screen.
+    openrouter_api_key: SecretStr | None = None
 
     @field_validator("sync_repo")
     @classmethod
@@ -183,6 +186,7 @@ class Settings(BaseModel):
             "Private data repository": (f"{self.sync_repo} (branch {self.sync_branch})"
                                         if self.sync_enabled else "not used"),
             "Owner sign-in set from a secret": "yes" if self.owner_password else "no",
+            "OpenRouter access set up (from a secret)": "yes" if self.openrouter_api_key else "no",
         }
 
 
@@ -262,6 +266,10 @@ def load_settings(env: Mapping[str, str] | None = None, env_file: Path | None = 
             kwargs[field] = lowered in {"true", "1", "yes"}
         else:
             kwargs[field] = raw if field in _RAW_FIELDS else raw.strip()
+    # The OpenRouter key keeps the name OpenRouter documents (no KDP_ prefix); KDP_OPENROUTER_API_KEY also works.
+    key = (merged.get("OPENROUTER_API_KEY") or merged.get(ENV_PREFIX + "OPENROUTER_API_KEY") or "").strip()
+    if key:
+        kwargs["openrouter_api_key"] = key
     if kwargs.get("cloud_mode"):
         for field, value in CLOUD_DEFAULTS.items():
             kwargs.setdefault(field, value)

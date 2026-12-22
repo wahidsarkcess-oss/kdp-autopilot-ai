@@ -38,11 +38,13 @@ from kdp_autopilot.domain.enums import (
 )
 from kdp_autopilot.domain.enums import ListingCheckGroup
 from kdp_autopilot.quality.checks import (
+    AI_SOURCES,
     ENGINE_VERSION,
     Declaration,
     ListingResults,
     OriginalitySummary,
     QualityInput,
+    revision_tool,
     run_quality,
 )
 from kdp_autopilot.services import claims as claims_svc
@@ -146,6 +148,8 @@ def build_input(session: Session, version: ManuscriptVersion, files_root: Path |
     chapters, missing, info = og.version_texts(session, version)
     toc = [entry["title"] for entry, _ in ms.version_chapters(session, version)]
     sources = frozenset(s for item in info.values() for s in item["sources"])
+    tools = frozenset(revision_tool(s, p, n) for item in info.values() for s, p, n in item.get("tools", ())
+                      if s in AI_SOURCES)
     decl_row = latest_declaration(session, project.id)
     declaration = None if decl_row is None else Declaration(decl_row.rights_basis, decl_row.ai_text,
                                                             decl_row.ai_images, decl_row.ai_translation)
@@ -163,7 +167,7 @@ def build_input(session: Session, version: ManuscriptVersion, files_root: Path |
         toc_titles=toc, missing_chapters=missing,
         chapter_validation={title: item["validation"] for title, item in info.items()},
         target_reader=manuscript.target_reader, reading_level=manuscript.reading_level,
-        age_range=manuscript.age_range, revision_sources=sources, declaration=declaration,
+        age_range=manuscript.age_range, revision_sources=sources, ai_tools=tools, declaration=declaration,
         originality=originality_summary(orig), competitor_titles=[c.title for c in competitors],
         competitor_authors=[c.author for c in competitors if c.author],
         spelling_allowlist=frozenset(load_spelling_allowlist(session)),

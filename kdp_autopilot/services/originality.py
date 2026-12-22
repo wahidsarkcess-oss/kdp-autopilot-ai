@@ -22,6 +22,7 @@ from kdp_autopilot.db.models import (
     ChapterRevision,
     ComparisonDocument,
     Competitor,
+    GenerationRecord,
     Manuscript,
     ManuscriptVersion,
     OriginalityFinding,
@@ -225,9 +226,12 @@ def version_texts(session: Session, version: ManuscriptVersion) -> tuple[list[Ch
             missing.append(entry["title"])
             continue
         written.append(ChapterText(entry["position"], entry["title"], rev.content, target))
-        history = session.scalars(select(ChapterRevision.source).where(
-            ChapterRevision.chapter_id == entry["chapter_id"], ChapterRevision.revision_no <= rev.revision_no))
-        info[entry["title"]] = {"validation": rev.validation_status, "sources": set(history)}
+        history = session.execute(select(ChapterRevision.source, GenerationRecord.provider, ChapterRevision.note)
+                                  .outerjoin(GenerationRecord, GenerationRecord.id == ChapterRevision.generation_id)
+                                  .where(ChapterRevision.chapter_id == entry["chapter_id"],
+                                         ChapterRevision.revision_no <= rev.revision_no)).all()
+        info[entry["title"]] = {"validation": rev.validation_status, "sources": {row[0] for row in history},
+                                "tools": {tuple(row) for row in history}}
     return written, missing, info
 
 

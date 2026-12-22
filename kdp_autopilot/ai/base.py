@@ -11,12 +11,14 @@ class ProviderKind(str, Enum):
     MANUAL_CLAUDE = "manual_claude"
     OLLAMA = "ollama"
     EXTERNAL_API = "external_api"
+    OPENROUTER = "openrouter"
 
 
 PROVIDER_LABELS = {
     ProviderKind.MANUAL_CLAUDE: "Manual Claude (copy and paste, no API)",
     ProviderKind.OLLAMA: "Ollama (local, optional)",
     ProviderKind.EXTERNAL_API: "External API (disabled)",
+    ProviderKind.OPENROUTER: "OpenRouter (optional, free models first)",
 }
 
 

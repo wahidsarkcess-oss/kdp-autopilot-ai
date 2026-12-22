@@ -3,6 +3,31 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.19.0: OpenRouter AI Model Manager
+
+- Optional OpenRouter support through its OpenAI-compatible API, with the
+  key read only from the `OPENROUTER_API_KEY` secret. The key is never
+  stored, logged, put in a prompt or a backup, or shown, and is sent only to
+  openrouter.ai.
+- Settings > AI models: turn OpenRouter on, free-only mode (on by default),
+  a default model (`openrouter/free`) and a model for each task, the public
+  model list with prices, a free connection test, paid-request protection
+  and a usage dashboard with the request history.
+- Free first: only models listed at exactly $0 count as free; unknown
+  pricing is never free. Free requests cap the price at zero and name no
+  fallback model.
+- Paid requests are off by default with a $0 budget. They need free-only
+  mode off, a budget, the app's paid-AI lock open, an estimate within both
+  limits and the owner's confirmation for each request. Estimated and
+  reported costs are both kept.
+- Create a book can plan the book, write the next chapter and rewrite a
+  failed chapter with OpenRouter; the writing check can ask OpenRouter for
+  the fixes. Answers go through the same checks as pasted answers.
+- Chapter text from OpenRouter counts as AI-written for the KDP AI
+  disclosure check, which now names the tool from the request record.
+- No database change: preferences and the model list are settings rows,
+  and the history uses the audit log and the AI usage ledger.
+
 ## v0.18.2: fewer false alarms in handwriting books
 
 - "stroke" in a sentence about letters, pencils, tracing or stroke order

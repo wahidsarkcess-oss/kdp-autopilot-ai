@@ -326,7 +326,7 @@ def test_settings_page_makes_checks_and_offers_backups(tmp_path, monkeypatch):
     st.cache_resource.clear()
     at = AppTest.from_string(SETTINGS_PAGE, default_timeout=60).run()
     assert not at.exception, at.exception
-    assert [t.label for t in at.tabs] == ["Configuration", "Backups", "Security"]
+    assert [t.label for t in at.tabs] == ["Configuration", "AI models", "Backups", "Security"]
     assert any("No full backups yet" in i.value for i in at.info)
     markdown = " ".join(m.value for m in at.markdown)
     assert "Owner password" in markdown and "Web server settings" in markdown

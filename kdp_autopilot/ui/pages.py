@@ -167,9 +167,13 @@ def render_health(ctx: AppContext) -> None:
 
 def render_settings(ctx: AppContext) -> None:
     st.title("Settings")
-    config_tab, backup_tab, security_tab = st.tabs(["Configuration", "Backups", "Security"])
+    config_tab, ai_tab, backup_tab, security_tab = st.tabs(["Configuration", "AI models", "Backups", "Security"])
     with config_tab:
         _render_configuration(ctx)
+    with ai_tab:
+        from kdp_autopilot.ui.model_manager import render_model_manager
+
+        render_model_manager(ctx)
     with backup_tab:
         _render_backups(ctx)
     with security_tab:

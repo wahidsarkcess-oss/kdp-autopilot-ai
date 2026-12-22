@@ -69,6 +69,7 @@ def test_public_summary_has_no_secret_fields():
     joined = " ".join(summary).lower()
     assert "password" not in joined and "key" not in joined
     assert summary["Max external API spend (USD)"] == "0"
+    assert summary["OpenRouter access set up (from a secret)"] == "no"
 
 
 def test_env_file_comments_quotes_and_export(tmp_path):

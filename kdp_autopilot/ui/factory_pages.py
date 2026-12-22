@@ -16,6 +16,8 @@ from kdp_autopilot.ai.ollama import OllamaOptions, validate_base_url
 from kdp_autopilot.ai.registry import build_provider
 from kdp_autopilot.ai.base import ProviderUnavailable
 from kdp_autopilot.db.models import BookIdea, GenerationRecord
+from kdp_autopilot.quality.checks import revision_tool
+from sqlalchemy import select
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.domain.enums import (
     plain_status,
@@ -508,8 +510,11 @@ def _chapter_editor(ctx: AppContext, chapter_id: int, locked: bool) -> None:
     with session_scope(ctx.session_factory) as session:
         chapter = ms.get_chapter(session, chapter_id)
         target = chapter.target_words
-        revisions = [(r.id, r.revision_no, r.source, r.word_count, r.validation_status, r.created_at, r.note)
-                     for r in chapter.revisions]
+        providers = {g.id: g.provider for g in session.scalars(select(GenerationRecord).where(
+            GenerationRecord.id.in_([r.generation_id for r in chapter.revisions if r.generation_id])))}
+        revisions = [(r.id, r.revision_no, revision_tool(r.source, providers.get(r.generation_id), r.note),
+                      r.word_count,
+                      r.validation_status, r.created_at, r.note) for r in chapter.revisions]
         latest = ms.latest_revision(session, chapter_id)
         latest_id = latest.id if latest else None
         content = latest.content if latest else f"# {chapter.title}\n\n"
@@ -548,7 +553,7 @@ def _chapter_editor(ctx: AppContext, chapter_id: int, locked: bool) -> None:
                 diff = ms.revision_diff(by_no[older], by_no[newer])
             st.code(diff or "No differences.", language="diff", height=300)
     if revisions:
-        st.dataframe([{"Revision": no, "Source": src.value.replace("_", " ").lower(), "Words": w,
+        st.dataframe([{"Revision": no, "Source": src, "Words": w,
                        "Checks": status.value, "Saved (UTC)": f"{at:%Y-%m-%d %H:%M}", "Note": note or ""}
                       for _, no, src, w, status, at, note in reversed(revisions)], hide_index=True, width="stretch")
 

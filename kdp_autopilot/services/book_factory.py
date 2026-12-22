@@ -59,7 +59,13 @@ from kdp_autopilot.services.audit import record_audit
 
 OWNER = "owner"
 _NOTE_FACTORS = (ScoreFactor.CONTENT_GAPS, ScoreFactor.READER_DEMAND, ScoreFactor.LONG_TERM_RELEVANCE)
-_SOURCE_FOR = {ProviderKind.MANUAL_CLAUDE: RevisionSource.MANUAL_CLAUDE, ProviderKind.OLLAMA: RevisionSource.OLLAMA}
+# Where a chapter revision's text came from. The stored values predate OpenRouter, and adding one would mean
+# rebuilding an append-only table, so OpenRouter text is stored as OLLAMA, the class for "an AI model the app runs
+# itself" (both count as AI-written for the KDP disclosure check). The exact provider and model are on the linked
+# generation record, and the screens and the disclosure check name it from there (see checks.revision_tool).
+_SOURCE_FOR = {ProviderKind.MANUAL_CLAUDE: RevisionSource.MANUAL_CLAUDE, ProviderKind.OLLAMA: RevisionSource.OLLAMA,
+               ProviderKind.OPENROUTER: RevisionSource.OLLAMA}
+
 
 
 class FactoryError(ValueError):
@@ -527,7 +533,8 @@ def complete_generation(session: Session, record_id: int, result: GenerationResu
     record.model = (result.model or record.model or "")[:200] or None
     record.warnings_json = json.dumps(warnings) if warnings else None
     record.completed_at = _now()
-    cost.record_usage(session, result, f"book_factory.{record.stage.value.lower()}")
+    if result.provider != ProviderKind.OPENROUTER:  # OpenRouter requests are recorded, with their cost, when made
+        cost.record_usage(session, result, f"book_factory.{record.stage.value.lower()}")
     session.flush()
     record_audit(session, "generation_completed", actor=actor, entity_type="generation", entity_id=str(record.id),
                  details={"stage": record.stage.value, "provider": result.provider.value,

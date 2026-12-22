@@ -237,6 +237,20 @@ def ai_status(session: Session, settings) -> AiStatus:
                                   f"Model: {model}. Test the connection in the Book Factory." if model else
                                   "Optional. Install Ollama and choose a model in the Book Factory.",
                                   "book-factory"))
+    from kdp_autopilot.services import openrouter as orr
+
+    prefs = orr.load_prefs(session)
+    if not getattr(settings, "openrouter_api_key", None):
+        services.append(AiService("OpenRouter", NOT_SET_UP, "Optional. Add OPENROUTER_API_KEY to the app's secrets "
+                                  "to use free AI models from the app.", "settings"))
+    elif not prefs.enabled:
+        services.append(AiService("OpenRouter", OFF, "Key set, turned off. Turn it on in Settings > AI models.",
+                                  "settings"))
+    else:
+        mode = "free models only" if prefs.free_only else ("paid allowed within your budget" if prefs.paid_enabled
+                                                           else "paid requests off")
+        services.append(AiService("OpenRouter", ACTIVE, f"On, {mode}. Default model: {prefs.default_model}.",
+                                  "settings"))
     if settings.external_ai_enabled:
         services.append(AiService("Paid AI services", ACTIVE,
                                   f"Turned on, spending limit ${settings.max_external_api_spend_usd}.", "settings"))
