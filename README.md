@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.19.2.** All eight phases of the build specification are built,
+> **Status: v0.19.3.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -90,6 +90,9 @@ free.
    In the **Book Factory**, choose OpenRouter as the "AI provider" and each
    stage button (concepts, titles, reader, table of contents, briefs,
    chapters) asks OpenRouter when you press it.
+   In **Quality Control > Fix and proofread**, "Proofread grammar and
+   spelling" turns Claude's or OpenRouter's fixes into corrections you
+   accept or reject.
 
 The answer goes through the same checks as a pasted answer. AI never
 approves, verifies a claim, settles an originality finding, publishes or
@@ -984,7 +987,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (1,346 tests at v0.19.2).
+v0.13.0 and the online mode of v0.14.0 are built and tested (1,352 tests at v0.19.3).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.

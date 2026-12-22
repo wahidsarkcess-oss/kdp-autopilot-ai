@@ -264,6 +264,6 @@ def test_quality_control_page_has_the_fix_with_claude_tab(page_ctx):  # noqa: F8
     _version_with(page_ctx.session_factory, MARKED, "Pick a sunny spot away from tall trees.")
     at = _page()
     assert not at.exception, at.exception
-    assert [t.label for t in at.tabs][8] == "Fix with Claude"
+    assert [t.label for t in at.tabs][8] == "Fix and proofread"
     assert any("Writing check: 1 sentence(s)" in w.value for w in at.warning)
     assert any("FIX 1: " + MARKED in c.value for c in at.code)

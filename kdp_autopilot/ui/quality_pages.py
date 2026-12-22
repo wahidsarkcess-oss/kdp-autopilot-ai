@@ -268,7 +268,7 @@ def render_quality_control(ctx: AppContext) -> None:
     (report_tab, claims_tab, declaration_tab, citations_tab, quotes_tab, corrections_tab, library_tab,
      reports_tab, fix_tab) = st.tabs(["Report", "Claims to verify", "Rights and AI declaration", "Citations",
                                       "Quotations", "Corrections", "Reference library", "Exports",
-                                      "Fix with Claude"])
+                                      "Fix and proofread"])
     with report_tab:
         _quality_report(ctx, version_id)
     with claims_tab:
@@ -279,6 +279,10 @@ def render_quality_control(ctx: AppContext) -> None:
                    "proposed correction, and the approved text changes only when you accept it in Corrections. "
                    "Claude never verifies a claim: sourced facts still need your verdict in Claims to verify.")
         render_writing_check(ctx, project_id, version_id=version_id, prefix=f"qc_wc_{version_id}")
+        st.divider()
+        from kdp_autopilot.ui.proofread_panel import render_proofread
+
+        render_proofread(ctx, version_id, prefix=f"qc_pf_{version_id}")
     with declaration_tab:
         _declaration(ctx, project_id)
     with citations_tab:
