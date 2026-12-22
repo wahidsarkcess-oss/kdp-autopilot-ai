@@ -3,6 +3,23 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.19.4: UK spelling, long sentences shown, quotations decided together
+
+- Spelling: a UK spelling whose US form is a known word (colour, centre,
+  recognise, favourite, colouring) is accepted and listed as "UK spellings,
+  accepted", with a note to change them for US readers. Sound words used in
+  children's books (boing, zoom, vroom, choo…) are not unknown. Real
+  misspellings are still listed.
+- Consistency: in a UK-English book "practice" (noun) and "practise" (verb)
+  are both right and no longer reported as mixed.
+- Grammar: the long sentences are now shown (first words and length), so
+  you can find them.
+- Quotations: "Mark all N shown as my own wording" decides every undecided
+  quotation in the current list at once, after a confirmation tick. For
+  activity prompts and instructions you wrote. Decided quotations are
+  left alone; the Chapter filter narrows the list.
+- Proofreading keeps the book's UK or US spelling.
+
 ## v0.19.3: proofreading, and letter names are not mistakes
 
 - Grammar check: a single letter written twice ("z z", "b b") is letter
