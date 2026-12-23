@@ -194,7 +194,7 @@ def approved_version(session: Session, project_id: str) -> ManuscriptVersion:
         raise ListingError("The book has no manuscript yet.")
     newest = ms.latest_version(session, project.manuscript.id)
     if newest is None or newest.locked_at is None:
-        raise ListingError("Approve the newest manuscript version in the Book Factory first.")
+        raise ListingError("Approve the newest manuscript version in the Manuscript Editor first.")
     return newest
 
 

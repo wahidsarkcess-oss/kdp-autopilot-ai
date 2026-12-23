@@ -329,7 +329,7 @@ def readiness(session: Session, project_id: str) -> Readiness:
         return Readiness(False, ["The book has no manuscript yet."])
     newest = ms.latest_version(session, manuscript.id)
     if newest is None or newest.locked_at is None:
-        return Readiness(False, ["Approve the newest manuscript version in the Book Factory first."], newest)
+        return Readiness(False, ["Approve the newest manuscript version in the Manuscript Editor first."], newest)
     state = ms.current_state(session, manuscript)
     out = Readiness(False, [], newest, og.latest_report(session, newest.id), latest_report(session, newest.id))
     if state.content_hash != newest.content_hash:

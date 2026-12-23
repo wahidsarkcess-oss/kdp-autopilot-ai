@@ -35,6 +35,7 @@ from kdp_autopilot.services import publishing as pub
 from kdp_autopilot.services import rules_age as ra
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui import coloring_kdp_pages as ckp
+from kdp_autopilot.ui import open_items
 from kdp_autopilot.ui.pages import STATUS_BADGE
 from kdp_autopilot.ui.research_pages import _flash, _show_flash, _validation_message
 from kdp_autopilot.ui.rules_panel import rules_freshness
@@ -66,6 +67,7 @@ def _projects(ctx: AppContext, key: str, *, approved_only: bool) -> str | None:
     if not options:
         return None
     names = dict(options)
+    open_items.take_next(key, names)  # a button on another page chose this book
     return st.selectbox("Book project", [pid for pid, _ in options], key=key, format_func=names.get)
 
 
@@ -400,8 +402,11 @@ def render_publishing_manager(ctx: AppContext) -> None:
             "id": approval.id, "at": approval.approved_at, "fingerprint": approval.fingerprint,
             "items": pub.approved_items(approval)}
         listing = pub.approved_listing_data(session, approval)
-        snap = pub.current_items(session, project_id, root) if status == PublicationStatus.READY_FOR_APPROVAL \
-            or status in pub.qc.QUALITY_STATUSES else None
+        # Also while a book with a saved version is being changed again: the list then says to approve it.
+        changing = status == PublicationStatus.CONTENT_IN_PROGRESS and bool(
+            project.manuscript and project.manuscript.versions)
+        snap = pub.current_items(session, project_id, root) if status in pub.qc.QUALITY_STATUSES or changing \
+            else None
         actions = pub.available_actions(session, project)
         ticks = pub.load_checklist(session, project_id)
         pubs = [{"Format": PUBLICATION_FORMAT_LABELS[p.book_format], "ASIN": p.asin or "", "Marketplace":
@@ -413,9 +418,11 @@ def render_publishing_manager(ctx: AppContext) -> None:
                                                                                                     project_id)]
     st.markdown(f"**Status:** {PUBLICATION_STATUS_LABELS[status]} (`{status.value}`)")
     if snap is not None and snap.problems and status != PublicationStatus.READY_FOR_APPROVAL:
-        with st.expander(f"Not ready for approval ({len(set(snap.problems))} open item(s))"):
-            for p in dict.fromkeys(snap.problems):
-                st.markdown(f"- {p}")
+        with st.expander(f"Not ready for approval ({theme.plural(len(set(snap.problems)), 'open item')})",
+                         expanded=True):
+            open_items.render(snap.problems, kind=ckp.WRITTEN, book_id=project_id, key="pm_fix",
+                              version_id=snap.items.get("manuscript", {}).get("version_id"),
+                              here="publishing-manager")
     if status == PublicationStatus.READY_FOR_APPROVAL:
         _approval_form(ctx, project_id, snap, signed_in)
     if approval_info:

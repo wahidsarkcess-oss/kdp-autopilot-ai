@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.20.1.** All eight phases of the build specification are built,
+> **Status: v0.20.2.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -521,6 +521,9 @@ often fail the JSON checks, and a refused answer can simply be generated again.
    checks", work through the warnings, then confirm your review. A report that
    is out of date (claims, quotation decisions or the clinical setting changed
    after it, or manual claims added or withdrawn) can't be used for approval.
+   Content reads NOT EVALUABLE on every book because no app can check facts
+   (Accuracy): the line under the badge names the checks left to you, and
+   your review covers them.
 
 To try the screens on real data without touching it, run the rehearsal on a
 backup or a copy of the database: `python -m kdp_autopilot.rehearsal --backup
@@ -561,7 +564,9 @@ positives and misses that were fixed can't quietly return.
 3. Run the originality and quality reviews again and mark them reviewed. The
    book becomes "Ready for your approval".
 4. **Publishing Manager**: set up the owner password (first time only), sign
-   in, re-enter the password and approve.
+   in, re-enter the password and approve. If the book isn't ready yet, the
+   page lists what is left, each item with a button that opens the page that
+   fixes it, on the same book.
 5. Download the approved package, open KDP yourself and follow the steps, tick
    the checklist, and record each status change and ASIN here.
 
@@ -992,7 +997,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (1,407 tests at v0.20.1).
+v0.13.0 and the online mode of v0.14.0 are built and tested (1,426 tests at v0.20.2).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.
