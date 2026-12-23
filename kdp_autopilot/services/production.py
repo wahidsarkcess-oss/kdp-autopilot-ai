@@ -37,6 +37,7 @@ from kdp_autopilot.db.models import (
     UserSetting,
 )
 from kdp_autopilot.domain.enums import AssetKind, CheckStatus, PaperType, QualityCategory
+from kdp_autopilot.factory.guards import find_placeholders
 from kdp_autopilot.files import UploadError, sanitize_filename
 from kdp_autopilot.production.book import BookChapter, BookContent, copyright_lines
 from kdp_autopilot.production.cover import CoverDesign, design_warnings, front_cover_files, render_full_cover
@@ -328,6 +329,9 @@ def build_production_files(session: Session, files_root: Path, version_id: int, 
         family = get_family(options.font_key)
     except (KeyError, ValueError):
         raise ProductionError("That font is not available on this computer.") from None
+    if found := find_placeholders(f"{options.copyright_holder or ''}\n{options.copyright_extra}"):
+        raise ProductionError("The copyright page lines still have a placeholder: " + ", ".join(found[:3]) +
+                              ". Type the real ISBN, year or name, or leave that line out.")
     design = design_model(design_row)
     background = design_background(session, files_root, design_row)
     content = book_content(session, version, design, options, f"urn:uuid:{uuid.uuid4()}")

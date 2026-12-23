@@ -38,6 +38,9 @@ def _rule(pattern: str, page: str, label: str, here: str = "") -> tuple[re.Patte
 
 # First match wins, so the narrow wordings come before the wide ones.
 _WRITTEN_RULES = (
+    # Placeholder text left in a chapter (from the gate, or the report's content policy check). First, because a
+    # chapter title quoted in it can contain any words.
+    _rule(r"Placeholder text in '", "manuscript-editor", "Delete it in the Manuscript Editor"),
     _rule(r"no manuscript yet", "create-book", "Write it on Create a book"),
     _rule(r"^Approve the newest manuscript version", "manuscript-editor", "Approve it in the Manuscript Editor"),
     _rule(r"^Chapters changed after the manuscript was approved", "manuscript-editor",

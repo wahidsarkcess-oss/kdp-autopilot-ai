@@ -6,6 +6,7 @@ UI only. Every control calls a service in ``kdp_autopilot.services``.
 from __future__ import annotations
 
 import json
+import re
 
 import streamlit as st
 
@@ -316,6 +317,9 @@ def _readiness(ctx: AppContext, project_id: str) -> None:
                               version_id=version_id, here="quality-control")
 
 
+_PLACEHOLDER_IN = re.compile(r"Placeholder text in '(.+?)': ")
+
+
 def fix_hint(check: dict) -> str | None:
     """Where to fix what a check found, for the checks a tool on this page can fix."""
     if check["status"] not in (CheckStatus.WARNING.value, CheckStatus.FAIL.value):
@@ -326,6 +330,11 @@ def fix_hint(check: dict) -> str | None:
         return "Make the short chapter longer: Fix and proofread tab, Make a chapter longer."
     if check["key"] == "quotations_reviewed":
         return "Decide them in the Quotations tab; your own wording can be marked all at once."
+    if check["key"] == "content_policy" and (where := [m.group(1) for e in check["evidence"]
+                                                       if (m := _PLACEHOLDER_IN.match(e))]):
+        return (f"Delete the placeholder in the Manuscript Editor (Chapters tab): {', '.join(map(theme.md, where))}. "
+                "An ISBN, year or publisher goes on the copyright page instead: Cover Studio, Extra copyright page "
+                "lines.")
     return None
 
 

@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.20.2.** All eight phases of the build specification are built,
+> **Status: v0.20.3.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -542,7 +542,11 @@ positives and misses that were fixed can't quietly return.
    and save. The preview shows the front cover.
 3. **Print settings and build**: pick trim size, paper, bleed, font size,
    spacing and margins, then press "Build production files". The cover
-   calculator shows spine width and cover size for any page count.
+   calculator shows spine width and cover size for any page count. The app
+   makes the copyright page: put your ISBN (KDP gives a free one on its
+   Paperback Content page), edition or disclaimers in "Extra copyright page
+   lines". A fill-in such as "[KDP-assigned ISBN]" or "[Year]" there, or
+   anywhere in the chapters, stops the book until it is replaced.
 4. **Files and checks**: download the files and read each formatting check.
    For the official EPUBCheck (optional, needs Java), run the command shown
    on your computer and upload its report; the app checks the report is for
@@ -997,7 +1001,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (1,426 tests at v0.20.2).
+v0.13.0 and the online mode of v0.14.0 are built and tested (1,468 tests at v0.20.3).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.
