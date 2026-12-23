@@ -34,9 +34,9 @@ from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui.pages import STATUS_BADGE
 from kdp_autopilot.ui.research_pages import _flash, _show_flash
 from kdp_autopilot.ui import theme
+from kdp_autopilot.ui import fix_state
 from kdp_autopilot.ui import qc_workspace as qcw
 from kdp_autopilot.ui.claims_panel import render_claims
-from kdp_autopilot.ui.writing_panel import render_writing_check
 
 LEGAL_NOTE = (
     "These checks look for risks. They are not legal advice, and a clean result does not prove the book is free "
@@ -62,12 +62,15 @@ def _project_with_versions(ctx: AppContext, key: str) -> str | None:
     return st.selectbox("Book project", [pid for pid, _ in options], key=key, format_func=names.get)
 
 
-def _version_picker(ctx: AppContext, project_id: str, key: str) -> int:
+def _version_picker(ctx: AppContext, project_id: str, key: str, *, next_key: str | None = None) -> int:
     with session_scope(ctx.session_factory) as session:
         versions = sorted(bf.get_project(session, project_id).manuscript.versions,
                           key=lambda v: v.version_no, reverse=True)
         labels = {v.id: f"Version {v.version_no}{' (approved)' if v.locked_at else ''} · {v.word_count:,} words"
                   for v in versions}
+    wanted = st.session_state.pop(next_key, None) if next_key else None
+    if wanted in labels:  # a tool just saved a new version: show it
+        st.session_state[key] = wanted
     return st.selectbox("Manuscript version", list(labels), key=key, format_func=labels.get)
 
 
@@ -264,7 +267,7 @@ def render_quality_control(ctx: AppContext) -> None:
         _allowlist(ctx)
         return
     _readiness(ctx, project_id)
-    version_id = _version_picker(ctx, project_id, "qc_version")
+    version_id = _version_picker(ctx, project_id, "qc_version", next_key=fix_state.NEXT_VERSION_KEY)
     (report_tab, claims_tab, declaration_tab, citations_tab, quotes_tab, corrections_tab, library_tab,
      reports_tab, fix_tab) = st.tabs(["Report", "Claims to verify", "Rights and AI declaration", "Citations",
                                       "Quotations", "Corrections", "Reference library", "Exports",
@@ -274,19 +277,9 @@ def render_quality_control(ctx: AppContext) -> None:
     with claims_tab:
         render_claims(ctx, project_id, version_id)
     with fix_tab:
-        st.caption("The writing check on this version: sentences that state a fact needing a source, or still "
-                   "carry a [SOURCE NEEDED] marker. Ask Claude to fix a chapter at a time; each fix becomes a "
-                   "proposed correction, and the approved text changes only when you accept it in Corrections. "
-                   "Claude never verifies a claim: sourced facts still need your verdict in Claims to verify.")
-        render_writing_check(ctx, project_id, version_id=version_id, prefix=f"qc_wc_{version_id}")
-        st.divider()
-        from kdp_autopilot.ui.proofread_panel import render_proofread
+        from kdp_autopilot.ui.fix_tools import render_fix_tab
 
-        render_proofread(ctx, version_id, prefix=f"qc_pf_{version_id}")
-        st.divider()
-        from kdp_autopilot.ui.lengthen_panel import render_lengthen
-
-        render_lengthen(ctx, version_id, prefix=f"qc_ln_{version_id}")
+        render_fix_tab(ctx, project_id, version_id)
     with declaration_tab:
         _declaration(ctx, project_id)
     with citations_tab:
@@ -314,6 +307,19 @@ def _readiness(ctx: AppContext, project_id: str) -> None:
         with st.expander(f"Not ready for publishing approval ({len(reasons)} open item(s))", expanded=False):
             for reason in reasons:
                 st.markdown(f"- {reason}")
+
+
+def fix_hint(check: dict) -> str | None:
+    """Where to fix what a check found, for the checks a tool on this page can fix."""
+    if check["status"] not in (CheckStatus.WARNING.value, CheckStatus.FAIL.value):
+        return None  # passed, or could not run: nothing for a tool to fix
+    if check["key"] in ("grammar", "spelling"):
+        return "Fix it: Fix and proofread tab, Proofread spelling and grammar."
+    if check["key"] == "consistency" and any("much shorter" in e for e in check["evidence"]):
+        return "Make the short chapter longer: Fix and proofread tab, Make a chapter longer."
+    if check["key"] == "quotations_reviewed":
+        return "Decide them in the Quotations tab; your own wording can be marked all at once."
+    return None
 
 
 def _quality_report(ctx: AppContext, version_id: int) -> None:
@@ -356,6 +362,8 @@ def _quality_report(ctx: AppContext, version_id: int) -> None:
                     with st.expander("Details"):
                         for item in check["evidence"]:
                             st.markdown(f"- {item}")
+                if hint := fix_hint(check):
+                    st.caption(f":material/build: {hint}")
     st.markdown("##### Your review")
     if reviewed_at:
         st.success(f"Reviewed {reviewed_at:%Y-%m-%d %H:%M} UTC." + (f" Note: {review_note}" if review_note else ""))

@@ -3,6 +3,43 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.20.0: fix and proofread made easy and safe with free models
+
+- Quality Control > Fix and proofread shows one tool at a time, chosen at
+  the top: "Fix sentences that need a source", "Proofread spelling and
+  grammar" or "Make a chapter longer". It opens on the one with work to do
+  (sentences flagged, then a much shorter chapter, then proofreading).
+- Make a chapter longer: choose any chapter and how many words to aim
+  for, and say what the new pages should add if you like. The model is
+  asked only for NEW paragraphs and where each goes; your existing text
+  is never taken from its answer, so nothing you wrote can change, even
+  when the answer sends back the whole chapter with small differences
+  (quote marks, list marks, a reworded or split paragraph).
+- Answers from free models are understood in any shape: placed with
+  ">>> AFTER P3" lines or not, a whole chapter, fenced, with "Here are the
+  new pages" or "I hope this helps" remarks, or with thinking. Remarks,
+  a second chapter heading, AI boilerplate and imitation of a named
+  author are left out with a note; "[Your name]" becomes a writing line;
+  quote marks follow the book, and a UK book gets UK spelling ("color" →
+  "colour").
+- You see the new parts or the fixes first, each with a tick box (new
+  parts can be edited), and can read the whole chapter with them. "Add
+  them and save a new version" (or "Apply the ticked fixes…") saves them
+  at once as a new version; the approved version never changes. "Send to
+  Corrections instead" keeps the old way. Corrections accepted earlier
+  but not applied are left for you.
+- After saving, the page shows the new version and offers to approve it
+  there, after ticking "I have read version N and approve its content"
+  (the same rule as the Manuscript Editor), or to keep fixing first.
+- Proofreading: fixes are found even when the model writes straight
+  quotes, other dashes or spacing. A fix is refused, with the reason, when
+  its passage is not in the chapter or appears more than once, when it
+  would delete text, only change UK spelling to US, or overlap another
+  fix. Answers with other key names, a bare list or trailing commas are
+  read.
+- The Report tab says where to fix a grammar, spelling, short chapter or
+  quotations warning.
+
 ## v0.19.5: make a short chapter longer
 
 - Quality Control > Fix and proofread: "Make a short chapter longer" lists

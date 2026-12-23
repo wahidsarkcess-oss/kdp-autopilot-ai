@@ -487,6 +487,11 @@ def _uk_book(text: str) -> bool:
     return sum(_uses(text, uk) for _, uk in pairs) > sum(_uses(text, us) for us, _ in pairs)
 
 
+def uk_book(text: str) -> bool:
+    """The text uses UK spelling more than US spelling (colour, centre, favourite… against color, center…)."""
+    return _uk_book(normalize(text))
+
+
 def check_consistency(data: QualityInput) -> QualityCheck:
     """Consistency across chapters (Book Factory stage 10)."""
     name = "Consistency across chapters"
