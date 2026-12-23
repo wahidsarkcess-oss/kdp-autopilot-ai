@@ -29,7 +29,7 @@ from kdp_autopilot.services import owner_auth as auth
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui.pages import STATUS_BADGE
 from kdp_autopilot.ui.research_pages import _flash, _validation_message
-from kdp_autopilot.ui import theme
+from kdp_autopilot.ui import open_items, theme
 
 WRITTEN, COLORING, PUZZLE, JOURNAL = "written", "coloring", "puzzle", "journal"
 MADE_KINDS = (COLORING, PUZZLE, JOURNAL)
@@ -65,6 +65,8 @@ def book_kind(ctx: AppContext, key: str, *, has_written: bool, open_key: str | N
     if wanted and wanted[0] in kinds:
         index = kinds.index(wanted[0])
         st.session_state.pop(key, None)  # a choice left from an earlier visit must not win over the button
+        if wanted[0] == WRITTEN:  # a written book is then chosen by the page's own book list
+            st.session_state.pop(open_key, None)
     elif wanted:
         st.session_state.pop(open_key, None)  # that book is gone
     if len(kinds) == 1:
@@ -302,9 +304,9 @@ def render_coloring_publishing(ctx: AppContext, signed_in: bool, kind: str = COL
                    "To": e.to_status.value, "By": e.actor, "Note": e.note or ""} for e in cp.history(session, book_id)]
     st.markdown(f"**Status:** {PUBLICATION_STATUS_LABELS[status]} (`{status.value}`)")
     if snap is not None and snap.problems:
-        with st.expander(f"Not ready for approval ({len(set(snap.problems))} open item(s))", expanded=True):
-            for p in dict.fromkeys(snap.problems):
-                st.markdown(f"- {p}")
+        with st.expander(f"Not ready for approval ({theme.plural(len(set(snap.problems)), 'open item')})",
+                         expanded=True):
+            open_items.render(snap.problems, kind=kind, book_id=book_id, key="pm_fix", here="publishing-manager")
     if status == PublicationStatus.READY_FOR_APPROVAL and snap is not None and not snap.problems:
         _approval_form(ctx, book_id, snap, signed_in, kind)
     if info:

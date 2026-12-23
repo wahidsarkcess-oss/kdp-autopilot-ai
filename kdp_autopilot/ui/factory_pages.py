@@ -37,7 +37,7 @@ from kdp_autopilot.ui import openrouter_panel as orp
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui.pages import STATUS_BADGE
 from kdp_autopilot.ui.research_pages import _flash, _show_flash
-from kdp_autopilot.ui import theme
+from kdp_autopilot.ui import open_items, theme
 from kdp_autopilot.ui.drafts import draft_text_area, forget
 
 FACTORY_NOTE = (
@@ -66,6 +66,7 @@ def _project_picker(ctx: AppContext, key: str, *, needs_chapters: bool = False) 
     if not options:
         return None
     names = dict(options)
+    open_items.take_next(key, names)  # a button on another page chose this book
     return st.selectbox("Book project", [pid for pid, _ in options], key=key, format_func=lambda pid: names[pid])
 
 

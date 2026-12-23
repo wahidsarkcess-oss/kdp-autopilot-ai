@@ -3,6 +3,30 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.20.2: every "not ready" item takes you to its fix
+
+- Publishing Manager: the "Not ready for approval" list opens by itself,
+  and each item has a button that opens the page that fixes it, on the
+  same book and its approved version: "Review it in Quality Control",
+  "Review it in Originality Guard", "Approve it in the Manuscript Editor",
+  "Save it in the KDP Listing Builder", "Build them in Cover Studio" and
+  so on. Coloring books, puzzle books and journals get the same buttons.
+  The first button, in colour, is the one to start with.
+- The list also shows while a book with a saved version is being changed
+  again, so a new version waiting for your approval is never a dead end.
+- Quality Control: the same buttons in "Not ready for publishing
+  approval"; an item fixed on Quality Control itself says where to look
+  on the page instead. A ready book gets "Approve it in Publishing
+  Manager".
+- The Content badge explains itself. Accuracy can't be checked by any
+  app, so Content reads NOT EVALUABLE on every book; the line under the
+  badge names it and says your review covers it. Under the badges, the
+  report says when nothing in it blocks approval and your review is the
+  last step.
+- "Approve the newest manuscript version" now says to do it in the
+  Manuscript Editor, where the button is. Counts read naturally: "1 open
+  item", "1 item blocks approval".
+
 ## v0.20.1: bullet points are not long sentences
 
 - Grammar check: each bullet or numbered point counts as its own sentence,

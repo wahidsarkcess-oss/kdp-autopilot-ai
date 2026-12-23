@@ -35,6 +35,7 @@ from kdp_autopilot.ui.pages import STATUS_BADGE
 from kdp_autopilot.ui.research_pages import _flash, _show_flash
 from kdp_autopilot.ui import theme
 from kdp_autopilot.ui import fix_state
+from kdp_autopilot.ui import open_items
 from kdp_autopilot.ui import qc_workspace as qcw
 from kdp_autopilot.ui.claims_panel import render_claims
 
@@ -59,6 +60,7 @@ def _project_with_versions(ctx: AppContext, key: str) -> str | None:
     if not options:
         return None
     names = dict(options)
+    open_items.take_next(key, names)  # a button on another page chose this book
     return st.selectbox("Book project", [pid for pid, _ in options], key=key, format_func=names.get)
 
 
@@ -71,6 +73,7 @@ def _version_picker(ctx: AppContext, project_id: str, key: str, *, next_key: str
     wanted = st.session_state.pop(next_key, None) if next_key else None
     if wanted in labels:  # a tool just saved a new version: show it
         st.session_state[key] = wanted
+    open_items.take_next(key, labels)  # a button on another page chose this version
     return st.selectbox("Manuscript version", list(labels), key=key, format_func=labels.get)
 
 
@@ -300,13 +303,17 @@ def _readiness(ctx: AppContext, project_id: str) -> None:
         gate = qc.readiness(session, project_id)
         status = session.get(Project, project_id).status
         reasons = list(gate.reasons)
+        version_id = gate.version.id if gate.version is not None else None
     st.markdown(f"**Project status:** {plain_status(status)}")
     if gate.ready:
         st.success("Ready for publishing approval. Approve it on the Publishing Manager page.")
+        open_items.open_button("publishing-manager", "Approve it in Publishing Manager", kind=open_items.WRITTEN,
+                               book_id=project_id, key="qc_to_pm", primary=True)
     else:
-        with st.expander(f"Not ready for publishing approval ({len(reasons)} open item(s))", expanded=False):
-            for reason in reasons:
-                st.markdown(f"- {reason}")
+        with st.expander(f"Not ready for publishing approval ({theme.plural(len(reasons), 'open item')})",
+                         expanded=False):
+            open_items.render(reasons, kind=open_items.WRITTEN, book_id=project_id, key="qc_fix",
+                              version_id=version_id, here="quality-control")
 
 
 def fix_hint(check: dict) -> str | None:
@@ -322,13 +329,39 @@ def fix_hint(check: dict) -> str | None:
     return None
 
 
+def _names(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def badge_note(checks: list[dict], category: str, *, reviewed: bool) -> str | None:
+    """Why a category reads NOT EVALUABLE: the checks in it the app could not run, and what they need.
+
+    Accuracy can never be checked by an app, so Content reads NOT EVALUABLE on every book. Naming it, and
+    saying that the owner's review covers it, keeps the badge from being taken for a fault to fix.
+    """
+    unrun = [c for c in checks if c["category"] == category and c["status"] == CheckStatus.NOT_EVALUABLE.value]
+    yours = [c["name"] for c in unrun if not c.get("blocks_approval")]
+    blocked = [c["name"] for c in unrun if c.get("blocks_approval")]
+    notes = []
+    if yours:
+        them = "it" if len(yours) == 1 else "them"
+        notes.append(f"{_names(yours)}: the app can't check {them}, so your review covers {them}." if reviewed else
+                     f"{_names(yours)}: the app can't check {them}. Check {them} yourself, then confirm in Your "
+                     f"review below; that covers {them}.")
+    if blocked:
+        notes.append(f"{_names(blocked)}: could not run, and this blocks approval.")
+    return " ".join(notes) or None
+
+
 def _quality_report(ctx: AppContext, version_id: int) -> None:
     if st.button("Run quality checks", type="primary", key="qc_run"):
         with st.spinner("Checking…"):
             with session_scope(ctx.session_factory) as session:
                 report = qc.run_review(session, version_id, files_root=ctx.settings.resolved_data_dir)
-                status, count = report.overall_status, len(qc.blockers(report))
-        _flash(f"Quality checks finished: {status.value}, {count} item(s) block approval.")
+                count = len(qc.blockers(report))
+        _flash("Quality checks finished. " + (f"{theme.plural(count, 'item')} {'blocks' if count == 1 else 'block'} "
+                                              "approval." if count else
+                                              "Nothing blocks approval: your review below is the last step."))
     with session_scope(ctx.session_factory) as session:
         report = qc.latest_report(session, version_id)
         if report is None:
@@ -345,14 +378,20 @@ def _quality_report(ctx: AppContext, version_id: int) -> None:
     st.markdown(f"#### Report {report_id} {STATUS_BADGE[statuses[0]]}")
     st.caption(f"Run {created:%Y-%m-%d %H:%M} UTC.")
     cols = st.columns(3)
-    for col, label, status in zip(cols, ("Content", "Formatting", "Compliance"), statuses[1:], strict=True):
-        col.markdown(f"**{label}**  \n{STATUS_BADGE[status]}")
+    for col, category, status in zip(cols, QualityCategory, statuses[1:], strict=True):
+        col.markdown(f"**{category.value.title()}**  \n{STATUS_BADGE[status]}")
+        if note := badge_note(checks, category.value, reviewed=reviewed_at is not None):
+            col.caption(note)
     for reason in stale:
         st.warning(f"Out of date: {reason} Run the quality checks again.")
     if blocking:
-        st.markdown(f"**{len(blocking)} item(s) block publishing approval**")
+        n = len(blocking)
+        st.markdown(f"**{theme.plural(n, 'item')} {'blocks' if n == 1 else 'block'} publishing approval**")
         for check in blocking:
             st.markdown(f"- {STATUS_BADGE[CheckStatus(check['status'])]} {check['name']}")
+    elif not stale:
+        st.success("Nothing in this report blocks approval." +
+                   ("" if reviewed_at else " Last step here: Your review, at the bottom of this tab."))
     tabs = st.tabs([c.value.title() for c in QualityCategory])
     for tab, category in zip(tabs, QualityCategory, strict=True):
         with tab:

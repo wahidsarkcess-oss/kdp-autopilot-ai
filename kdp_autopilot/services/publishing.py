@@ -123,7 +123,7 @@ def current_items(session: Session, project_id: str, files_root: Path) -> Snapsh
     gate = qc.readiness(session, project_id)
     version = gate.version
     if version is None or version.locked_at is None:
-        out.problems.append("Approve the newest manuscript version in the Book Factory first.")
+        out.problems.append("Approve the newest manuscript version in the Manuscript Editor first.")
         return out
     state = ms.current_state(session, version.manuscript)
     out.items["manuscript"] = {"version_id": version.id, "number": version.version_no,

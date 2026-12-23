@@ -40,8 +40,8 @@ def _health_summary(report: HealthReport) -> None:
 
 
 # Where a "Continue" button puts the chosen book, so the page it opens shows that book.
-_SELECT_KEYS = {("text", "create-book"): "cb_select_next", ("coloring", "coloring-book"): "cl_select_next",
-                ("puzzle", "puzzle-book"): "pz_select_next", ("journal", "journal-maker"): "jr_select_next"}
+SELECT_KEYS = {("text", "create-book"): "cb_select_next", ("coloring", "coloring-book"): "cl_select_next",
+               ("puzzle", "puzzle-book"): "pz_select_next", ("journal", "journal-maker"): "jr_select_next"}
 _KIND_PILLS = {"coloring": "Coloring", "puzzle": "Puzzles", "journal": "Journal"}
 
 
@@ -56,8 +56,8 @@ def _open_page(page_key: str, label: str, *, key: str, icon: str = ":material/ar
         st.caption(f"→ {label}")
         return
     if st.button(label, key=key, icon=icon, type="primary" if primary else "secondary", width="stretch"):
-        if select is not None and (select[0], page_key) in _SELECT_KEYS:
-            st.session_state[_SELECT_KEYS[(select[0], page_key)]] = select[1]
+        if select is not None and (select[0], page_key) in SELECT_KEYS:
+            st.session_state[SELECT_KEYS[(select[0], page_key)]] = select[1]
         st.switch_page(nav[page_key])
 
 
