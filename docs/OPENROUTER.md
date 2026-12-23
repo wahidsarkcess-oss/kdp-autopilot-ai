@@ -75,6 +75,11 @@ description, keywords and categories (`services/listing_ai.py`); the draft only 
 "describes this book accurately" box is never ticked by it, and the listing checks run on save. The Book Factory got OpenRouter in v0.19.2
 (`book_factory.generate_openrouter`): stages use the Book planning model, chapters the Writing model, and each
 request passes `services.openrouter.prepare` first.
+Quality Control's Fix and proofread tab got buttons in v0.19.3 (proofreading, Editing model) and v0.19.5 (making a
+chapter longer, Writing model); v0.20.0 made both tolerant of free-model answers (`factory/additions.py`): only
+new paragraphs are taken from an answer, never the chapter's own text, and proofreading fixes are placed despite
+straight quotes or other typography. The owner sees every change first and saves it as a new version (the approved
+version never changes) or sends it to Corrections.
 
 ## 6. Validation
 

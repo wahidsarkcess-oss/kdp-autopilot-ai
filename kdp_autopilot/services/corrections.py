@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
@@ -170,13 +171,16 @@ def progress(rows: list[ManuscriptCorrection]) -> Progress:
     return Progress(counts[PROPOSED], counts[ACCEPTED], counts[REJECTED], counts[APPLIED])
 
 
-def apply_accepted(session: Session, project_id: str, *, actor: str = OWNER) -> ManuscriptVersion:
-    """Apply every accepted correction of the project as new chapter revisions, then save a new version.
+def apply_accepted(session: Session, project_id: str, *, only: Collection[int] | None = None,
+                   actor: str = OWNER) -> ManuscriptVersion:
+    """Apply every accepted correction of the project (or only those in ``only``) as new chapter revisions, then
+    save a new version.
 
     All or nothing: if any accepted passage is no longer found exactly once in its chapter's current text, nothing
     is changed and the owner is told which ones to fix.
     """
-    rows = [r for r in project_corrections(session, project_id) if r.status == ACCEPTED]
+    rows = [r for r in project_corrections(session, project_id) if r.status == ACCEPTED
+            and (only is None or r.id in only)]
     if not rows:
         raise CorrectionError("No accepted corrections to apply.")
     by_chapter: dict[int, list[ManuscriptCorrection]] = defaultdict(list)

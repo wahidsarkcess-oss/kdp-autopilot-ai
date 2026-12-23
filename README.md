@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.19.5.** All eight phases of the build specification are built,
+> **Status: v0.20.0.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -90,11 +90,14 @@ free.
    In the **Book Factory**, choose OpenRouter as the "AI provider" and each
    stage button (concepts, titles, reader, table of contents, briefs,
    chapters) asks OpenRouter when you press it.
-   In **Quality Control > Fix and proofread**, "Proofread grammar and
-   spelling" turns Claude's or OpenRouter's fixes into corrections you
-   accept or reject.
-   "Make a short chapter longer" there adds pages to a short chapter the
-   same way.
+   In **Quality Control > Fix and proofread**, choose what to do at the
+   top: fix sentences that need a source, proofread spelling and grammar,
+   or make a chapter longer (the tab opens on the one with work to do).
+   Press the OpenRouter button, or copy the prompt into Claude and paste
+   the answer. You see the fixes or the new pages first: untick or edit
+   any, then press one button to save them as a new version (the approved
+   version never changes), or send them to Corrections instead. Approve
+   the new version right there, after ticking that you have read it.
 
 The answer goes through the same checks as a pasted answer. AI never
 approves, verifies a claim, settles an originality finding, publishes or
@@ -989,7 +992,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (1,364 tests at v0.19.5).
+v0.13.0 and the online mode of v0.14.0 are built and tested (1,400 tests at v0.20.0).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.
