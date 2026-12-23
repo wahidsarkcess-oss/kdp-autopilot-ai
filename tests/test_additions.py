@@ -34,7 +34,7 @@ def test_placed_additions_go_where_the_model_said_and_remarks_are_left_out():
     plan = ad.plan_additions(CHAPTER, answer)
     assert plan.mode == "markers"
     assert [(p.after, p.text) for p in plan.parts] == [(4, f"{DOG}\n\n{HAT}"), (5, "Write your name here: ____________")]
-    assert any("remark(s)" in n for n in plan.notes) and any("placeholder" in n for n in plan.notes)
+    assert any("2 remarks to you" in n for n in plan.notes) and any("placeholder" in n for n in plan.notes)
     merged = ad.insert_parts(CHAPTER, plan.parts)
     assert kept_exactly(merged) and merged.index(HAT) < merged.index("Well done!")
     assert merged.startswith(CHAPTER[:CHAPTER.index("Well done!")].rstrip())
@@ -52,7 +52,7 @@ def test_a_whole_chapter_sent_back_with_small_changes_gives_only_the_new_parts()
     assert [p.after for p in plan.parts] == [4]
     assert plan.parts[0].text == ("**pig** ★ Trace: p i g ➜ Copy: ________\n\nColour the pig pink. What is your "
                                   "favourite colour?")
-    assert any("color → colour (2x)" in n for n in plan.notes) and any("remark(s)" in n for n in plan.notes)
+    assert any("color → colour (2x)" in n for n in plan.notes) and any("2 remarks to you" in n for n in plan.notes)
     merged = ad.insert_parts(CHAPTER, plan.parts)
     assert kept_exactly(merged) and "Every page" not in merged and '"Trace' not in merged
 
@@ -166,3 +166,8 @@ def test_locate_finds_a_quoted_passage_despite_quote_marks_spacing_and_emphasis(
 def test_new_parts_use_the_books_quote_marks():
     plan = ad.plan_additions(CHAPTER, '>>> AT THE END\n"Can you write dog?" asks Ted. It\'s fun!')
     assert [p.text for p in plan.parts] == ["“Can you write dog?” asks Ted. It’s fun!"]
+
+
+def test_one_remark_is_counted_in_the_singular():
+    plan = ad.plan_additions(CHAPTER, f"Here are the new pages:\n\n>>> AT THE END\n{DOG}")
+    assert "1 remark to you (such as 'Here are the new pages') was left out." in plan.notes

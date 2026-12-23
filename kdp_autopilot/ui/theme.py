@@ -476,6 +476,11 @@ def esc(text: object) -> str:
 _MD_SPECIAL = re.compile(r"([\\`*_{}\[\]()<>#+\-.!|:$~])")
 
 
+def plural(n: int, one: str, many: str | None = None) -> str:
+    """A count with the right form of the word: "1 fix", "2 fixes", "1 finding", "4 findings"."""
+    return f"{n:,} {one if n == 1 else (many or one + 's')}"
+
+
 def md(text: object) -> str:
     """Plain text made safe to put inside st.markdown, st.caption or an alert: shown exactly as typed.
 

@@ -198,15 +198,15 @@ def test_create_a_book_flags_right_after_paste_and_holds_the_next_prompt(env):  
     _book_with_flags(env)
     at = AppTest.from_string(SCRIPT, default_timeout=60).run()
     ok(at)
-    assert any("Writing check: 3 sentence(s) in 1 chapter(s)" in w.value for w in at.warning)
+    assert any("Writing check: 3 sentences in 1 chapter need fixing" in w.value for w in at.warning)
     assert "FIX 1: " + RESEARCH in at.code[0].value
     assert not any(b.label == "Save these chapters" for b in at.button)  # held until fixed or deferred
     widget(at.text_area, "Paste Claude's fixes here").input(
         "FIX 1: Frogs often find a new pond on their own.\nFIX 2: DELETE\nFIX 3: KEEP").run()
     widget(at.button, "Put Claude's fixes in").click().run()
     ok(at)
-    assert any("2 sentence(s) fixed, 1 kept" in s.value for s in at.success)
-    assert any("Writing check: 1 sentence(s)" in w.value for w in at.warning)
+    assert any("2 sentences fixed, 1 kept" in s.value for s in at.success)
+    assert any("Writing check: 1 sentence in 1 chapter needs fixing" in w.value for w in at.warning)
     widget(at.checkbox, "Write the next chapters first; I'll fix these before I approve the text").check().run()
     ok(at)
     assert any(b.label == "Save these chapters" for b in at.button)
@@ -253,7 +253,7 @@ def test_quality_control_fix_tab_proposes_corrections(env):  # noqa: F811
     widget(at.text_area, "Paste Claude's fixes here").input("FIX 1: Frogs often find a new pond.").run()
     widget(at.button, "Propose Claude's fixes as corrections").click().run()
     assert not at.exception, at.exception
-    assert any("1 correction(s) proposed" in s.value for s in at.success)
+    assert any("1 correction proposed" in s.value for s in at.success)
     with session_scope(env.session_factory) as s:
         assert [r.status for r in corr.project_corrections(s, pid)] == [corr.PROPOSED]
 
@@ -265,5 +265,5 @@ def test_quality_control_page_has_the_fix_with_claude_tab(page_ctx):  # noqa: F8
     at = _page()
     assert not at.exception, at.exception
     assert [t.label for t in at.tabs][8] == "Fix and proofread"
-    assert any("Writing check: 1 sentence(s)" in w.value for w in at.warning)
+    assert any("Writing check: 1 sentence in 1 chapter needs fixing" in w.value for w in at.warning)
     assert any("FIX 1: " + MARKED in c.value for c in at.code)
