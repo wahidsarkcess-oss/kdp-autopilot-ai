@@ -89,7 +89,7 @@ def test_a_draft_finds_the_new_parts_in_the_books_spelling_and_stores_nothing(se
     assert [(p.after, p.text) for p in draft.parts] == [(3, f"{DOG}\n\n{HAT}"),
                                                        (4, "Colour the big star in your favourite colour.")]
     assert draft.parts[0].anchor == "Colour the star when you finish each page with your …"  # as written
-    assert any("color → colour (2x)" in n for n in draft.notes) and any("remark(s)" in n for n in draft.notes)
+    assert any("color → colour (2x)" in n for n in draft.notes) and any("2 remarks to you" in n for n in draft.notes)
     assert ln.Draft.from_dict(draft.to_dict()) == draft
 
 
@@ -189,7 +189,7 @@ def test_fix_tab_makes_a_chapter_longer_and_approves_the_new_version(env, monkey
     next(t for t in at.text_area if t.label == "Paste Claude's answer here").set_value(MARKERS).run()
     next(b for b in at.button if b.label == "Use Claude's answer").click().run()
     assert not at.exception, at.exception
-    assert any("2 new part(s)" in m.value for m in at.success)
+    assert any("2 new parts for" in m.value for m in at.success)
     with session_scope(env.session_factory) as s:
         assert s.query(ManuscriptCorrection).count() == 0  # a preview stores nothing
     next(c for c in at.checkbox if c.label.startswith("Add part 2")).uncheck().run()

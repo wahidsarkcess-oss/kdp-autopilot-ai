@@ -39,7 +39,8 @@ def render_writing_check(ctx: AppContext, project_id: str, *, version_id: int | 
     if not flagged:
         st.success("Writing check: nothing flagged. No sentence needs a source you have not added.")
         return 0
-    st.warning(f"**Writing check: {total} sentence(s) in {len(flagged)} chapter(s) need fixing.** Quality Control "
+    st.warning(f"**Writing check: {theme.plural(total, 'sentence')} in {theme.plural(len(flagged), 'chapter')} "
+               f"{'needs' if total == 1 else 'need'} fixing.** Quality Control "
                "would block them: each states a fact that needs a source, or still has a [SOURCE NEEDED] marker. "
                "Ask Claude to fix them below, one chapter at a time.")
     by_id = {c.chapter_id: c for c in flagged}
@@ -85,10 +86,10 @@ def _apply(ctx: AppContext, project_id: str, chapter_id: int, title: str, senten
         return
     msgs = []
     if version_id is None:
-        msgs.append(("success", f"'{title}': {result.changed} sentence(s) fixed, {result.kept} kept as "
+        msgs.append(("success", f"'{title}': {theme.plural(result.changed, 'sentence')} fixed, {result.kept} kept as "
                                 f"they are. {result.remaining} still flagged in this chapter."))
     else:
-        msgs.append(("success", f"'{title}': {len(result.corrections)} correction(s) proposed. Accept or "
+        msgs.append(("success", f"'{title}': {theme.plural(len(result.corrections), 'correction')} proposed. Accept or "
                                 "reject each in the Corrections tab; the approved text does not change until "
                                 "you accept them."))
     msgs += [("warning", p) for p in result.problems]

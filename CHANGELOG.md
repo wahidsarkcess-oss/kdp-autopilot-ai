@@ -3,6 +3,19 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.20.1: bullet points are not long sentences
+
+- Grammar check: each bullet or numbered point counts as its own sentence,
+  so a list under a heading such as "On the page:" or "Helpful habits:"
+  is no longer reported as one long sentence. A real long sentence,
+  in prose or inside one point, is still found, and points written in
+  lower case are not "sentences starting in lower case".
+- The claim screen and the writing check read text exactly as before, so
+  your decisions on claims keep matching.
+- Counts read naturally in Fix and proofread: "1 fix", "4 findings",
+  "2 new parts", "1 sentence in 1 chapter needs fixing", instead of
+  "fix(es)" or "finding(s)".
+
 ## v0.20.0: fix and proofread made easy and safe with free models
 
 - Quality Control > Fix and proofread shows one tool at a time, chosen at

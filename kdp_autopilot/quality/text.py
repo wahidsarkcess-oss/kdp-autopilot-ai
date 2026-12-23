@@ -17,6 +17,7 @@ _FOOTNOTE_REF = re.compile(r"\[\^[^\]]+\]")
 # A [SOURCE NEEDED] marker written after the full stop starts a new sentence: it marks the one before.
 _SENTENCE_SPLIT = re.compile(r"(?<=[.!?])[\"'”’)]*\s+(?=[\"'“‘(]?[A-Z0-9]|\[(?i:source needed))")
 _ABBREVIATIONS = ("e.g.", "i.e.", "etc.", "Dr.", "Mr.", "Mrs.", "Ms.", "St.", "vs.", "No.", "approx.")
+_ITEM_START = re.compile(r"\n(?=[ \t]*(?:[-*+•]|\d{1,3}[.)])[ \t]+\S)")  # a line that starts a list item
 
 
 @dataclass(frozen=True)
@@ -72,15 +73,22 @@ def prose_paragraphs(markdown: str) -> list[str]:
     return out
 
 
-def sentences(text: str) -> list[str]:
+def sentences(text: str, *, items: bool = False) -> list[str]:
+    """The sentences of a text, paragraph by paragraph.
+
+    With ``items``, each list item (a line starting with -, *, +, • or 1.) is also a sentence of its own, as a reader
+    sees it: the grammar check uses this, so a bulleted list is not one long sentence. The default is unchanged on
+    purpose: claims are known by their sentence, and the owner's decisions on them must keep matching.
+    """
     protected = text or ""
     for abbr in _ABBREVIATIONS:
         protected = protected.replace(abbr, abbr.replace(".", "․"))
     parts = []
     for para in re.split(r"\n\s*\n", protected):
-        para = " ".join(para.split())
-        if para:
-            parts.extend(s.strip() for s in _SENTENCE_SPLIT.split(para) if s.strip())
+        for chunk in _ITEM_START.split(para) if items else (para,):
+            chunk = " ".join(chunk.split())
+            if chunk:
+                parts.extend(s.strip() for s in _SENTENCE_SPLIT.split(chunk) if s.strip())
     return [p.replace("․", ".") for p in parts]
 
 

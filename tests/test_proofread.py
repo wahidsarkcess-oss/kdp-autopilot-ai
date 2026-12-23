@@ -132,13 +132,15 @@ def test_quality_control_proofreads_with_a_preview_then_saves_or_proposes(env, m
     assert not at.exception, at.exception
     assert [t.label for t in at.tabs][8] == "Fix and proofread"
     assert at.radio(key="qc_fix_tool").value == "proofread"  # nothing flagged, no short chapter
+    labels = at.selectbox(key=f"qc_pf_{version_id}_chapter").options
+    assert labels and not [o for o in labels if "(s)" in o]  # "1 finding", "4 findings", never "finding(s)"
     assert "Proofread this chapter with OpenRouter" not in [b.label for b in at.button]  # OpenRouter is off
     box = next(t for t in at.text_area if t.label == "Paste Claude's proofreading answer here")
     box.set_value(fixes(("Paragraph 0 explains another detail.", "Paragraph 0 explains one more detail."),
                         ("not in the text at all", "x"))).run()
     next(b for b in at.button if b.label == "Use Claude's answer").click().run()
     assert not at.exception, at.exception
-    assert any("1 fix(es)" in m.value for m in at.success)
+    assert any("1 fix for" in m.value for m in at.success)
     assert any("not in this chapter" in c.value for c in at.caption)
     with session_scope(env.session_factory) as s:
         assert s.scalar(select(ManuscriptCorrection)) is None  # a preview stores nothing
@@ -167,7 +169,7 @@ def test_quality_control_proofreads_with_a_preview_then_saves_or_proposes(env, m
     assert len(fake.calls) == 1
     next(b for b in at.button if b.label == "Discard and start again").click().run()
     assert not at.exception, at.exception
-    assert not any("fix(es) for" in m.value for m in at.success)  # the preview is gone, nothing was stored
+    assert not any("Nothing is changed yet" in m.value for m in at.success)  # the preview is gone, nothing was stored
     with session_scope(env.session_factory) as s:
         assert s.scalar(select(ManuscriptCorrection).where(ManuscriptCorrection.status == corr.PROPOSED)) is None
     next(b for b in at.button if b.label == "Proofread this chapter with OpenRouter").click().run()
@@ -175,7 +177,7 @@ def test_quality_control_proofreads_with_a_preview_then_saves_or_proposes(env, m
     assert len(fake.calls) == 2
     next(b for b in at.button if b.label == "Send to Corrections instead").click().run()
     assert not at.exception, at.exception
-    assert any("1 correction(s) proposed" in m.value for m in at.success)
+    assert any("1 correction proposed" in m.value for m in at.success)
     with session_scope(env.session_factory) as s:
         rows = s.scalars(select(ManuscriptCorrection).order_by(ManuscriptCorrection.id)).all()
         hist = orr.history(s)

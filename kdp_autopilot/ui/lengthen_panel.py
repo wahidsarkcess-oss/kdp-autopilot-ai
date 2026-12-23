@@ -94,7 +94,7 @@ def _make_draft(ctx: AppContext, version_id: int, chapter_id: int, answer: str, 
 
 
 def _preview(ctx: AppContext, draft: ln.Draft, original: str, draft_key: str, prefix: str) -> None:
-    st.success(f"**{len(draft.parts)} new part(s) for '{theme.md(draft.title)}'** from {theme.md(draft.tool)}: about "
+    st.success(f"**{theme.plural(len(draft.parts), 'new part')} for '{theme.md(draft.title)}'** from {theme.md(draft.tool)}: about "
                f"{draft.words_added:,} new words ({draft.words_before:,} → about "
                f"{draft.words_before + draft.words_added:,}). Nothing is saved yet: untick or edit any part, then "
                "add them.")
@@ -141,6 +141,6 @@ def _save(ctx: AppContext, draft: ln.Draft, texts: list[str | None], draft_key: 
                                  f"{saved.words_before:,}).", chapter_id=draft.chapter_id)
     else:
         fix_state.leave_messages(prefix, ("success", f"'{draft.title}': the new parts wait in the Corrections tab as "
-                                                     f"{len(saved.corrections)} proposed correction(s). Accept them "
+                                                     f"{theme.plural(len(saved.corrections), 'proposed correction')}. Accept them "
                                                      "there, then apply them as a new version."))
     st.rerun()

@@ -215,7 +215,7 @@ def check_grammar(data: QualityInput) -> QualityCheck:
     for m in _MULTI_PUNCT.finditer(prose):
         issues.append(f"Repeated punctuation: '{m.group(0)}'")
     long_sentences: list[str] = []
-    for sentence in sentences(prose):
+    for sentence in sentences(prose, items=True):  # each bullet point is a sentence of its own
         stripped = sentence.lstrip("\"'“‘(")
         if stripped and stripped[0].isalpha() and stripped[0].islower():
             issues.append(f"Sentence starts in lower case: '{sentence[:50]}'")

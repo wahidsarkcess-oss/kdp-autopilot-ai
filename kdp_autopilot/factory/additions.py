@@ -294,7 +294,8 @@ def plan_additions(original: str, answer: str, *, uk: bool = False) -> Plan:
                 elif not _echo(key(paragraph), originals):
                     placed.append((anchor if anchor is not None else max(first - 1, 0), paragraph))
     if dropped_total:
-        notes.append(f"{dropped_total} remark(s) to you (such as 'Here are the new pages') were left out.")
+        notes.append(("1 remark to you" if dropped_total == 1 else f"{dropped_total} remarks to you")
+                     + " (such as 'Here are the new pages') " + ("was" if dropped_total == 1 else "were") + " left out.")
     parts: list[Part] = []
     changes: dict[tuple[str, str], int] = {}
     for where, paragraph in placed:

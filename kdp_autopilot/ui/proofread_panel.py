@@ -21,6 +21,13 @@ COPY = ("Copy this prompt (the copy button is at its top right), paste it into C
         "answer below.")
 
 
+def chapter_label(chapter: pr.Chapter) -> str:
+    """How a chapter is listed: "Welcome (4 findings)", "Shapes (1 finding)" or "Lines (nothing found…)"."""
+    if chapter.hints:
+        return f"{chapter.title} ({theme.plural(len(chapter.hints), 'finding')})"
+    return f"{chapter.title} (nothing found by the rule checks)"
+
+
 def render_proofread(ctx: AppContext, version_id: int, *, prefix: str = "pf") -> None:
     st.markdown("**Proofread spelling and grammar**")
     st.caption("One chapter at a time. You see every fix before anything changes. Facts, sources and claims are "
@@ -36,8 +43,7 @@ def render_proofread(ctx: AppContext, version_id: int, *, prefix: str = "pf") ->
     order = sorted(by_id, key=lambda cid: (not by_id[cid].hints, list(by_id).index(cid)))
     chapter_id = st.selectbox(
         "Chapter to proofread", order, key=f"{prefix}_chapter",
-        format_func=lambda cid: f"{by_id[cid].title} ({len(by_id[cid].hints)} finding(s))" if by_id[cid].hints
-        else f"{by_id[cid].title} (nothing found by the rule checks)")
+        format_func=lambda cid: chapter_label(by_id[cid]))
     chosen = by_id[chapter_id]
     draft_key = f"{prefix}_draft_{chapter_id}"
     if st.session_state.get(draft_key):
@@ -83,7 +89,7 @@ def _make_draft(ctx: AppContext, version_id: int, chapter_id: int, answer: str, 
 
 def _preview(ctx: AppContext, draft: pr.ProofDraft, draft_key: str, prefix: str) -> None:
     if draft.fixes:
-        st.success(f"**{len(draft.fixes)} fix(es) for '{theme.md(draft.title)}'** from {theme.md(draft.tool)}. "
+        st.success(f"**{theme.plural(len(draft.fixes), 'fix', 'fixes')} for '{theme.md(draft.title)}'** from {theme.md(draft.tool)}. "
                    "Nothing is changed yet: untick any you do not want, then apply them.")
     else:
         st.info(f"No fixes to make in '{theme.md(draft.title)}'" + (": none of the answer's fixes could be used "
@@ -122,8 +128,8 @@ def _save(ctx: AppContext, draft: pr.ProofDraft, keep: list[bool], draft_key: st
     count = len(saved.corrections)
     if apply:
         fix_state.remember_saved(saved.version_id, saved.version_no,
-                                 f"{count} proofreading fix(es) in '{draft.title}'.", chapter_id=draft.chapter_id)
+                                 f"{theme.plural(count, 'proofreading fix', 'proofreading fixes')} in '{draft.title}'.", chapter_id=draft.chapter_id)
     else:
-        fix_state.leave_messages(prefix, ("success", f"'{draft.title}': {count} correction(s) proposed. Accept or "
+        fix_state.leave_messages(prefix, ("success", f"'{draft.title}': {theme.plural(count, 'correction')} proposed. Accept or "
                                                      "reject each in the Corrections tab."))
     st.rerun()
