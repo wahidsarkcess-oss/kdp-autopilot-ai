@@ -32,8 +32,9 @@ def test_publishing_pages_come_right_after_the_book_makers():
     assert GROUPS[:3] == ("Workspace", "Publishing", "Research")
     titles = [s.title for s in short_menu()]
     assert len(titles) == SHORT_MENU
-    assert titles[:9] == ["Home", "My books", "Create a book", "Coloring book", "Puzzle book",
-                          "Journal and planner", "KDP Listing Builder", "Publishing Manager", "Sales Analytics"]
+    assert titles[:10] == ["Home", "My books", "Create a book", "Coloring book", "Puzzle book",
+                           "Journal and planner", "Why book", "KDP Listing Builder", "Publishing Manager",
+                           "Sales Analytics"]  # v0.21: the Why book maker joins the makers
     assert "Research a niche" in titles
     # Every page is still in the menu exactly once; the rest sit behind "View more".
     flat = [s.key for items in menu().values() for s in items]
@@ -106,7 +107,8 @@ def test_the_app_menu_follows_the_full_menu_choice(tmp_path, monkeypatch):
         engine.dispose()
     at.run()
     assert not at.exception, at.exception
-    assert at.session_state["nav_expanded"] is False
+    # v0.21: the short menu passes its length, so the Why book maker didn't push a page behind "View more"
+    assert at.session_state["nav_expanded"] == SHORT_MENU
     st.cache_resource.clear()
 
 

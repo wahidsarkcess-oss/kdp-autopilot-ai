@@ -12,6 +12,7 @@ import streamlit as st
 from kdp_autopilot.ai.base import ProviderError, ProviderKind
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.domain.enums import ASSET_KIND_LABELS, BOOK_TYPE_LABELS, PAPER_TYPE_LABELS, BookType, PaperType
+from kdp_autopilot.quality import picture_books
 from kdp_autopilot.services import book_factory as bf
 from kdp_autopilot.services import manuscripts as ms
 from kdp_autopilot.services import production as prod
@@ -85,7 +86,12 @@ def render_create_book(ctx: AppContext) -> None:
         return
     with session_scope(ctx.session_factory) as session:
         progress = qb.progress(session, project_id)
+        project = bf.get_project(session, project_id)
+        about = (project.working_title, project.manuscript.title if project.manuscript else None,
+                 project.manuscript.subtitle if project.manuscript else None)
     _steps(progress.step)
+    if found := picture_books.find(*about):
+        _picture_warning(found)
     if progress.step == qb.STEP_PLAN:
         _step_plan(ctx, project_id)
     elif progress.step == qb.STEP_WRITE:
@@ -141,6 +147,17 @@ def _deleted_books(ctx: AppContext) -> None:
                 _flash(f"'{title}' was restored.")
 
 
+def _picture_warning(found: picture_books.PictureBook) -> None:
+    """Copy and paste brings back words only: say so before a coloring, tracing or picture book is written."""
+    text = f"This looks like {found.what}. {found.advice}"
+    if found.blocks:
+        st.warning(text, icon=":material/image_not_supported:")
+    else:
+        st.info(text, icon=":material/lightbulb:")
+    if found.page_key:
+        _go(found.page_key, f"Open the {found.page_title} page")
+
+
 def _steps(current: int) -> None:
     st.progress(current / qb.STEP_DONE, text=f"Step {current + 1} of {len(qb.STEP_NAMES)}: "
                                               f"{qb.STEP_NAMES[current]}")
@@ -187,6 +204,8 @@ def _step_topic(ctx: AppContext) -> None:
                 niche = qb.find_niche(session, topic)
                 status = qb.topic_status(session, niche.id) if niche else None
     accept_unscored = accept_nr = False
+    if found := picture_books.find(topic if source == "type" else labels.get(niche_id, "")):
+        _picture_warning(found)
     if status is not None and status.scored:
         st.caption(status.describe())
     if (source == "type" and topic and topic.strip()) or source == "saved":

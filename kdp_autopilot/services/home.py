@@ -26,8 +26,8 @@ from kdp_autopilot.services import sales as sales_service
 from kdp_autopilot.services import workflow as wf
 
 S = PublicationStatus
-TEXT, COLORING, PUZZLE, JOURNAL = "text", "coloring", "puzzle", "journal"
-MADE = (COLORING, PUZZLE, JOURNAL)
+TEXT, COLORING, PUZZLE, JOURNAL, WHY = "text", "coloring", "puzzle", "journal", "why"
+MADE = (COLORING, PUZZLE, JOURNAL, WHY)
 DONE, WAIT, ACTIVE = "done", "wait", "active"
 
 # After approval the publishing status, not the writing step, says where a book stands.
@@ -116,6 +116,7 @@ _MADE_WORDS = {
     COLORING: ("Coloring book", "design", "designs", "Designing", "the designs"),
     PUZZLE: ("Puzzle book", "puzzle", "puzzles", "Making puzzles", "the puzzles"),
     JOURNAL: ("Journal", "page", "pages", "Laying out", "the pages"),
+    WHY: ("Why book", "question", "questions", "Adding pictures", "the pages, their pictures and facts"),
 }
 
 

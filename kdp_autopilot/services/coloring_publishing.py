@@ -120,7 +120,7 @@ def _book(session: Session, book_id: str) -> ColoringBook:
     return book
 
 
-BOOK_KINDS = {"coloring": "coloring_book", "puzzle": "puzzle_book", "journal": "journal"}
+BOOK_KINDS = {"coloring": "coloring_book", "puzzle": "puzzle_book", "journal": "journal", "why": "why_book"}
 KIND_OF_BOOK_KIND = {v: k for k, v in BOOK_KINDS.items()}
 
 
@@ -202,6 +202,7 @@ def facts_for(session: Session, book: ColoringBook, files_root: Path | None) -> 
         competitors=_competitors(session),
         trademarks=tuple(BUILTIN_TRADEMARKS) + tuple(og.load_watchlist(session)),
         kind=kind_key(book), type_counts=tuple((s, counts.get(s, 0)) for s in cs.styles_of(book)),
+        topics=tuple(dict.fromkeys(p.theme for p in pages if p.theme)) if kind_key(book) == "why" else (),
     )
 
 
@@ -581,8 +582,10 @@ def approved_listing_data(session: Session, approval: ColoringApproval | None) -
 
 def _paper_label(paper: PaperType | str) -> str:
     value = paper.value if isinstance(paper, PaperType) else str(paper)
-    return "black & white interior on cream paper" if value == PaperType.BW_CREAM.value else \
-        "black & white interior on white paper"
+    return {PaperType.BW_CREAM.value: "black & white interior on cream paper",
+            PaperType.STANDARD_COLOR_WHITE.value: "standard color interior on white paper",
+            PaperType.PREMIUM_COLOR_WHITE.value: "premium color interior on white paper"}.get(
+        value, "black & white interior on white paper")
 
 
 LOW_CONTENT_TICKS = {
@@ -592,6 +595,8 @@ LOW_CONTENT_TICKS = {
                "books are generally not low-content)."),
     "journal": ("Paperback: I ticked KDP's 'Low-content book' box (KDP's help says journals and planners are "
                 "low-content), and chose my own ISBN or none, since KDP gives no free ISBN to low-content books."),
+    "why": ("Paperback: I read KDP's low-content question and answered it myself (a Why book is full of text and "
+            "pictures, so it is not low-content)."),
 }
 
 
@@ -618,7 +623,8 @@ def guided_steps(listing: ColoringListingData | None, snapshot: dict | None = No
     pages = paperback.get("pages")
     price = f"${listing.paperback_price:.2f}" if listing and listing.paperback_price else "your price"
     kind = KIND_OF_BOOK_KIND.get((snapshot or {}).get("book_kind", "coloring_book"), "coloring")
-    a_book = {"coloring": "A coloring book", "puzzle": "A puzzle book", "journal": "A journal or planner"}[kind]
+    a_book = {"coloring": "A coloring book", "puzzle": "A puzzle book", "journal": "A journal or planner",
+              "why": "A Why book"}[kind]
     isbn = ("Low-content books get no free KDP ISBN: enter your own ISBN, or choose to publish without one if KDP "
             "offers that." if kind == "journal" else "Use KDP's free ISBN or your own.")
     return [

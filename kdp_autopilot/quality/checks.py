@@ -30,6 +30,7 @@ from kdp_autopilot.domain.enums import (
     RightsBasis,
 )
 from kdp_autopilot.factory.guards import STYLE_IMITATION, find_boilerplate, find_placeholders, normalize_title
+from kdp_autopilot.quality import picture_books
 from kdp_autopilot.quality.originality import FICTION_TYPES, citation_inventory, title_score, worst
 from kdp_autopilot.quality.reference_lists import ADULT_THEMES
 from kdp_autopilot.quality import citations as qcitations
@@ -818,9 +819,20 @@ def check_description(data: QualityInput) -> QualityCheck:
     return _listing_check("description", "Accurate book description", data, "description")
 
 
+def check_picture_pages(data: QualityInput) -> QualityCheck:
+    """A written book prints only words: a title that promises pages to color or trace would mislead buyers."""
+    name = "Pages to color or trace"
+    if found := picture_books.blocking(data.title, data.subtitle):
+        where = (f" Make it on the {found.page_title} page instead." if found.page_title else "")
+        return _p("picture_pages", name, CheckStatus.FAIL,
+                  f"The title says this is {found.what}, but a written book has only words. {found.advice}{where}")
+    return _p("picture_pages", name, CheckStatus.PASS, "The title promises no pages to color or trace.")
+
+
 def compliance_checks(data: QualityInput) -> list[QualityCheck]:
     return [check_rights(data), check_ai_disclosure(data), check_title_metadata(data), check_listing_metadata(data),
-            check_content_policy(data), check_ip_risk(data), check_target_audience(data), check_description(data)]
+            check_content_policy(data), check_picture_pages(data), check_ip_risk(data), check_target_audience(data),
+            check_description(data)]
 
 
 @dataclass(frozen=True)

@@ -17,6 +17,10 @@ START = (
      "sentences that need a source, with a ready-made fix prompt."),
     ("Make a coloring book, puzzle book or journal", "coloring-book",
      "The app draws the pages itself and makes the print PDF and cover. No AI or account needed."),
+    ("Make a full-color Why book", "why-book",
+     "Claude plans the questions and answers; you make a picture for each page with ChatGPT, Gemini or another "
+     "picture tool and upload it. The app sets every word itself, checks the pictures and asks you to check the "
+     "facts, then makes the print PDF and cover."),
     ("Check it", "quality-control",
      "Originality Guard and Quality Control check the text, the files and the KDP rules. Claims that need a "
      "source stay open until you verify them; nothing is verified for you."),
