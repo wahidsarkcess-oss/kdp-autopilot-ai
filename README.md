@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.20.3.** All eight phases of the build specification are built,
+> **Status: v0.21.0.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -313,6 +313,45 @@ inside (gutter) margin grows with the page count, 24 pages at least, and
 journals, planners and notebooks count as low-content. KDP's page maximum for
 8.5 x 11 in books is lower than for smaller sizes (590 white, 550 cream); the
 makers stay far below it.
+
+## Why book (full-color questions and answers)
+
+A maker under *Workspace* for children's books of big questions, like "Why are
+flamingos pink?": one question per page, each with a picture.
+
+1. **Plan the questions with Claude.** Say what the book is about, pick the
+   reading age (4 to 7, or 8 to 12) and how many questions, copy the prompt into
+   claude.ai and paste the whole answer back (or press one button with
+   OpenRouter). Claude gives each page a question, an answer, a quick fact, a
+   myth and the truth, a picture idea, and the facts an adult should check. Ask
+   for about 35 at a time and add more later; questions already in the book are
+   left out.
+2. **Make each picture** with ChatGPT, Gemini or another picture tool you may
+   use: the page shows a ready prompt that asks for a landscape picture (3:2,
+   1536 x 1024) with no words in it. Upload it on the question's page.
+3. **Check the facts.** Each page lists its facts, plus any sentence with a
+   number or a word like "biggest" or "only". Look them up, fix the words if
+   needed, and tick "I checked the facts on this page". Changing the words asks
+   for the check again.
+4. **Make the book files.** The app sets every word itself, so the text prints
+   sharp and spelled as written: the question in a colored band, the picture,
+   "The answer", a quick fact and "Myth or truth?". The book gets a title page,
+   a copyright page and a "What's inside" list, and the cover shows the book's
+   pictures under its title. The checks cover KDP's sizes, every picture (one
+   per question, sharp enough, the right shape), text that fits, your fact
+   checks and leftover placeholders.
+
+Standard color paper costs less to print but KDP needs at least 72 pages (about
+70 questions); premium color allows books from 24 pages. "Your turn" pages (the
+reader's own question and a box to draw in) fill any pages left to KDP's
+minimum, and more than four of them is flagged. Listing, approval and the
+package work as for coloring books; the draft sets the reading age, and the AI
+answers start at "AI-generated" for the text and the pictures.
+
+Create a book now says when a topic or title looks like a coloring, tracing,
+dot-to-dot, picture or Why book, because copy and paste brings back words only,
+and points to the page that can make it. Quality Control fails a written book
+whose title promises pages to color or trace.
 
 ## Researching a niche
 
@@ -818,6 +857,8 @@ Older databases upgrade automatically on first start, after a backup.
 
 - Puzzle books and journals: puzzles are word searches, sudoku (9 x 9) and mazes (square grids); journals are the six page types listed above. Like coloring books, they skip the Originality Guard and Quality Control pages. Word search words are English. Categories in the draft are suggestions; check them on KDP's own category picker. Low-content rules can change: read KDP's help page before you publish a journal.
 
+- Why books: the app does not make, fetch or check the pictures' content: you make them with a picture tool whose terms let you sell them, and you check that each shows no words and nothing wrong. The fact check is yours; the app only lists the facts and sentences to look up. Fonts are the built-in sans serif. Pages have no bleed, so colors stop at the margins. They skip the Originality Guard and Quality Control pages, like coloring books.
+
 - Coloring books: the patterns are geometric (mandalas, tiles, doodles, quilt blocks). The app cannot draw animals, people or scenes. A few designs have some very small shapes where lines meet; redraw a page if it looks too busy. Coloring books go through the KDP Listing Builder and Publishing Manager, but not the Originality Guard or Quality Control pages, which check text. Coloring categories in the draft are suggestions; check them on KDP's own category picker.
 
 - Use on the home network is plain HTTP: anyone else on the same Wi-Fi could read what is sent, including the password as you sign in. There is no HTTPS setup; use it only on your own trusted network. Use away from home is not set up (see docs/DEPLOYMENT.md for the options, which need your decision).
@@ -1001,7 +1042,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (1,468 tests at v0.20.3).
+v0.13.0 and the online mode of v0.14.0 are built and tested (1,501 tests at v0.21.0).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.

@@ -3,6 +3,31 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.21.0: Why books, and no more coloring books with nothing to color
+
+- New **Why book** page: full-color children's books of big questions, one per
+  page. Claude (copy and paste, or OpenRouter) plans the questions, answers,
+  quick facts, myths and truths, picture ideas and the facts to check. You make
+  each picture with ChatGPT, Gemini or another picture tool from the prompt on
+  the page, and upload it.
+- The app sets every word itself (no text inside the pictures, so nothing prints
+  blurry or misspelled): the question in a colored band, the picture, "The
+  answer", a quick fact and "Myth or truth?". The book gets a title page with a
+  picture, a copyright page, a "What's inside" list and, where KDP's minimum
+  needs them, "Your turn" pages. The cover shows the book's own pictures.
+- Every page has its fact check: the facts to look up plus any sentence with a
+  number or "biggest", "only", "always"... You tick it yourself, and changing
+  the words asks again. The files can't pass while a page has no picture, a
+  picture would print blurry, text doesn't fit or facts are unchecked.
+- Why books go through the KDP Listing Builder, Publishing Manager, My books
+  and Home like coloring books, with their own description, keywords, reading
+  age, categories, rights items and AI note, and color paper in the KDP steps.
+- Create a book says when a topic or title looks like a coloring, tracing,
+  dot-to-dot, picture or Why book, and points to the right page. Quality Control
+  fails a written book whose title promises pages to color or trace.
+- The short menu now shows its first 11 pages, so the new page pushed nothing
+  out of sight.
+
 ## v0.20.3: fill-ins like "[KDP-assigned ISBN]" can't reach a printed book
 
 - The placeholder check also finds fill-ins left for you to replace:

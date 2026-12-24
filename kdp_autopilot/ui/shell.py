@@ -18,8 +18,8 @@ from kdp_autopilot.ui import (analytics_pages, appearance, help_page, coloring_p
                               factory_pages,
                               kdp_pages, library_page, login, maker_pages, pages, production_pages, quality_pages, research_flow_page,
                               research_pages,
-                              theme)
-from kdp_autopilot.ui.navigation import Section, all_sections, menu
+                              theme, why_book_page)
+from kdp_autopilot.ui.navigation import SHORT_MENU, Section, all_sections, menu
 
 
 @st.cache_resource(show_spinner="Starting KDP Autopilot AI…")
@@ -33,6 +33,7 @@ def _page_for(section: Section, ctx: AppContext) -> st.Page:
         "coloring-book": coloring_page.render_coloring_book,
         "puzzle-book": maker_pages.render_puzzle_book,
         "journal-maker": maker_pages.render_journal_maker,
+        "why-book": why_book_page.render_why_book,
         "dashboard": pages.render_dashboard,
         "my-books": library_page.render_my_books,
         "settings": pages.render_settings,
@@ -98,4 +99,5 @@ def run() -> None:
     navigation = {group: [built[s.key] for s in sections] for group, sections in menu().items()}
     with session_scope(ctx.session_factory) as session:
         full = ui_prefs.full_menu(session)
-    st.navigation(navigation, expanded=full).run()
+    # The short menu shows the first SHORT_MENU pages, then Streamlit's "View more" button.
+    st.navigation(navigation, expanded=True if full else SHORT_MENU).run()

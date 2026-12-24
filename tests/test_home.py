@@ -106,7 +106,7 @@ def test_menu_groups_every_page_once_with_home_first():
     flat = [s.key for items in grouped.values() for s in items]
     assert sorted(flat) == sorted(s.key for s in all_sections())
     assert [s.title for s in grouped["Workspace"]] == ["Home", "My books", "Create a book", "Coloring book", "Puzzle book",
-                                                   "Journal and planner"]
+                                                   "Journal and planner", "Why book"]
 
 
 def test_hero_and_pills_escape_book_titles():

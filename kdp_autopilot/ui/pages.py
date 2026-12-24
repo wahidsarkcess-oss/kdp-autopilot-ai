@@ -41,7 +41,8 @@ def _health_summary(report: HealthReport) -> None:
 
 # Where a "Continue" button puts the chosen book, so the page it opens shows that book.
 SELECT_KEYS = {("text", "create-book"): "cb_select_next", ("coloring", "coloring-book"): "cl_select_next",
-               ("puzzle", "puzzle-book"): "pz_select_next", ("journal", "journal-maker"): "jr_select_next"}
+               ("puzzle", "puzzle-book"): "pz_select_next", ("journal", "journal-maker"): "jr_select_next",
+               ("why", "why-book"): "wb_select_next"}
 _KIND_PILLS = {"coloring": "Coloring", "puzzle": "Puzzles", "journal": "Journal"}
 
 

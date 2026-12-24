@@ -46,7 +46,8 @@ def by_key(result):
 
 def test_every_check_has_a_valid_status_and_category():
     result = run_quality(data())
-    assert len(result.checks) == 31  # v0.15 added claims_verified and contradictions; v0.16 quotations_reviewed
+    assert len(result.checks) == 32  # v0.15 added claims_verified and contradictions; v0.16 quotations_reviewed;
+    # v0.21 picture_pages (a written book promising pages to color or trace)
     assert {c.category for c in result.checks} == set(QualityCategory)
     assert all(isinstance(c.status, CheckStatus) for c in result.checks)
     assert len({c.key for c in result.checks}) == len(result.checks)

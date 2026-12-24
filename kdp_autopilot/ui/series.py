@@ -14,7 +14,7 @@ from kdp_autopilot.makers.kinds import get_kind
 from kdp_autopilot.services import coloring as cs
 from kdp_autopilot.services.bootstrap import AppContext
 
-PREFIX = {"coloring": "cl", "puzzle": "pz", "journal": "jr"}
+PREFIX = {"coloring": "cl", "puzzle": "pz", "journal": "jr", "why": "wb"}
 
 
 def render_make_another(ctx: AppContext, kind: str, book_id: str, trims: dict[str, str]) -> None:

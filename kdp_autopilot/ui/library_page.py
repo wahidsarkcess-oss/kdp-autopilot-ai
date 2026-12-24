@@ -15,10 +15,10 @@ from kdp_autopilot.ui.pages import _ago, _open_page
 from kdp_autopilot.ui.research_pages import _flash, _show_flash
 
 KIND_LABELS = {home.TEXT: "Written book", home.COLORING: "Coloring book", home.PUZZLE: "Puzzle book",
-               home.JOURNAL: "Journal or planner"}
+               home.JOURNAL: "Journal or planner", home.WHY: "Why book"}
 # The page that opens each kind of book from the start (the card's own page is its next step).
 OPEN_PAGES = {home.TEXT: "create-book", home.COLORING: "coloring-book", home.PUZZLE: "puzzle-book",
-              home.JOURNAL: "journal-maker"}
+              home.JOURNAL: "journal-maker", home.WHY: "why-book"}
 ALL = "all"
 
 
