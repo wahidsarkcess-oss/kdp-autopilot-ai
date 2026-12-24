@@ -25,6 +25,7 @@ import re
 from dataclasses import dataclass, field, replace
 
 from kdp_autopilot.domain.enums import AIDisclosure, CheckStatus, PaperType, RightsBasis
+from kdp_autopilot.listing import page_books as pbk
 from kdp_autopilot.listing.draft import Draft
 from kdp_autopilot.listing.model import AI_LABELS, BuildInfo, CompetitorInfo, ListingContext, ListingData
 from kdp_autopilot.listing.rules import ListingRules, median_price, minimum_paperback_price, paperback_royalty
@@ -42,6 +43,8 @@ from kdp_autopilot.listing.validate import (
     check_reading_age,
     description_text,
 )
+from kdp_autopilot.makers.kinds import PAGE_KINDS
+from kdp_autopilot.quality.reference_lists import check_first_note
 from kdp_autopilot.quality.text import normalize
 
 # The rights checklist for a coloring book drawn by the app's own pattern engine.
@@ -119,6 +122,9 @@ KIND_TEXTS = {
     "puzzle": (PUZZLE_RIGHTS_CHECKLIST, PUZZLE_AI_NOTE, PUZZLE_LOW_CONTENT_NOTE, "Puzzle book"),
     "journal": (JOURNAL_RIGHTS_CHECKLIST, JOURNAL_AI_NOTE, JOURNAL_LOW_CONTENT_NOTE, "Journal and planner"),
 }
+# v0.22: the other page books, made on the Why book page too.
+KIND_TEXTS.update({kind: (words.rights + (COLORING_RIGHTS_CHECKLIST[2], COLORING_RIGHTS_CHECKLIST[3]), words.ai_note,
+                          words.low_content_note, "Why book") for kind, words in pbk.WORDS.items()})
 
 
 def rights_items(kind: str = "coloring") -> tuple[tuple[str, str], ...]:
@@ -199,9 +205,10 @@ class ColoringFacts:
     competitors: tuple[CompetitorInfo, ...] = ()
     trademarks: tuple[str, ...] = ()
     notes: tuple[str, ...] = field(default_factory=tuple)
-    kind: str = "coloring"  # coloring / puzzle / journal / why
+    kind: str = "coloring"  # coloring / puzzle / journal / why / lessons / facts / wyr
     type_counts: tuple[tuple[str, int], ...] = ()  # (page type key, pages of that type), puzzles and journals
-    topics: tuple[str, ...] = ()  # Why books: the topics of their questions, in order
+    topics: tuple[str, ...] = ()  # page books: the topics of their pages, in order
+    pictures: int = 0  # page books: AI pictures on the pages and the cover
 
     @property
     def style_words(self) -> list[str]:
@@ -220,6 +227,8 @@ def _vocabulary(facts: ColoringFacts) -> str:
         return _journal_vocabulary(facts)
     if facts.kind == "why":
         return _why_vocabulary(facts)
+    if facts.kind in pbk.WORDS:
+        return pbk.vocabulary(facts)
     words = ["coloring book", "coloring pages", "color", "colouring", "designs", "patterns", "relaxing",
              "relaxation", "calm", "mindful", "creative", "art", "activity", "hobby", "gift", "single sided",
              "one sided", "blank back", "paperback", "large", "pages", "adult", "adults", "grown ups", "teens",
@@ -289,8 +298,9 @@ def _why_vocabulary(facts: ColoringFacts) -> str:
              "truth", "gift", "paperback", "boys", "girls", "school", "homeschool", "stem", "big", "amazing",
              "facts book", "how things work", facts.level_label]
     words += [t.lower() for t in facts.topics]
-    words += ["toddlers", "preschool", "kindergarten", "early readers"] if facts.level == "young" else \
-        ["tweens", "middle grade", "elementary"]
+    words += {"young": ["toddlers", "preschool", "kindergarten", "early readers"],
+              "teens": ["teens", "teen", "teenagers", "young adult", "tweens", "middle school", "high school"]
+              }.get(facts.level, ["tweens", "middle grade", "elementary"])
     return " ".join(words)
 
 
@@ -329,7 +339,9 @@ def check_title(data: ColoringListingData, facts: ColoringFacts, rules: ListingR
             r"(?<![\w])" + re.escape(normalize(t)) + r"(?![\w])", normalize(f"{data.title} {data.subtitle or ''}"))
             and (len(t) >= 5 or len(t.split()) > 1)]:
         fails.append(f"The title contains the trademark '{mark}'")
-    return _result(_m, "title_match", name, fails, [], "Same title and subtitle as on the cover and the title page.",
+    note = check_first_note(data.title, data.subtitle)
+    return _result(_m, "title_match", name, fails, [note] if note else [],
+                   "Same title and subtitle as on the cover and the title page.",
                    "The title on KDP must match the book and its cover.")
 
 
@@ -343,7 +355,9 @@ def check_formats(data: ColoringListingData, facts: ColoringFacts, rules: Listin
                          "paper",
                "journal": "Journals and planners are sold as paperbacks only here: the pages are meant to be "
                           "written in",
-               "why": "Why books are sold as paperbacks only here: their pages are laid out for print"}[facts.kind]
+               "why": "Why books are sold as paperbacks only here: their pages are laid out for print"}
+        why = why.get(facts.kind) or (f"{WHAT[facts.kind][0].upper()}{WHAT[facts.kind][1:]} are sold as paperbacks "
+                                      "only here: their pages are laid out for print")
         return _m("formats", name, CheckStatus.FAIL,
                   f"{why}, and this app makes no Kindle file for them. Untick the Kindle eBook.")
     if not data.sell_paperback:
@@ -361,7 +375,8 @@ def check_formats(data: ColoringListingData, facts: ColoringFacts, rules: Listin
     inside = {"coloring": f"Each of the {facts.designs} designs is on its own page with a blank back.",
               "puzzle": f"{facts.designs} puzzles, one on each page, with the answers at the back.",
               "journal": f"{facts.designs} pages to write in.",
-              "why": f"{facts.designs} questions, each on its own full-color page with a picture."}[facts.kind]
+              "why": f"{facts.designs} questions, each on its own full-color page with a picture."}
+    inside = inside.get(facts.kind) or f"{facts.designs} {pbk.WORDS[facts.kind].items}, each on its own page."
     return _result(_m, "formats", name, fails, [],
                    f"Paperback: {facts.trim_key} in, {facts.paper.value.replace('_', ' ').lower()}, no bleed "
                    f"inside, {facts.page_count} pages, spine {facts.spine_width_in:.3f} in. {inside}")
@@ -399,6 +414,11 @@ def check_description_accuracy(data: ColoringListingData, facts: ColoringFacts,
         return _accuracy_result(data, *_journal_claims(text, facts))
     if facts.kind == "why":
         return _accuracy_result(data, *_why_claims(text, facts))
+    if facts.kind in pbk.WORDS:
+        fails, warns = pbk.claims(SIZE_PHRASE.sub(" ", text), facts, _page_claim)
+        if m := KINDLE_WORDS.search(text):
+            fails.append(f"Mentions '{m.group(0)}', but this is a printed paperback")
+        return _accuracy_result(data, fails, warns)
     fails, warns = [], []
     for number, unit in DESIGN_CLAIM.findall(SIZE_PHRASE.sub(" ", text)):
         n, unit = int(number), unit.lower()
@@ -482,7 +502,7 @@ def _journal_claims(text: str, facts: ColoringFacts) -> tuple[list[str], list[st
 
 
 WHY_CLAIM = re.compile(r"\b(\d{1,4})\+?\s+(?:[a-z-]+\s+){0,3}?(questions?|answers?|whys?|pages?)\b", re.I)
-WHY_AGES = {"young": (4, 7), "older": (8, 12)}
+WHY_AGES = pbk.AGES
 
 
 def _why_claims(text: str, facts: ColoringFacts) -> tuple[list[str], list[str]]:
@@ -620,6 +640,8 @@ def _why_description(facts: ColoringFacts) -> str:
 def draft_description(facts: ColoringFacts) -> str:
     if facts.kind == "why":
         return _why_description(facts)
+    if facts.kind in pbk.WORDS:
+        return pbk.description(facts)
     if facts.kind == "puzzle":
         return _puzzle_description(facts)
     if facts.kind == "journal":
@@ -642,11 +664,14 @@ def _keywords_for_kind(facts: ColoringFacts) -> list[str]:
     out: list[str] = []
     if facts.kind == "why":
         low, high = WHY_AGES.get(facts.level, (8, 12))
-        out = ["why book for kids", f"questions and answers for kids {low}-{high}", "fun facts for curious kids",
-               "kids encyclopedia of big questions"]
-        out += [f"{t.lower()} facts for kids" for t in list(dict.fromkeys(facts.topics))[:2] if t]
-        out += ["science questions for kids", "gift for curious kids"]
+        who = pbk.readers(facts.level)
+        out = [f"why book for {who}", f"questions and answers for {who} {low}-{high}", f"fun facts for curious {who}",
+               f"{who} encyclopedia of big questions"]
+        out += [f"{t.lower()} facts for {who}" for t in list(dict.fromkeys(facts.topics))[:2] if t]
+        out += [f"science questions for {who}", f"gift for curious {who}"]
         return out
+    if facts.kind in pbk.WORDS:
+        return pbk.keywords(facts)
     if facts.kind == "puzzle":
         level = {"easy": "easy ", "medium": "", "hard": "hard "}.get(facts.level, "")
         if len([n for n in counts.values() if n]) > 1:
@@ -706,6 +731,7 @@ COMPETITOR_WORDS = {
     "puzzle": r"puzzle|word ?search|word find|sudoku|maze",
     "journal": r"journal|planner|notebook|diary|organi[sz]er",
     "why": r"\bwhys?\b|questions?|answers?|encyclopedia|facts? for kids",
+    **{kind: words.competitor for kind, words in pbk.WORDS.items()},
 }
 
 
@@ -731,13 +757,15 @@ SUGGESTED_CATEGORIES = {
             "Children's Books > Education & Reference > Encyclopedias"],
 }
 WHAT = {"coloring": "coloring books", "puzzle": "puzzle books", "journal": "journals and planners",
-        "why": "Why books"}
+        "why": "Why books", **{kind: words.what for kind, words in pbk.WORDS.items()}}
 
 
 def _suggested(facts: ColoringFacts) -> list[str]:
     counts = facts.counts
     if facts.kind == "why":
         return SUGGESTED_CATEGORIES["why"]
+    if facts.kind in pbk.WORDS:
+        return pbk.categories(facts.kind, facts.level)
     if facts.kind == "puzzle":
         if facts.level == "easy" and counts.get("maze") and not (counts.get("word_search") or counts.get("sudoku")):
             return SUGGESTED_CATEGORIES["puzzle_kids"]
@@ -789,7 +817,8 @@ def draft(facts: ColoringFacts, rules: ListingRules) -> Draft:
             why = (f"the middle price of {len(prices)} {what} in your research (${mid:.2f}), not below KDP's "
                    "minimum.")
         else:
-            floor = 12.99 if facts.kind == "why" else 6.99  # full-color children's reference books sell higher
+            # Full-color children's reference books sell higher.
+            floor = 12.99 if facts.kind in PAGE_KINDS and pbk.is_color(facts.paper) else 6.99
             price = round(max(math.ceil(minimum + 2) - 0.01, floor), 2)
             why = (f"a starting point above KDP's minimum. Record a few {what} in the Market Scanner for a price "
                    "based on real books.")
@@ -800,11 +829,17 @@ def draft(facts: ColoringFacts, rules: ListingRules) -> Draft:
         notes.append("Make the book files first, so the page count and the minimum price are known.")
     notes.append(low_content_note(facts.kind))
     update = {"description": description, "keywords": keywords, "categories": categories, "paperback_price": price}
-    if facts.kind == "why":
+    if facts.kind in PAGE_KINDS:
         low, high = WHY_AGES.get(facts.level, (8, 12))
+        pictures = facts.kind == "why" or facts.pictures > 0
         update.update(reading_age_min=low, reading_age_max=high, ai_text=AIDisclosure.AI_GENERATED,
-                      ai_images=AIDisclosure.AI_GENERATED)
+                      ai_images=AIDisclosure.AI_GENERATED if pictures else AIDisclosure.NONE)
         notes.append(f"Reading age {low} to {high} comes from the book's reading level. The AI answers start at "
-                     "'AI-generated' for the text and the pictures; change them if that is not true of your book.")
+                     "'AI-generated' for the text and the pictures; change them if that is not true of your book."
+                     if pictures else
+                     f"Reading age {low} to {high} comes from the book's reading level. The AI answers start at "
+                     "'AI-generated' for the text and 'none' for the images, because the book has no pictures and "
+                     "the app draws the cover with its own pattern code; change them if that is not true of your "
+                     "book.")
     data = data.model_copy(update=update)
     return Draft(listing=data, notes=notes + list(facts.notes))

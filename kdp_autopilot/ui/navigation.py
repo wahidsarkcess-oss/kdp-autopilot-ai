@@ -45,8 +45,8 @@ SECTIONS: tuple[Section, ...] = (
             "The app draws lined, dot grid and graph pages, daily and weekly planners and gratitude pages, plus "
             "the print PDF and cover.", built=True, group="Workspace"),
     Section("why-book", "Why book", ":material/lightbulb:", 5,
-            "Full-color question-and-answer pages for children: the app sets the words, you add a picture for "
-            "each page, and it makes the print PDF and cover.", built=True, group="Workspace"),
+            "Books with one idea on every page for children and teens: Why questions, life lessons, fun facts and "
+            "Would you rather. The app sets the words, you add pictures, and it makes the print PDF and cover.", built=True, group="Workspace"),
     Section("research-a-niche", "Research a niche", ":material/route:", 2,
             "A guided path in 8 steps: why you are researching, store and category, import a best-seller list, "
             "review, sort competitors, add ranks and prices, analysis, and the report.", built=True,

@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.21.0.** All eight phases of the build specification are built,
+> **Status: v0.22.0.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -314,13 +314,26 @@ journals, planners and notebooks count as low-content. KDP's page maximum for
 8.5 x 11 in books is lower than for smaller sizes (590 white, 550 cream); the
 makers stay far below it.
 
-## Why book (full-color questions and answers)
+## Why book (Why questions, life lessons, fun facts, Would you rather)
 
-A maker under *Workspace* for children's books of big questions, like "Why are
-flamingos pink?": one question per page, each with a picture.
+A maker under *Workspace* for books with one idea on every page, for children
+and teens. Choose the kind of book when you start a new one:
+
+| Kind | On every page | Pictures |
+| --- | --- | --- |
+| Why questions | a question, the answer, a quick fact, a myth and the truth | needed |
+| Life lessons | a funny rule of things going wrong, a short story of it, why it happens, a fix ("cheat code" for teens), one thing to try | optional |
+| Fun facts | one amazing fact, explained, and a "did you know" | needed |
+| Would you rather | two choices, a follow-up question and lines to answer on | optional |
+
+All four work the same way. The steps below describe a Why book; for the others
+the prompt, the page's parts and the box you tick follow the kind of book. A page
+without an optional picture gets a bigger colored layout. Life lessons and Would
+you rather can also be printed on black-and-white paper, in shades of grey, and
+in 6 x 9 in.
 
 1. **Plan the questions with Claude.** Say what the book is about, pick the
-   reading age (4 to 7, or 8 to 12) and how many questions, copy the prompt into
+   reading age (4 to 7, 8 to 12, or 12 to 17) and how many questions, copy the prompt into
    claude.ai and paste the whole answer back (or press one button with
    OpenRouter). Claude gives each page a question, an answer, a quick fact, a
    myth and the truth, a picture idea, and the facts an adult should check. Ask
@@ -346,7 +359,19 @@ Standard color paper costs less to print but KDP needs at least 72 pages (about
 reader's own question and a box to draw in) fill any pages left to KDP's
 minimum, and more than four of them is flagged. Listing, approval and the
 package work as for coloring books; the draft sets the reading age, and the AI
-answers start at "AI-generated" for the text and the pictures.
+answers start at "AI-generated" for the text and the pictures (for the text only
+when the book has no pictures).
+
+**A cover picture.** Under *Cover* you can add one picture for the front cover,
+with its own prompt to copy. Without it the cover shows up to six of the book's
+pictures, or a colored pattern when there are none.
+
+**Titles that may be trademarks.** When a title uses a phrase such as "Murphy's
+Law" or "Would You Rather", the page says to search it in the official US
+trademark database (https://tmsearch.uspto.gov) before publishing. The listing's
+title check says it too, for every kind of book. The app only knows a short list
+of phrases and can't look anything up for you, so no warning does not mean a
+title is free to use.
 
 Create a book now says when a topic or title looks like a coloring, tracing,
 dot-to-dot, picture or Why book, because copy and paste brings back words only,
@@ -857,7 +882,7 @@ Older databases upgrade automatically on first start, after a backup.
 
 - Puzzle books and journals: puzzles are word searches, sudoku (9 x 9) and mazes (square grids); journals are the six page types listed above. Like coloring books, they skip the Originality Guard and Quality Control pages. Word search words are English. Categories in the draft are suggestions; check them on KDP's own category picker. Low-content rules can change: read KDP's help page before you publish a journal.
 
-- Why books: the app does not make, fetch or check the pictures' content: you make them with a picture tool whose terms let you sell them, and you check that each shows no words and nothing wrong. The fact check is yours; the app only lists the facts and sentences to look up. Fonts are the built-in sans serif. Pages have no bleed, so colors stop at the margins. They skip the Originality Guard and Quality Control pages, like coloring books.
+- Why books and the other page books: the app does not make, fetch or check the pictures' content: you make them with a picture tool whose terms let you sell them, and you check that each shows no words and nothing wrong. The fact check is yours; the app only lists the facts and sentences to look up. Fonts are the built-in sans serif. Pages have no bleed, so colors stop at the margins. They skip the Originality Guard and Quality Control pages, like coloring books.
 
 - Coloring books: the patterns are geometric (mandalas, tiles, doodles, quilt blocks). The app cannot draw animals, people or scenes. A few designs have some very small shapes where lines meet; redraw a page if it looks too busy. Coloring books go through the KDP Listing Builder and Publishing Manager, but not the Originality Guard or Quality Control pages, which check text. Coloring categories in the draft are suggestions; check them on KDP's own category picker.
 
@@ -1042,7 +1067,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (1,501 tests at v0.21.0).
+v0.13.0 and the online mode of v0.14.0 are built and tested (1,561 tests at v0.22.0).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.

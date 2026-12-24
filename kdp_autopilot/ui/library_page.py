@@ -5,6 +5,7 @@ from __future__ import annotations
 import streamlit as st
 
 from kdp_autopilot.db.session import session_scope
+from kdp_autopilot.makers.kinds import PAGE_KINDS, get_kind
 from kdp_autopilot.services import book_factory as bf
 from kdp_autopilot.services import coloring as cs
 from kdp_autopilot.services import home
@@ -15,10 +16,10 @@ from kdp_autopilot.ui.pages import _ago, _open_page
 from kdp_autopilot.ui.research_pages import _flash, _show_flash
 
 KIND_LABELS = {home.TEXT: "Written book", home.COLORING: "Coloring book", home.PUZZLE: "Puzzle book",
-               home.JOURNAL: "Journal or planner", home.WHY: "Why book"}
+               home.JOURNAL: "Journal or planner", **{k: get_kind(k).label for k in PAGE_KINDS}}
 # The page that opens each kind of book from the start (the card's own page is its next step).
 OPEN_PAGES = {home.TEXT: "create-book", home.COLORING: "coloring-book", home.PUZZLE: "puzzle-book",
-              home.JOURNAL: "journal-maker", home.WHY: "why-book"}
+              home.JOURNAL: "journal-maker", **{k: get_kind(k).page_key for k in PAGE_KINDS}}
 ALL = "all"
 
 
@@ -34,7 +35,8 @@ def render_my_books(ctx: AppContext) -> None:
         cards = home.overview(session, root).books
         downloadable = {c.book_id: lib.has_files(session, root, c.kind, c.book_id) for c in cards}
     if not cards:
-        st.info("No books yet. Start one with Create a book, Coloring book, Puzzle book or Journal and planner.")
+        st.info("No books yet. Start one with Create a book, Coloring book, Puzzle book, Journal and planner or Why "
+                "book.")
     else:
         left, right = st.columns([3, 2])
         query = left.text_input("Find a book", key="lib_q", placeholder="A word from the title")

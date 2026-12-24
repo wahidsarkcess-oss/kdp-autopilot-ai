@@ -3,6 +3,37 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.22.0: life lessons, fun facts and Would you rather books
+
+- The **Why book** page now makes four kinds of book, chosen at the top when
+  you start a new one: **Why questions** (as before), **Life lessons** (a
+  funny rule of things going wrong, a short story of it, why it happens, a
+  fix, called a "cheat code" for teens, and one thing to try), **Fun facts**
+  (one amazing fact, explained, with a "did you know") and **Would you
+  rather** (two choices, a follow-up question and lines to answer on).
+- Why questions and fun facts still need a picture on every page. For life
+  lessons and Would you rather pictures are optional: a page without one gets
+  a bigger colored layout.
+- New reading age for all four: ages 12 to 17. Life lessons and Would you
+  rather can also print on black-and-white paper (all in shades of grey) and
+  in 6 x 9 in.
+- Any of these books can have a cover picture of its own, with a prompt to
+  copy, shown big under the title.
+- The new kinds go through the KDP Listing Builder, Publishing Manager, My
+  books, Home and Sales Analytics with their own description, keywords,
+  categories, reading age, rights items and AI notes. A description that
+  promises color for a black-and-white book fails its check.
+- **Titles that may be trademarks:** when a title uses a phrase like "Murphy's
+  Law", "Would You Rather" or "For Dummies", the book's page, Create a book and
+  the listing's title check say to search it in the official US trademark
+  database (USPTO) before you publish. It is a warning, not a block, and a
+  phrase that isn't on the app's short list is not cleared.
+- Create a book points Would you rather, fun facts and life lessons (for kids or
+  teens) titles to the Why book page.
+- A Why page whose text didn't fit, although it kept to the lengths the prompt
+  asks for, now gets a smaller picture and taller boxes. Why pages that
+  already fit look exactly the same.
+
 ## v0.21.0: Why books, and no more coloring books with nothing to color
 
 - New **Why book** page: full-color children's books of big questions, one per

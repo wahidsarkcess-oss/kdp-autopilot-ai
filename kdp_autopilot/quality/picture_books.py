@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class PictureBook:
-    key: str  # coloring / tracing / why / picture
+    key: str  # coloring / tracing / why / lessons / facts / wyr / picture
     what: str  # "a coloring book"
     blocks: bool  # a written book with this title would mislead buyers (Quality Control fails it)
     page_key: str | None  # the menu page that makes this kind, if the app has one
@@ -37,8 +37,22 @@ _KINDS: tuple[tuple[re.Pattern[str], PictureBook], ...] = (
      PictureBook("tracing", "a tracing or dot-to-dot book", True, None, None,
                  "A written book prints only words in normal-size type, so a tracing or dot-to-dot book made here "
                  "has no big dotted lines or letters for a child to trace. The app can't draw tracing pages yet.")),
+    (re.compile(r"\bwould you rather\b", re.I),
+     PictureBook("wyr", "a Would you rather book", False, "why-book", "Why book",
+                 "The Why book page makes this kind of book with one question on every page: open it and choose "
+                 "'Would you rather'. Claude writes the choices and the app lays out the pages.")),
+    (re.compile(r"\blife lessons? for (?:kids|children|teens?|teenagers|tweens|boys|girls)\b", re.I),
+     PictureBook("lessons", "a life lessons book for young readers", False, "why-book", "Why book",
+                 "The Why book page makes this kind of book with one lesson on every page: open it and choose 'Life "
+                 "lessons'. Claude writes the rules, stories and fixes, and the app lays out the pages.")),
+    (re.compile(r"\b(?:fun|amazing|weird|incredible|awesome|interesting) facts\b|"
+                r"\bfacts? (?:book )?for (?:kids|children|teens)\b", re.I),
+     PictureBook("facts", "a fun facts book", False, "why-book", "Why book",
+                 "The Why book page makes this kind of book with a bright picture on every page: open it and choose "
+                 "'Fun facts'. Claude writes the facts, you add a picture for each, and the app lays out the "
+                 "pages.")),
     (re.compile(r"\bwhy (?:book|questions?)\b|\bquestions? (?:and|&) answers?\b|\b\d+\+? whys?\b|\bbig whys?\b|"
-                r"\bfacts? (?:book )?for kids\b|\bkids'? encyclopedia\b", re.I),
+                r"\bkids'? encyclopedia\b", re.I),
      PictureBook("why", "a question-and-answer book", False, "why-book", "Why book",
                  "The Why book page makes this kind of book with a bright picture on every page: Claude writes the "
                  "questions and answers, you add a picture for each, and the app lays out the pages.")),
