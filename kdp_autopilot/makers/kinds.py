@@ -1,4 +1,5 @@
-"""The kinds of book made on their own pages: coloring books, puzzle books, journals or planners, and Why books.
+"""The kinds of book made on their own pages: coloring books, puzzle books, journals or planners, and page books
+(Why questions, life lessons, fun facts and Would you rather, all made on the Why book page).
 
 All are stored in the ``coloring_books`` table (its ``kind`` column says which) and go through the same
 steps: make the files, write the KDP listing, approve with the owner password, publish by hand, record sales.
@@ -12,6 +13,10 @@ from dataclasses import dataclass
 from kdp_autopilot.domain.enums import PaperType
 
 COLORING, PUZZLE, JOURNAL, WHY = "coloring", "puzzle", "journal", "why"
+LESSONS, FACTS, WYR = "lessons", "facts", "wyr"
+# Books of one idea per page (v0.21 Why books, v0.22 the other formats): made on the Why book page.
+PAGE_KINDS = (WHY, LESSONS, FACTS, WYR)
+PAGE_BOOKS_PAGE = "why-book"  # its menu page
 
 
 @dataclass(frozen=True)
@@ -36,6 +41,11 @@ class KindInfo:
     low_content: bool  # KDP's "low-content book" (journals, planners, notebooks)
 
     @property
+    def name(self) -> str:
+        """The label inside a sentence: "puzzle book", "life lessons book" ("Why book" keeps its capital)."""
+        return self.label if self.key == WHY else self.label[0].lower() + self.label[1:]
+
+    @property
     def style_labels(self) -> dict[str, str]:
         return dict(self.styles)
 
@@ -45,6 +55,9 @@ class KindInfo:
 
 
 _BW = (PaperType.BW_WHITE, PaperType.BW_CREAM)
+_COLOR = (PaperType.STANDARD_COLOR_WHITE, PaperType.PREMIUM_COLOR_WHITE)
+_PAGE_LEVELS = (("young", "Ages 4-7 - short text and big words"), ("older", "Ages 8-12 - fuller text"),
+                ("teens", "Ages 12-17 - teens"))
 
 KINDS: dict[str, KindInfo] = {
     COLORING: KindInfo(
@@ -69,13 +82,25 @@ KINDS: dict[str, KindInfo] = {
         (("wide", "Wide - big spaces, easy to write in"), ("college", "College - the usual size"),
          ("narrow", "Narrow - more lines on a page")),
         ("6x9", "5.5x8.5", "7x10", "8x10", "8.5x11"), _BW, 22, 400, 120, "college", ("lined",), "doodle", True),
-    # Full-color question-and-answer pages: the app lays out the words, the owner brings the pictures.
+    # Page books: one idea on every page. The app lays out the words, the owner brings the pictures.
     WHY: KindInfo(
         WHY, "Why book", "Why books", "why-book", "question", "questions", "Reading age",
         (("question", "Question pages"),),
-        (("young", "Ages 4-7 - short answers and big words"), ("older", "Ages 8-12 - fuller answers")),
-        ("8.5x11", "8x10"), (PaperType.STANDARD_COLOR_WHITE, PaperType.PREMIUM_COLOR_WHITE), 1, 120, 35,
-        "older", ("question",), "collage", False),
+        (("young", "Ages 4-7 - short answers and big words"), ("older", "Ages 8-12 - fuller answers"),
+         ("teens", "Ages 12-17 - teens")),
+        ("8.5x11", "8x10"), _COLOR, 1, 120, 35, "older", ("question",), "collage", False),
+    LESSONS: KindInfo(
+        LESSONS, "Life lessons book", "Life lessons books", "why-book", "lesson", "lessons", "Reading age",
+        (("page", "Lesson pages"),), _PAGE_LEVELS, ("8.5x11", "8x10", "6x9"), _COLOR + _BW, 1, 200, 40, "older",
+        ("page",), "collage", False),
+    FACTS: KindInfo(
+        FACTS, "Fun facts book", "Fun facts books", "why-book", "fact", "facts", "Reading age",
+        (("page", "Fact pages"),), _PAGE_LEVELS, ("8.5x11", "8x10"), _COLOR, 1, 120, 35, "older", ("page",),
+        "collage", False),
+    WYR: KindInfo(
+        WYR, "Would you rather book", "Would you rather books", "why-book", "question", "questions",
+        "Reading age", (("page", "Question pages"),), _PAGE_LEVELS, ("8.5x11", "8x10", "6x9"), _COLOR + _BW, 1,
+        200, 50, "older", ("page",), "collage", False),
 }
 KIND_KEYS = tuple(KINDS)
 # Colored pattern styles a cover can use (drawn by the coloring pattern engine).

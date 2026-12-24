@@ -31,6 +31,7 @@ from kdp_autopilot.listing.rules import (
     paperback_royalty,
 )
 from kdp_autopilot.quality.originality import worst
+from kdp_autopilot.quality.reference_lists import check_first_note
 from kdp_autopilot.quality.text import normalize, word_tokens
 
 CHILDRENS_TYPES = {BookType.CHILDRENS_STORY, BookType.ACTIVITY_BOOK}
@@ -177,7 +178,9 @@ def check_title_match(data: ListingData, ctx: ListingContext, rules: ListingRule
     if length > rules.title_subtitle_max_chars:
         fails.append(f"Title and subtitle are {length} characters (limit in your rules: "
                      f"{rules.title_subtitle_max_chars})")
-    return _result(_m, "title_match", name, fails, [], "Same title and subtitle as the approved manuscript.",
+    note = check_first_note(data.title, data.subtitle)
+    return _result(_m, "title_match", name, fails, [note] if note else [],
+                   "Same title and subtitle as the approved manuscript.",
                    "The title on KDP must match the book and its cover.")
 
 

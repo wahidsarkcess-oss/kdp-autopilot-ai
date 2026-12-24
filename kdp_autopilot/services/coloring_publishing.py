@@ -72,6 +72,7 @@ from kdp_autopilot.listing.draft import Draft
 from kdp_autopilot.listing.model import CompetitorInfo
 from kdp_autopilot.listing.rules import minimum_paperback_price, paperback_royalty, printing_cost
 from kdp_autopilot.listing.validate import ListingCheck, check_from_dict, description_text, overall_status
+from kdp_autopilot.makers.kinds import PAGE_KINDS, get_kind
 from kdp_autopilot.quality.reference_lists import BUILTIN_TRADEMARKS
 from kdp_autopilot.research.amazon_urls import KDP_URL, AmazonUrlError, normalize_asin
 from kdp_autopilot.services import coloring as cs
@@ -120,7 +121,8 @@ def _book(session: Session, book_id: str) -> ColoringBook:
     return book
 
 
-BOOK_KINDS = {"coloring": "coloring_book", "puzzle": "puzzle_book", "journal": "journal", "why": "why_book"}
+BOOK_KINDS = {"coloring": "coloring_book", "puzzle": "puzzle_book", "journal": "journal", "why": "why_book",
+              "lessons": "life_lessons_book", "facts": "fun_facts_book", "wyr": "would_you_rather_book"}
 KIND_OF_BOOK_KIND = {v: k for k, v in BOOK_KINDS.items()}
 
 
@@ -202,8 +204,17 @@ def facts_for(session: Session, book: ColoringBook, files_root: Path | None) -> 
         competitors=_competitors(session),
         trademarks=tuple(BUILTIN_TRADEMARKS) + tuple(og.load_watchlist(session)),
         kind=kind_key(book), type_counts=tuple((s, counts.get(s, 0)) for s in cs.styles_of(book)),
-        topics=tuple(dict.fromkeys(p.theme for p in pages if p.theme)) if kind_key(book) == "why" else (),
+        topics=tuple(dict.fromkeys(p.theme for p in pages if p.theme)) if kind_key(book) in PAGE_KINDS else (),
+        pictures=_picture_count(book),
     )
+
+
+def _picture_count(book: ColoringBook) -> int:
+    if kind_key(book) not in PAGE_KINDS:
+        return 0
+    from kdp_autopilot.services import why_books  # imported here: it builds on services.coloring
+
+    return why_books.picture_count(book)
 
 
 def books(session: Session, kind: str | None = None) -> list[ColoringBook]:
@@ -598,6 +609,9 @@ LOW_CONTENT_TICKS = {
     "why": ("Paperback: I read KDP's low-content question and answered it myself (a Why book is full of text and "
             "pictures, so it is not low-content)."),
 }
+LOW_CONTENT_TICKS.update({
+    kind: (f"Paperback: I read KDP's low-content question and answered it myself (a {get_kind(kind).name} has its own "
+           "text on every page, so it is not low-content).") for kind in PAGE_KINDS if kind not in LOW_CONTENT_TICKS})
 
 
 def checklist_items(listing: ColoringListingData | None = None, kind: str = "coloring") -> list[tuple[str, str]]:
@@ -624,7 +638,7 @@ def guided_steps(listing: ColoringListingData | None, snapshot: dict | None = No
     price = f"${listing.paperback_price:.2f}" if listing and listing.paperback_price else "your price"
     kind = KIND_OF_BOOK_KIND.get((snapshot or {}).get("book_kind", "coloring_book"), "coloring")
     a_book = {"coloring": "A coloring book", "puzzle": "A puzzle book", "journal": "A journal or planner",
-              "why": "A Why book"}[kind]
+              }.get(kind) or f"A {get_kind(kind).name}"
     isbn = ("Low-content books get no free KDP ISBN: enter your own ISBN, or choose to publish without one if KDP "
             "offers that." if kind == "journal" else "Use KDP's free ISBN or your own.")
     return [

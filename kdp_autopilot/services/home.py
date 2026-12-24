@@ -18,6 +18,7 @@ from kdp_autopilot.analytics import aggregate as agg
 from kdp_autopilot.analytics import values as v
 from kdp_autopilot.db.models import AuditLog, ColoringBook, ColoringListing, Project
 from kdp_autopilot.domain.enums import PUBLICATION_STATUS_LABELS, PublicationStatus
+from kdp_autopilot.makers.kinds import FACTS, LESSONS, PAGE_KINDS, WYR, get_kind
 from kdp_autopilot.services import book_factory as bf
 from kdp_autopilot.services import coloring as cs
 from kdp_autopilot.services import coloring_publishing as cp
@@ -27,7 +28,7 @@ from kdp_autopilot.services import workflow as wf
 
 S = PublicationStatus
 TEXT, COLORING, PUZZLE, JOURNAL, WHY = "text", "coloring", "puzzle", "journal", "why"
-MADE = (COLORING, PUZZLE, JOURNAL, WHY)
+MADE = (COLORING, PUZZLE, JOURNAL, *PAGE_KINDS)
 DONE, WAIT, ACTIVE = "done", "wait", "active"
 
 # After approval the publishing status, not the writing step, says where a book stands.
@@ -53,7 +54,7 @@ _TEXT_STEPS = {
 
 @dataclass(frozen=True)
 class BookCard:
-    kind: str  # TEXT, COLORING, PUZZLE or JOURNAL
+    kind: str  # TEXT or one of MADE
     book_id: str
     title: str
     stage: str  # a few words: "Writing", "Files ready", "Published"…
@@ -117,6 +118,9 @@ _MADE_WORDS = {
     PUZZLE: ("Puzzle book", "puzzle", "puzzles", "Making puzzles", "the puzzles"),
     JOURNAL: ("Journal", "page", "pages", "Laying out", "the pages"),
     WHY: ("Why book", "question", "questions", "Adding pictures", "the pages, their pictures and facts"),
+    LESSONS: ("Life lessons book", "lesson", "lessons", "Checking pages", "the pages"),
+    FACTS: ("Fun facts book", "fact", "facts", "Adding pictures", "the pages, their pictures and facts"),
+    WYR: ("Would you rather book", "question", "questions", "Checking pages", "the pages"),
 }
 
 
@@ -254,6 +258,15 @@ _LABELS = {
     "journal.book_deleted": "Deleted a journal",
 }
 _KIND_WORDS = {"coloring.": "coloring book ", "puzzle.": "puzzle book ", "journal.": "journal "}
+for _kind in PAGE_KINDS:
+    _name = get_kind(_kind).name
+    _LABELS |= {f"{_kind}.book_created": f"Started a {_name}", f"{_kind}.files_made": f"Made {_name} files",
+                f"{_kind}.listing_saved": f"Saved a {_name} listing", f"{_kind}.book_deleted": f"Deleted a {_name}",
+                f"{_kind}.pages_added": f"Added pages to a {_name}",
+                f"{_kind}.page_changed": f"Changed a page of a {_name}",
+                f"{_kind}.picture_added": f"Added a picture to a {_name}",
+                f"{_kind}.facts_checked": f"Checked a page of a {_name}"}
+    _KIND_WORDS[f"{_kind}."] = f"{_name} "
 
 
 @dataclass(frozen=True)

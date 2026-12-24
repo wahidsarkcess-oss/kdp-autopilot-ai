@@ -57,7 +57,7 @@ from kdp_autopilot.makers import journal_book as jb
 from kdp_autopilot.makers import puzzle_book as pb
 from kdp_autopilot.makers import wordlists
 from kdp_autopilot.makers.drawing import render_png
-from kdp_autopilot.makers.kinds import COLORING, JOURNAL, KINDS, PUZZLE, WHY, KindInfo, get_kind
+from kdp_autopilot.makers.kinds import COLORING, JOURNAL, KINDS, PAGE_KINDS, PUZZLE, KindInfo, get_kind
 from kdp_autopilot.makers.layout import BookText, live_size
 from kdp_autopilot.domain.enums import CheckStatus, CoverTemplate, PaperType
 from kdp_autopilot.production.cover import CoverDesign, front_cover_files, preview_png, render_full_cover
@@ -106,7 +106,7 @@ def offered_trims(spec: KdpSpec, kind: str = COLORING) -> list[TrimSize]:
 
 def _check_choices(spec: KdpSpec, *, styles, level, trim_key, paper, kind: str = COLORING) -> tuple[str, ...]:
     info = get_kind(kind)
-    what = {COLORING: "pattern style", PUZZLE: "puzzle type", JOURNAL: "page type", WHY: "page type"}[info.key]
+    what = {COLORING: "pattern style", PUZZLE: "puzzle type"}.get(info.key, "page type")
     styles = tuple(dict.fromkeys(s for s in styles if s))
     if not styles:
         raise ColoringError(f"Pick at least one {what}.")
@@ -118,8 +118,8 @@ def _check_choices(spec: KdpSpec, *, styles, level, trim_key, paper, kind: str =
     if trim_key not in {t.key for t in offered_trims(spec, info.key)}:
         raise ColoringError(f"Trim size '{trim_key}' is not offered for {info.plural.lower()}.")
     if paper not in info.papers:
-        if info.key == WHY:
-            raise ColoringError("Why books are printed in color: choose standard or premium color paper.")
+        if info.key in PAGE_KINDS and PaperType.BW_WHITE not in info.papers:
+            raise ColoringError(f"{info.plural} are printed in color: choose standard or premium color paper.")
         raise ColoringError(f"{info.plural} use black-and-white paper (white or cream).")
     return styles
 
@@ -140,7 +140,7 @@ def _check_count(count: int, kind: str = COLORING) -> int:
     except (TypeError, ValueError):
         raise ColoringError(f"The number of {info.items} must be a whole number.") from None
     if not info.min_count <= count <= info.max_count:
-        raise ColoringError(f"A {info.label.lower()} can have {info.min_count} to {info.max_count} {info.items}.")
+        raise ColoringError(f"A {info.name} can have {info.min_count} to {info.max_count} {info.items}.")
     return count
 
 
@@ -233,8 +233,8 @@ def create_book(session: Session, *, title: str, author: str, subtitle: str | No
                 rng: random.Random | None = None, kind: str = COLORING, themes=None,
                 custom_words=None) -> ColoringBook:
     info = get_kind(kind)
-    if info.key == WHY:
-        raise ColoringError("A Why book starts from its plan: open the Why book page.")
+    if info.key in PAGE_KINDS:
+        raise ColoringError(f"A {info.name} starts from its plan: open the Why book page.")
     styles = info.default_styles if styles is None else styles
     level = level or info.default_level
     trim_key = trim_key or info.trims[0]
@@ -289,8 +289,8 @@ def make_another(session: Session, source: ColoringBook, *, title: str, subtitle
                  actor: str = OWNER, rng: random.Random | None = None) -> ColoringBook:
     """A new book like ``source``: the same kind, styles (puzzle types, page types), word lists, author, paper,
     cover colors and back text, with every page drawn new. Size, detail level and count can change."""
-    if source.kind == WHY:
-        raise ColoringError("A Why book's next volume starts from a new plan on the Why book page.")
+    if source.kind in PAGE_KINDS:
+        raise ColoringError(f"A {kind_of(source).name}'s next volume starts from a new plan on the Why book page.")
     options = options_of(source)
     book = create_book(session, kind=source.kind, title=title, subtitle=subtitle, author=source.author,
                        styles=list(styles_of(source)), level=level or source.level,
@@ -386,7 +386,7 @@ def restore_book(session: Session, book_id: str, *, actor: str = OWNER) -> Color
 def get_book(session: Session, book_id: str, kind: str | None = None) -> ColoringBook:
     book = session.get(ColoringBook, book_id)
     if book is None or (kind is not None and book.kind != kind):
-        raise ColoringError(f"That {get_kind(kind).label.lower() if kind else 'book'} was not found.")
+        raise ColoringError(f"That {get_kind(kind).name if kind else 'book'} was not found.")
     return book
 
 
@@ -413,8 +413,9 @@ def update_details(session: Session, book: ColoringBook, *, title: str, author: 
 
 
 def _not_why(book: ColoringBook) -> None:
-    if book.kind == WHY:
-        raise ColoringError("A Why book's pages are written, not drawn: change them on the Why book page.")
+    if book.kind in PAGE_KINDS:
+        raise ColoringError(f"A {kind_of(book).name}'s pages are written, not drawn: change them on the Why book "
+                            "page.")
 
 
 def set_styles(session: Session, book: ColoringBook, styles, *, actor: str = OWNER,
@@ -532,8 +533,8 @@ def set_cover(session: Session, book: ColoringBook, *, style: str | None = None,
               new_design: bool = False, actor: str = OWNER, rng: random.Random | None = None) -> ColoringBook:
     style = style or book.cover_style
     palette = palette or book.cover_palette
-    if book.kind == WHY and style == book.cover_style:
-        pass  # a Why book's cover shows its own pictures; only the colors change here
+    if book.kind in PAGE_KINDS and style == book.cover_style:
+        pass  # a page book's cover shows its own pictures; only the colors change here
     elif style not in STYLE_KEYS:
         raise ColoringError(f"Unknown pattern style '{style}'.")
     if palette not in PALETTES:
@@ -569,7 +570,7 @@ def delete_book(session: Session, book: ColoringBook, files_root: Path, *, actor
     session.flush()
     if folder.exists():
         shutil.rmtree(folder)
-    if book.kind == WHY:
+    if book.kind in PAGE_KINDS:
         from kdp_autopilot.services import why_books
 
         why_books.delete_pictures(files_root, book.id)
@@ -618,8 +619,8 @@ def page_preview_png(spec: KdpSpec, book: ColoringBook, index: int, *, solved: b
     if not 0 <= index < len(pages):
         raise ColoringError(f"That {kind_of(book).item} number does not exist.")
     page = pages[index]
-    if book.kind == WHY:
-        raise ColoringError("A Why book's page previews need its pictures: use services.why_books.")
+    if book.kind in PAGE_KINDS:
+        raise ColoringError(f"A {kind_of(book).name}'s page previews need its pictures: use services.why_books.")
     w, h = page_size_pt(spec, book)
     if book.kind == COLORING:
         return design_preview_png(page.style, page.seed, book.level, w, h, width_px)
@@ -644,7 +645,7 @@ def _join(words: list[str]) -> str:
 
 
 def default_back_text(book: ColoringBook) -> str:
-    if book.kind == WHY:
+    if book.kind in PAGE_KINDS:
         from kdp_autopilot.services import why_books
 
         return why_books.default_back_text(book)
@@ -740,7 +741,7 @@ def build_files(session: Session, book: ColoringBook, files_root: Path, *, actor
     work = Path(tempfile.mkdtemp(dir=folder.parent, prefix=".build-"))
     extra_checks: list[FileCheck] = []
     try:
-        if book.kind == WHY:
+        if book.kind in PAGE_KINDS:
             from kdp_autopilot.services import why_books
 
             why, extra_checks = why_books.render_interior(work / names["interior"], book, spec, files_root,
@@ -762,7 +763,7 @@ def build_files(session: Session, book: ColoringBook, files_root: Path, *, actor
             interior = render_interior(work / names["interior"], content, spec, trim=trim, paper=book.paper,
                                        family=family)
         geometry = cover_geometry(spec, trim, interior.page_count, book.paper)
-        if book.kind == WHY:
+        if book.kind in PAGE_KINDS:
             art = why_books.cover_art(files_root, spec, book, trim.width_in + spec.bleed_in,
                                       trim.height_in + 2 * spec.bleed_in, spec.min_image_dpi)
         else:
@@ -800,7 +801,7 @@ def build_files(session: Session, book: ColoringBook, files_root: Path, *, actor
     summary = BuildSummary(page_count=interior.page_count, padded_pages=interior.padded_pages, checks=checks,
                            notes=notes, files=files)
     engine = ENGINE_VERSION
-    if book.kind == WHY:
+    if book.kind in PAGE_KINDS:
         from kdp_autopilot.makers.why_book import ENGINE_VERSION as engine
     book.build_json = json.dumps({
         "page_count": summary.page_count, "padded_pages": summary.padded_pages, "designs": len(pages),
@@ -840,12 +841,12 @@ def read_file(files_root: Path, book: ColoringBook, kind: str) -> tuple[str, byt
 
 def page_count_preview_for(spec: KdpSpec, book: ColoringBook) -> tuple[int, int]:
     count = len(pages_of(book))
-    if book.kind == WHY:
+    if book.kind in PAGE_KINDS:
         from kdp_autopilot.makers import why_book as wb
         from kdp_autopilot.services import why_books
 
         total, _, padding = wb.page_count_for(spec, spec.trim(book.trim_key), tuple(why_books.pages(book)),
-                                              book.paper)
+                                              book.paper, book.kind)
         return total, padding
     if book.kind == PUZZLE:
         total, _, padding = pb.layout_counts(spec, spec.trim(book.trim_key), count, book.paper)

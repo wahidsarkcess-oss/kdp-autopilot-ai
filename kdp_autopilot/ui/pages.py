@@ -9,6 +9,7 @@ import streamlit as st
 from kdp_autopilot import backup
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.domain.enums import CheckStatus
+from kdp_autopilot.makers.kinds import PAGE_KINDS
 from kdp_autopilot.services import home, ui_prefs
 from kdp_autopilot.services.audit import recent_audit_entries, record_audit
 from kdp_autopilot.services.bootstrap import AppContext
@@ -42,7 +43,7 @@ def _health_summary(report: HealthReport) -> None:
 # Where a "Continue" button puts the chosen book, so the page it opens shows that book.
 SELECT_KEYS = {("text", "create-book"): "cb_select_next", ("coloring", "coloring-book"): "cl_select_next",
                ("puzzle", "puzzle-book"): "pz_select_next", ("journal", "journal-maker"): "jr_select_next",
-               ("why", "why-book"): "wb_select_next"}
+               **{(kind, "why-book"): "wb_select_next" for kind in PAGE_KINDS}}
 _KIND_PILLS = {"coloring": "Coloring", "puzzle": "Puzzles", "journal": "Journal"}
 
 

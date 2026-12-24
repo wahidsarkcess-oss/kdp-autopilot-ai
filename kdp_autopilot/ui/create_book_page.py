@@ -13,6 +13,7 @@ from kdp_autopilot.ai.base import ProviderError, ProviderKind
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.domain.enums import ASSET_KIND_LABELS, BOOK_TYPE_LABELS, PAPER_TYPE_LABELS, BookType, PaperType
 from kdp_autopilot.quality import picture_books
+from kdp_autopilot.quality.reference_lists import check_first_note
 from kdp_autopilot.services import book_factory as bf
 from kdp_autopilot.services import manuscripts as ms
 from kdp_autopilot.services import production as prod
@@ -92,6 +93,8 @@ def render_create_book(ctx: AppContext) -> None:
     _steps(progress.step)
     if found := picture_books.find(*about):
         _picture_warning(found)
+    if note := check_first_note(*about[1:]):
+        st.warning(theme.no_images(note + "."), icon=":material/gavel:")
     if progress.step == qb.STEP_PLAN:
         _step_plan(ctx, project_id)
     elif progress.step == qb.STEP_WRITE:

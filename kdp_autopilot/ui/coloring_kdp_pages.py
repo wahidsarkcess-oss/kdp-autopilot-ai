@@ -22,7 +22,7 @@ from kdp_autopilot.domain.enums import (
     PublicationStatus,
 )
 from kdp_autopilot.listing.coloring import ColoringListingData, ai_items, ai_note, maker_page, rights_items
-from kdp_autopilot.makers.kinds import get_kind
+from kdp_autopilot.makers.kinds import FACTS, LESSONS, PAGE_KINDS, WYR, get_kind
 from kdp_autopilot.services import coloring as cs
 from kdp_autopilot.services import coloring_publishing as cp
 from kdp_autopilot.services import owner_auth as auth
@@ -32,11 +32,12 @@ from kdp_autopilot.ui.research_pages import _flash, _validation_message
 from kdp_autopilot.ui import open_items, theme
 
 WRITTEN, COLORING, PUZZLE, JOURNAL, WHY = "written", "coloring", "puzzle", "journal", "why"
-MADE_KINDS = (COLORING, PUZZLE, JOURNAL, WHY)
+MADE_KINDS = (COLORING, PUZZLE, JOURNAL, *PAGE_KINDS)
 KIND_LABELS = {WRITTEN: "Written book", COLORING: "Coloring book", PUZZLE: "Puzzle book",
-               JOURNAL: "Journal or planner", WHY: "Why book"}
+               JOURNAL: "Journal or planner", **{k: get_kind(k).label for k in PAGE_KINDS}}
 KIND_ICONS = {COLORING: ":material/brush:", PUZZLE: ":material/extension:", JOURNAL: ":material/menu_book:",
-              WHY: ":material/lightbulb:"}
+              WHY: ":material/lightbulb:", LESSONS: ":material/psychology:", FACTS: ":material/auto_awesome:",
+              WYR: ":material/alt_route:"}
 TOKEN_KEY = "owner_session_token"
 # A "Next" button on another page leaves (kind, book id) under these keys; the page opens on that book.
 OPEN_BOOK_KEYS = {"kdp-listing-builder": "lb_open_book", "publishing-manager": "pm_open_book"}
@@ -136,7 +137,7 @@ def render_coloring_listing(ctx: AppContext, kind: str = COLORING) -> None:
         st.warning(f"Make the book files first: open the {maker_page(kind)} page and press 'Make the book files'. "
                    "The listing needs the real page count and paperback size.")
         return
-    unit = {COLORING: "designs", PUZZLE: "puzzles", JOURNAL: "pages to write in", WHY: "questions"}[kind]
+    unit = {COLORING: "designs", PUZZLE: "puzzles", JOURNAL: "pages to write in"}.get(kind, get_kind(kind).items)
     st.markdown(f"**Paperback:** {facts.designs} {unit} on {facts.page_count} pages · {facts.trim_key.replace('x', ' x ')} "
                 f"in · {facts.paper.value.replace('_', ' ').lower()} paper · no bleed · paperback only")
     if saved:
@@ -333,7 +334,7 @@ def _approval_form(ctx: AppContext, book_id: str, snap, signed_in: bool, kind: s
     st.success("Ready for your approval. Approving does not publish anything.")
     book, listing = snap.items["book"], snap.items["listing"]
     st.markdown("**You are approving exactly:**")
-    what = {COLORING: "designs", PUZZLE: "puzzles", JOURNAL: "pages", WHY: "question pages"}[kind]
+    what = {COLORING: "designs", PUZZLE: "puzzles", JOURNAL: "pages"}.get(kind, f"{get_kind(kind).item} pages")
     st.markdown(f"- The {KIND_LABELS[kind].lower()} '{book['title']}': {len(book['pages'])} {what}, its cover and "
                 "details\n"
                 f"- The made files: interior PDF, cover PDF and front cover PNG (each checked by its hash)\n"
