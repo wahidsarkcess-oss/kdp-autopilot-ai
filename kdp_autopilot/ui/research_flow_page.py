@@ -13,11 +13,15 @@ from pydantic import ValidationError
 
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.domain.enums import BSR_STORE_LABELS, RELEVANCE_LABELS
+from kdp_autopilot.makers.designed.plans import preset_for
+from kdp_autopilot.research.classify import product_group
 from kdp_autopilot.research.marketplaces import DEFAULT_MARKETPLACE
 from kdp_autopilot.services import opportunities, research
 from kdp_autopilot.services import research_flow as flow
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui import theme
+from kdp_autopilot.ui.designed_journal_page import PRESET_NEXT
+from kdp_autopilot.ui.maker_pages import NEW_BOOK
 from kdp_autopilot.ui.research_pages import (
     COMPLIANCE_NOTE,
     MARKETPLACE_OPTIONS,
@@ -355,6 +359,7 @@ def _step_analysis(ctx: AppContext, niche_id: int, state: flow.FlowState) -> Non
 def _step_export(ctx: AppContext, niche_id: int, state: flow.FlowState) -> None:
     st.markdown("Everything is already saved in the app. Download the report to keep a copy or share it.")
     report_downloads(ctx, niche_id)
+    _designed_journal_link(ctx, niche_id)
     if 7 in state.done and state.complete:
         st.success("This research is complete. Come back after you paste the list again to see what changed.")
         theme.link("research-dashboard", "Open the Research Dashboard", icon=":material/dashboard:")
@@ -363,3 +368,24 @@ def _step_export(ctx: AppContext, niche_id: int, state: flow.FlowState) -> None:
             flow.finish_step(session, state, 7, advance=False)
             missing = [flow.STEPS[i] for i in range(len(flow.STEPS)) if i not in state.done]
         _flash("Research saved." + (f" Steps not done yet: {', '.join(missing)}." if missing else ""))
+
+
+def _designed_journal_link(ctx: AppContext, niche_id: int) -> None:
+    """When the niche is a journal for readers the app has a ready-made journal for, one button opens it."""
+    with session_scope(ctx.session_factory) as session:
+        niche = research.get_niche(session, niche_id)
+        texts = (niche.name, niche.description, niche.product_type, niche.subject, niche.audience, niche.keywords)
+        group = product_group(" ".join(t for t in (niche.product_type, niche.name) if t))
+    ready = preset_for(*texts) if group in ("journal", "planner") else None
+    if ready is None:
+        return
+    st.info(f"The app has a ready-made designed journal for these readers: **{ready.label}**. It is a start, not a "
+            "sign that the niche will sell: go by your own research above.")
+    nav = st.session_state.get("_nav_pages") or {}
+    if "journal-maker" not in nav:
+        st.caption("Open it on the Journal and planner page.")
+    elif st.button(f"Make a journal for {ready.label[0].lower()}{ready.label[1:]}", key="flow_designed_journal",
+                 icon=":material/local_florist:"):
+        st.session_state[PRESET_NEXT] = ready.key
+        st.session_state["jr_select_next"] = NEW_BOOK
+        st.switch_page(nav["journal-maker"])

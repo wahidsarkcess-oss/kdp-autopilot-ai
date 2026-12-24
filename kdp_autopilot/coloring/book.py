@@ -45,6 +45,7 @@ from kdp_autopilot.production.kdp_specs import (
     TrimSize,
     cover_geometry,
     effective_margins,
+    interior_page_size,
     required_gutter,
 )
 from kdp_autopilot.production.validate import analyse_pdf
@@ -119,6 +120,8 @@ class InteriorResult:
     design_box_in: tuple[float, float, float, float]  # x, y, width, height on a right-hand page
     out_of_bounds: list[int] = field(default_factory=list)  # design numbers drawn outside their area
     notes: list[str] = field(default_factory=list)
+    bleed: bool = False  # designed journals: the pages are printed to the edge
+    crowded: list[int] = field(default_factory=list)  # designed journals: pages where something did not fit
 
 
 def _fit_lines(text: str, font: str, size: float, minimum: float, width: float, max_lines: int):
@@ -360,16 +363,20 @@ def check_files(spec: KdpSpec, trim: TrimSize, paper: PaperType, interior: Inter
     checks: list[FileCheck] = []
     tol = spec.dimension_tolerance_in
     try:
-        facts = analyse_pdf(interior.path)
+        # Designed pages measure their own text as they are drawn ("Everything fits on its page" below); reading
+        # the text back through every shared drawing would take half a minute.
+        facts = analyse_pdf(interior.path, text=not interior.bleed)
         reader = PdfReader(str(interior.path))
     except Exception as exc:  # noqa: BLE001 - any read failure is a failed check
         return [FileCheck("Interior PDF opens", CheckStatus.FAIL, f"The interior PDF could not be read: {exc}")]
 
+    page_w, page_h = interior_page_size(spec, trim, interior.bleed)
     wrong = [i for i, (w, h) in enumerate(facts.pages, 1)
-             if abs(w - trim.width_in) > tol or abs(h - trim.height_in) > tol]
+             if abs(w - page_w) > tol or abs(h - page_h) > tol]
+    size = f"{trim.label} plus {spec.bleed_in:g} in bleed" if interior.bleed else trim.label
     checks.append(FileCheck("Page size", CheckStatus.FAIL if wrong or not facts.pages else CheckStatus.PASS,
-                            f"{len(wrong)} page(s) are not {trim.label}." if wrong else
-                            f"All {len(facts.pages)} pages are {trim.label} (no bleed)."))
+                            f"{len(wrong)} page(s) are not {size}." if wrong else
+                            f"All {len(facts.pages)} pages are {size}{'' if interior.bleed else ' (no bleed)'}."))
 
     limits = spec.paper[paper]
     pages = len(facts.pages)
@@ -389,6 +396,19 @@ def check_files(spec: KdpSpec, trim: TrimSize, paper: PaperType, interior: Inter
                                 f"{what} inside the margins (inside {m.inside:.3f} in, the gutter KDP "
                                 f"needs for {pages} pages is {required_gutter(spec, pages):.3f} in; outside, top "
                                 f"and bottom {m.outside:.3f} in)."))
+
+    if interior.bleed:
+        checks.append(FileCheck("Everything fits on its page",
+                                CheckStatus.FAIL if interior.crowded else CheckStatus.PASS,
+                                "Something did not fit on page(s) " + ", ".join(map(str, interior.crowded[:10]))
+                                + ". Choose a bigger book size or closer lines." if interior.crowded else
+                                "Every heading, question and box fits, with room to write."))
+        # A color interior has painted pages; ink drawings are vector lines and have no resolution.
+        low = [img for img in facts.images if img.dpi + 0.5 < spec.min_image_dpi]
+        dpi = min((img.dpi for img in facts.images), default=0)
+        checks.append(FileCheck("Picture resolution", CheckStatus.FAIL if low else CheckStatus.PASS,
+                                f"The painted pages are {dpi:.0f} dpi; at least {spec.min_image_dpi} dpi is needed."
+                                if facts.images else "The drawings are vector lines, sharp at any size."))
 
     if layout == "pages":
         empty = [p for p in range(1, len(reader.pages) + 1) if not _page_draws(reader.pages[p - 1], reader)]

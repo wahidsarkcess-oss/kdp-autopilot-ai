@@ -14,10 +14,11 @@ from kdp_autopilot.domain.enums import PAPER_TYPE_LABELS, CheckStatus, PaperType
 from kdp_autopilot.makers import wordlists
 from kdp_autopilot.makers.kinds import COVER_STYLES, JOURNAL, PUZZLE, get_kind
 from kdp_autopilot.services import coloring as cs
+from kdp_autopilot.services import designed_journals
 from kdp_autopilot.services import library as lib
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.services.production import load_spec
-from kdp_autopilot.ui import theme
+from kdp_autopilot.ui import designed_journal_page, theme
 from kdp_autopilot.ui.book_header import render_book_header
 from kdp_autopilot.ui.coloring_kdp_pages import open_book_button
 from kdp_autopilot.ui.series import render_make_another
@@ -33,8 +34,9 @@ INTRO = {
              "exactly one answer. No AI and no internet are used. Pick the puzzle types, the difficulty and how "
              "many, look through them, make a new one for any you don't like, then make the print files. The "
              "answers go at the back of the book. Nothing is uploaded to Amazon: you publish on KDP yourself."),
-    JOURNAL: ("The app draws the journal pages itself: lined, dot grid and graph pages, daily and weekly planners "
-              "and gratitude pages. Pick the page types and how many pages, then make the print files. Nothing is "
+    JOURNAL: ("The app draws the journal pages itself. A designed journal is made for one group of readers, with "
+              "painted flowers, guided pages and a matching cover. Simple pages are plain lined, dot grid, graph, "
+              "planner and gratitude pages. Pick one, look through it, then make the print files. Nothing is "
               "uploaded to Amazon: you publish on KDP yourself. KDP calls journals and planners low-content books: "
               "the Listing Builder tells you what that changes."),
 }
@@ -112,10 +114,23 @@ def _render(ctx: AppContext, kind: str) -> None:
         st.session_state[f"{p}_book"] = options[1] if len(options) > 1 else NEW_BOOK
     choice = st.selectbox(info.label, options, key=f"{p}_book",
                           format_func=lambda o: f"Start a new {info.label.lower()}" if o == NEW_BOOK else names[o])
-    if choice == NEW_BOOK:
+    if kind == JOURNAL and choice == NEW_BOOK:
+        designed, simple = st.tabs(["Designed journal", "Simple pages"])
+        with designed:
+            designed_journal_page.render_new(ctx, trims)
+        with simple:
+            _new_book_form(ctx, kind, trims)
+    elif choice == NEW_BOOK:
         _new_book_form(ctx, kind, trims)
+    elif kind == JOURNAL and _designed(ctx, choice):
+        designed_journal_page.render_book(ctx, choice, trims)
     else:
         _book_view(ctx, kind, choice, trims)
+
+
+def _designed(ctx: AppContext, book_id: str) -> bool:
+    with session_scope(ctx.session_factory) as session:
+        return designed_journals.is_designed(cs.get_book(session, book_id, JOURNAL))
 
 
 def _word_list_inputs(kind: str, key: str, themes: list[str], words: list[str]):
@@ -205,7 +220,12 @@ def _book_view(ctx: AppContext, kind: str, book_id: str, trims: dict[str, str]) 
     _cover(ctx, kind, book_id, data, cover_png)
     _files(ctx, kind, book_id, data)
     render_make_another(ctx, kind, book_id, trims)
+    _delete(ctx, kind, book_id)
 
+
+def _delete(ctx: AppContext, kind: str, book_id: str) -> None:
+    info = get_kind(kind)
+    p = _p(kind)
     with st.expander(f"Delete this {info.label.lower()}"):
         st.caption("Deletes the book and its files. A book approved for KDP is taken off your lists instead, with "
                    "its files and approval history kept; restore it in My books under 'Deleted books'.")

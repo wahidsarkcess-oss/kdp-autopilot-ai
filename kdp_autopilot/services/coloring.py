@@ -104,20 +104,22 @@ def offered_trims(spec: KdpSpec, kind: str = COLORING) -> list[TrimSize]:
     return [keys[k] for k in get_kind(kind).trims if k in keys]
 
 
-def _check_choices(spec: KdpSpec, *, styles, level, trim_key, paper, kind: str = COLORING) -> tuple[str, ...]:
+def _check_choices(spec: KdpSpec, *, styles, level, trim_key, paper, kind: str = COLORING,
+                   designed: bool = False) -> tuple[str, ...]:
     info = get_kind(kind)
+    known = dict(info.designed_styles if designed else info.styles)
     what = {COLORING: "pattern style", PUZZLE: "puzzle type"}.get(info.key, "page type")
     styles = tuple(dict.fromkeys(s for s in styles if s))
     if not styles:
         raise ColoringError(f"Pick at least one {what}.")
-    unknown = [s for s in styles if s not in info.style_labels]
+    unknown = [s for s in styles if s not in known]
     if unknown:
         raise ColoringError(f"Unknown {what}: " + ", ".join(unknown))
     if level not in info.level_labels:
         raise ColoringError(f"Unknown {info.level_word.lower()} '{level}'.")
     if trim_key not in {t.key for t in offered_trims(spec, info.key)}:
         raise ColoringError(f"Trim size '{trim_key}' is not offered for {info.plural.lower()}.")
-    if paper not in info.papers:
+    if paper not in info.papers + (info.designed_papers if designed else ()):
         if info.key in PAGE_KINDS and PaperType.BW_WHITE not in info.papers:
             raise ColoringError(f"{info.plural} are printed in color: choose standard or premium color paper.")
         raise ColoringError(f"{info.plural} use black-and-white paper (white or cream).")
@@ -292,11 +294,19 @@ def make_another(session: Session, source: ColoringBook, *, title: str, subtitle
     if source.kind in PAGE_KINDS:
         raise ColoringError(f"A {kind_of(source).name}'s next volume starts from a new plan on the Why book page.")
     options = options_of(source)
-    book = create_book(session, kind=source.kind, title=title, subtitle=subtitle, author=source.author,
-                       styles=list(styles_of(source)), level=level or source.level,
-                       designs=designs if designs is not None else len(pages_of(source)),
-                       trim_key=trim_key or source.trim_key, paper=source.paper, actor=actor, rng=rng,
-                       themes=options.get("themes"), custom_words=options.get("custom_words"))
+    designed = _designed(source)
+    if designed is not None:  # the same look, plan and questions, with every plant drawn again
+        design = designed.design_of(source)
+        book = designed.create(session, preset=design.preset.key, title=title, subtitle=subtitle,
+                               author=source.author, look=design.theme.key, plan=design.plan,
+                               questions=design.questions, level=level or source.level,
+                               trim_key=trim_key or source.trim_key, paper=source.paper, actor=actor, rng=rng)
+    else:
+        book = create_book(session, kind=source.kind, title=title, subtitle=subtitle, author=source.author,
+                           styles=list(styles_of(source)), level=level or source.level,
+                           designs=designs if designs is not None else len(pages_of(source)),
+                           trim_key=trim_key or source.trim_key, paper=source.paper, actor=actor, rng=rng,
+                           themes=options.get("themes"), custom_words=options.get("custom_words"))
     book.cover_style = source.cover_style
     book.cover_palette = source.cover_palette
     book.back_text = source.back_text
@@ -399,7 +409,8 @@ def update_details(session: Session, book: ColoringBook, *, title: str, author: 
                    level: str, trim_key: str, paper: PaperType, back_text: str | None = None,
                    actor: str = OWNER) -> ColoringBook:
     spec = load_spec(session)
-    _check_choices(spec, styles=styles_of(book), level=level, trim_key=trim_key, paper=paper, kind=book.kind)
+    _check_choices(spec, styles=styles_of(book), level=level, trim_key=trim_key, paper=paper, kind=book.kind,
+                   designed=_designed(book) is not None)
     values = dict(title=_clean(title, 200, "title", True), subtitle=_clean(subtitle, 250, "subtitle", False),
                   author=_clean(author, 120, "author name", True), level=level, trim_key=trim_key, paper=paper,
                   back_text=_clean(back_text, 1500, "back cover text", False))
@@ -412,6 +423,26 @@ def update_details(session: Session, book: ColoringBook, *, title: str, author: 
     return book
 
 
+def _designed(book: ColoringBook):
+    """The designed-journal functions when this journal has a design, else None (every other book)."""
+    if book.kind != JOURNAL or not getattr(book, "options_json", None):
+        return None
+    from kdp_autopilot.services import designed_journals  # imported here: it builds on this module
+
+    return designed_journals if designed_journals.is_designed(book) else None
+
+
+def is_designed(book: ColoringBook) -> bool:
+    """A journal with painted pages and a page plan (see services.designed_journals)."""
+    return _designed(book) is not None
+
+
+def _not_designed(book: ColoringBook) -> None:
+    if _designed(book) is not None:
+        raise ColoringError("A designed journal's pages follow its page plan: change the plan on the Journal and "
+                            "planner page.")
+
+
 def _not_why(book: ColoringBook) -> None:
     if book.kind in PAGE_KINDS:
         raise ColoringError(f"A {kind_of(book).name}'s pages are written, not drawn: change them on the Why book "
@@ -422,6 +453,7 @@ def set_styles(session: Session, book: ColoringBook, styles, *, actor: str = OWN
                rng: random.Random | None = None) -> ColoringBook:
     """Change the pattern styles (puzzle types, page types). Every page gets a new design in the new mix."""
     _not_why(book)
+    _not_designed(book)
     spec = load_spec(session)
     styles = _check_choices(spec, styles=styles, level=book.level, trim_key=book.trim_key, paper=book.paper,
                             kind=book.kind)
@@ -442,6 +474,7 @@ def set_design_count(session: Session, book: ColoringBook, designs: int, *, acto
     """Add new designs at the end, or drop designs from the end. Journals share the new count between their
     sections again."""
     _not_why(book)
+    _not_designed(book)
     count = _check_count(designs, book.kind)
     pages = pages_of(book)
     if count == len(pages):
@@ -531,6 +564,10 @@ def set_word_lists(session: Session, book: ColoringBook, themes, custom_words, *
 
 def set_cover(session: Session, book: ColoringBook, *, style: str | None = None, palette: str | None = None,
               new_design: bool = False, actor: str = OWNER, rng: random.Random | None = None) -> ColoringBook:
+    designed = _designed(book)
+    if designed is not None:
+        designed.set_cover(session, book, layout=style, ground=palette, new_drawing=new_design, actor=actor, rng=rng)
+        return book
     style = style or book.cover_style
     palette = palette or book.cover_palette
     if book.kind in PAGE_KINDS and style == book.cover_style:
@@ -621,6 +658,8 @@ def page_preview_png(spec: KdpSpec, book: ColoringBook, index: int, *, solved: b
     page = pages[index]
     if book.kind in PAGE_KINDS:
         raise ColoringError(f"A {kind_of(book).name}'s page previews need its pictures: use services.why_books.")
+    if (designed := _designed(book)) is not None:
+        return designed.page_png(spec, book, index + 2, width_px)  # after the title and "belongs to" pages
     w, h = page_size_pt(spec, book)
     if book.kind == COLORING:
         return design_preview_png(page.style, page.seed, book.level, w, h, width_px)
@@ -649,6 +688,8 @@ def default_back_text(book: ColoringBook) -> str:
         from kdp_autopilot.services import why_books
 
         return why_books.default_back_text(book)
+    if (designed := _designed(book)) is not None:
+        return designed.default_back_text(book)
     count = len(pages_of(book))
     if book.kind == PUZZLE:
         kinds = _join([{"word_search": "word searches", "sudoku": "sudoku puzzles", "maze": "mazes"}[s]
@@ -672,6 +713,8 @@ def default_back_text(book: ColoringBook) -> str:
 
 
 def cover_design(book: ColoringBook) -> CoverDesign:
+    if (designed := _designed(book)) is not None:
+        return designed.cover_words(book)
     band = BAND_COLORS[book.cover_palette]
     return CoverDesign(title=book.title, subtitle=book.subtitle, author=book.author,
                        back_text=book.back_text or default_back_text(book), template=CoverTemplate.TOP_BAND,
@@ -684,6 +727,8 @@ def cover_level(book: ColoringBook) -> str:
 
 
 def cover_preview_png(spec: KdpSpec, book: ColoringBook, width_px: int = 360) -> bytes:
+    if (designed := _designed(book)) is not None:
+        return designed.cover_png(spec, book, width_px)
     trim = spec.trim(book.trim_key)
     art = colored_art(book.cover_style, book.cover_seed, cover_level(book), trim.width_in, trim.height_in,
                       150, book.cover_palette, max_pixels=width_px * 2)
@@ -728,8 +773,9 @@ def _sha256(path: Path) -> str:
 def build_files(session: Session, book: ColoringBook, files_root: Path, *, actor: str = OWNER) -> BuildSummary:
     """Write the interior PDF, full cover PDF and front cover PNG, check them and record them."""
     spec = load_spec(session)
+    designed = _designed(book)
     _check_choices(spec, styles=styles_of(book), level=book.level, trim_key=book.trim_key, paper=book.paper,
-                   kind=book.kind)
+                   kind=book.kind, designed=designed is not None)
     trim = spec.trim(book.trim_key)
     family = get_family(FONT_KEY)
     pages = pages_of(book)
@@ -753,6 +799,9 @@ def build_files(session: Session, book: ColoringBook, files_root: Path, *, actor
                                               paper=book.paper, family=family)
             except ValueError as exc:
                 raise ColoringError(str(exc)) from None
+        elif designed is not None:
+            interior = designed.db.render_interior(work / names["interior"], designed.content(book), spec, trim=trim,
+                                                   paper=book.paper)
         elif book.kind == JOURNAL:
             interior = jb.render_interior(work / names["interior"], journal_content(book), spec, trim=trim,
                                           paper=book.paper, family=family)
@@ -763,16 +812,23 @@ def build_files(session: Session, book: ColoringBook, files_root: Path, *, actor
             interior = render_interior(work / names["interior"], content, spec, trim=trim, paper=book.paper,
                                        family=family)
         geometry = cover_geometry(spec, trim, interior.page_count, book.paper)
-        if book.kind in PAGE_KINDS:
+        if designed is not None:
+            art = None  # its cover is drawn with the same plants as its pages
+        elif book.kind in PAGE_KINDS:
             art = why_books.cover_art(files_root, spec, book, trim.width_in + spec.bleed_in,
                                       trim.height_in + 2 * spec.bleed_in, spec.min_image_dpi)
         else:
             art = colored_art(book.cover_style, book.cover_seed, cover_level(book), trim.width_in + spec.bleed_in,
                               trim.height_in + 2 * spec.bleed_in, spec.min_image_dpi, book.cover_palette)
         design = cover_design(book)
-        cover = render_full_cover(work / names["cover"], design, family, spec, geometry, art)
-        front = front_cover_files(design, family, spec, trim.width_in, trim.height_in, art)
-        (work / names["front"]).write_bytes(front.png)
+        if designed is not None:
+            look = designed.cover_look(book)
+            cover = designed.dc.render_full_cover(work / names["cover"], look, design, spec, geometry)
+            front_png = designed.dc.front_png(look, design, spec, trim.width_in, trim.height_in)
+        else:
+            cover = render_full_cover(work / names["cover"], design, family, spec, geometry, art)
+            front_png = front_cover_files(design, family, spec, trim.width_in, trim.height_in, art).png
+        (work / names["front"]).write_bytes(front_png)
         checks = check_files(spec, trim, book.paper, interior, work / names["cover"], work / names["front"],
                              layout="designs" if book.kind == COLORING else "pages") + extra_checks
 
@@ -803,11 +859,13 @@ def build_files(session: Session, book: ColoringBook, files_root: Path, *, actor
     engine = ENGINE_VERSION
     if book.kind in PAGE_KINDS:
         from kdp_autopilot.makers.why_book import ENGINE_VERSION as engine
+    if designed is not None:
+        engine = designed.ENGINE_VERSION
     book.build_json = json.dumps({
         "page_count": summary.page_count, "padded_pages": summary.padded_pages, "designs": len(pages),
         "engine_version": engine, "trim": book.trim_key, "paper": book.paper.value,
         "spine_in": round(geometry.spine, 4), "checks": [c.to_dict() for c in checks], "notes": notes,
-        "files": files,
+        "files": files, "bleed": interior.bleed,
     })
     book.engine_version = engine
     book.built_at = _now()
@@ -851,6 +909,8 @@ def page_count_preview_for(spec: KdpSpec, book: ColoringBook) -> tuple[int, int]
     if book.kind == PUZZLE:
         total, _, padding = pb.layout_counts(spec, spec.trim(book.trim_key), count, book.paper)
         return total, padding
+    if (designed := _designed(book)) is not None:
+        return designed.page_total(spec, book)
     if book.kind == JOURNAL:
         return jb.page_count_for(count)
     return page_count_for(spec, count, book.paper)

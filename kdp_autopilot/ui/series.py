@@ -22,6 +22,7 @@ def render_make_another(ctx: AppContext, kind: str, book_id: str, trims: dict[st
     p = PREFIX[kind]
     with session_scope(ctx.session_factory) as session:
         book = cs.get_book(session, book_id, kind)
+        designed = cs.is_designed(book)
         start = {"title": cs.next_volume_title(book.title), "subtitle": book.subtitle or "", "trim": book.trim_key,
                  "level": book.level, "count": len(cs.pages_of(book))}
     with st.expander("Make another like this", icon=":material/library_add:"):
@@ -39,20 +40,21 @@ def render_make_another(ctx: AppContext, kind: str, book_id: str, trims: dict[st
             labels = dict(info.levels)
             level = st.selectbox(info.level_word, levels, format_func=lambda k: labels[k],
                                  index=levels.index(start["level"]) if start["level"] in levels else 0)
-            count = st.number_input(f"Number of {info.items}", min_value=info.min_count, max_value=info.max_count,
-                                    value=min(max(start["count"], info.min_count), info.max_count), step=1)
+            count = None if designed else st.number_input(
+                f"Number of {info.items}", min_value=info.min_count, max_value=info.max_count,
+                value=min(max(start["count"], info.min_count), info.max_count), step=1)
             go = st.form_submit_button("Make the new book", type="primary", icon=":material/library_add:")
     if not go:
         return
     try:
         with session_scope(ctx.session_factory) as session:
             new = cs.make_another(session, cs.get_book(session, book_id, kind), title=title, subtitle=subtitle,
-                                  trim_key=trim, level=level, designs=int(count))
-            new_id, new_title = new.id, new.title
+                                  trim_key=trim, level=level, designs=None if count is None else int(count))
+            new_id, new_title, count = new.id, new.title, len(cs.pages_of(new))
     except cs.ColoringError as exc:
         st.error(str(exc))
         return
     st.session_state[f"{p}_select_next"] = new_id  # the page opens on the new book
-    st.session_state[f"{p}_flash"] = (f"'{new_title}' made with {int(count)} new {info.items}. Look through them, "
+    st.session_state[f"{p}_flash"] = (f"'{new_title}' made with {count} new {info.items}. Look through them, "
                                       "then make its files.")
     st.rerun()

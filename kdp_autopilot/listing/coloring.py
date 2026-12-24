@@ -25,6 +25,7 @@ import re
 from dataclasses import dataclass, field, replace
 
 from kdp_autopilot.domain.enums import AIDisclosure, CheckStatus, PaperType, RightsBasis
+from kdp_autopilot.listing import designed_journals as djl
 from kdp_autopilot.listing import page_books as pbk
 from kdp_autopilot.listing.draft import Draft
 from kdp_autopilot.listing.model import AI_LABELS, BuildInfo, CompetitorInfo, ListingContext, ListingData
@@ -131,8 +132,8 @@ def rights_items(kind: str = "coloring") -> tuple[tuple[str, str], ...]:
     return KIND_TEXTS[kind][0]
 
 
-def ai_note(kind: str = "coloring") -> str:
-    return KIND_TEXTS[kind][1]
+def ai_note(kind: str = "coloring", *, designed: bool = False) -> str:
+    return djl.AI_NOTE if designed else KIND_TEXTS[kind][1]
 
 
 def low_content_note(kind: str = "coloring") -> str:
@@ -209,6 +210,9 @@ class ColoringFacts:
     type_counts: tuple[tuple[str, int], ...] = ()  # (page type key, pages of that type), puzzles and journals
     topics: tuple[str, ...] = ()  # page books: the topics of their pages, in order
     pictures: int = 0  # page books: AI pictures on the pages and the cover
+    preset: str = ""  # designed journals: the ready-made journal it started from ("" for every other book)
+    look: str = ""  # designed journals: the plants and colors
+    bleed: bool = False  # the pages are printed to the edge
 
     @property
     def style_words(self) -> list[str]:
@@ -223,6 +227,8 @@ def _vocabulary(facts: ColoringFacts) -> str:
     """Words that describe this book honestly. Keywords and the description are compared with them."""
     if facts.kind == "puzzle":
         return _puzzle_vocabulary(facts)
+    if facts.preset:
+        return djl.vocabulary(facts)
     if facts.kind == "journal":
         return _journal_vocabulary(facts)
     if facts.kind == "why":
@@ -306,7 +312,7 @@ def _why_vocabulary(facts: ColoringFacts) -> str:
 
 def context_for(facts: ColoringFacts, data: ColoringListingData | None = None) -> ListingContext:
     """A listing context the shared checks understand. There are no chapters and no manuscript text."""
-    build = BuildInfo(build_id=0, trim_key=facts.trim_key, paper=facts.paper, bleed=False,
+    build = BuildInfo(build_id=0, trim_key=facts.trim_key, paper=facts.paper, bleed=facts.bleed,
                       page_count=facts.page_count, spine_width_in=facts.spine_width_in,
                       has_interior=facts.built, has_cover_pdf=facts.built, has_epub=False, has_kindle_cover=False,
                       epub_size_bytes=0, files_ok=facts.files_ok, matches_version=facts.built) \
@@ -378,8 +384,8 @@ def check_formats(data: ColoringListingData, facts: ColoringFacts, rules: Listin
               "why": f"{facts.designs} questions, each on its own full-color page with a picture."}
     inside = inside.get(facts.kind) or f"{facts.designs} {pbk.WORDS[facts.kind].items}, each on its own page."
     return _result(_m, "formats", name, fails, [],
-                   f"Paperback: {facts.trim_key} in, {facts.paper.value.replace('_', ' ').lower()}, no bleed "
-                   f"inside, {facts.page_count} pages, spine {facts.spine_width_in:.3f} in. {inside}")
+                   f"Paperback: {facts.trim_key} in, {facts.paper.value.replace('_', ' ').lower()}, "
+                   f"{'bleed' if facts.bleed else 'no bleed'} inside, {facts.page_count} pages, spine {facts.spine_width_in:.3f} in. {inside}")
 
 
 def check_rights(data: ColoringListingData, facts: ColoringFacts, rules: ListingRules) -> ListingCheck:
@@ -410,6 +416,11 @@ def check_description_accuracy(data: ColoringListingData, facts: ColoringFacts,
         return _d("description_accuracy", name, CheckStatus.FAIL, "Write a book description.")
     if facts.kind == "puzzle":
         return _accuracy_result(data, *_puzzle_claims(text, facts))
+    if facts.preset:
+        fails, warns = djl.claims(SIZE_PHRASE.sub(" ", text), facts, _page_claim)
+        if m := KINDLE_WORDS.search(text):
+            fails.append(f"Mentions '{m.group(0)}', but this is a printed paperback")
+        return _accuracy_result(data, fails, warns)
     if facts.kind == "journal":
         return _accuracy_result(data, *_journal_claims(text, facts))
     if facts.kind == "why":
@@ -638,6 +649,8 @@ def _why_description(facts: ColoringFacts) -> str:
 
 
 def draft_description(facts: ColoringFacts) -> str:
+    if facts.preset:
+        return djl.description(facts)
     if facts.kind == "why":
         return _why_description(facts)
     if facts.kind in pbk.WORDS:
@@ -660,6 +673,8 @@ def draft_description(facts: ColoringFacts) -> str:
 
 
 def _keywords_for_kind(facts: ColoringFacts) -> list[str]:
+    if facts.preset:
+        return djl.keywords(facts)
     counts = facts.counts
     out: list[str] = []
     if facts.kind == "why":
@@ -772,6 +787,8 @@ def _suggested(facts: ColoringFacts) -> list[str]:
         if counts.get("sudoku") and not counts.get("word_search"):
             return SUGGESTED_CATEGORIES["puzzle_sudoku"]
         return SUGGESTED_CATEGORIES["puzzle"]
+    if facts.preset:
+        return djl.categories(facts)
     if facts.kind == "journal":
         return SUGGESTED_CATEGORIES["planner" if counts.get("daily") or counts.get("weekly") else "journal"]
     return SUGGESTED_CATEGORIES["kids" if facts.level == "easy" else "adult"]
@@ -819,6 +836,8 @@ def draft(facts: ColoringFacts, rules: ListingRules) -> Draft:
         else:
             # Full-color children's reference books sell higher.
             floor = 12.99 if facts.kind in PAGE_KINDS and pbk.is_color(facts.paper) else 6.99
+            if facts.preset:  # an illustrated, guided journal is not priced like a plain notebook
+                floor = 12.99 if pbk.is_color(facts.paper) else 9.99
             price = round(max(math.ceil(minimum + 2) - 0.01, floor), 2)
             why = (f"a starting point above KDP's minimum. Record a few {what} in the Market Scanner for a price "
                    "based on real books.")
@@ -841,5 +860,8 @@ def draft(facts: ColoringFacts, rules: ListingRules) -> Draft:
                      "'AI-generated' for the text and 'none' for the images, because the book has no pictures and "
                      "the app draws the cover with its own pattern code; change them if that is not true of your "
                      "book.")
+    if facts.preset:
+        update["ai_text"] = AIDisclosure.AI_GENERATED
+        notes.append(djl.AI_START)
     data = data.model_copy(update=update)
     return Draft(listing=data, notes=notes + list(facts.notes))

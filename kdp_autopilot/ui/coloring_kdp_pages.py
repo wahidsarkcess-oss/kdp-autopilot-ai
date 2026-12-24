@@ -139,7 +139,8 @@ def render_coloring_listing(ctx: AppContext, kind: str = COLORING) -> None:
         return
     unit = {COLORING: "designs", PUZZLE: "puzzles", JOURNAL: "pages to write in"}.get(kind, get_kind(kind).items)
     st.markdown(f"**Paperback:** {facts.designs} {unit} on {facts.page_count} pages · {facts.trim_key.replace('x', ' x ')} "
-                f"in · {facts.paper.value.replace('_', ' ').lower()} paper · no bleed · paperback only")
+                f"in · {facts.paper.value.replace('_', ' ').lower()} paper · {'bleed' if facts.bleed else 'no bleed'} · paperback "
+                "only")
     if saved:
         st.markdown(f"**Saved listing {saved['no']}:** {STATUS_BADGE[saved['status']]}")
         if saved["stale"]:
@@ -228,7 +229,7 @@ def _listing_form(ctx: AppContext, book_id: str, start: ColoringListingData, fac
                      "without one)" if facts.kind == JOURNAL else "Your own ISBN-13 (leave empty for KDP's free ISBN)")
         isbn = st.text_input(isbn_help, start.paperback_isbn or "")
         st.markdown("**KDP's AI content questions**")
-        st.caption(ai_note(facts.kind))
+        st.caption(ai_note(facts.kind, designed=bool(facts.preset)))
         q1, q2 = st.columns(2)
         ai_text = q1.selectbox("Text (description, title page)", ai_values, index=ai_values.index(start.ai_text.value),
                                format_func=lambda v: AI_DISCLOSURE_LABELS[AIDisclosure(v)], key=f"lbc_ait_{seed}")
@@ -387,7 +388,7 @@ def _approved(ctx, book_id, info, listing, snapshot, ticks, signed_in, status, k
     st.markdown("**Publishing checklist** (tick each item yourself)")
     with st.form("pmc_checklist"):
         new = {k: st.checkbox(label, ticks.get(k, False), key=f"pmc_ck_{k}") for k, label in
-               cp.checklist_items(kind=kind)}
+               cp.checklist_items(kind=kind, bleed=bool((snapshot or {}).get("paperback", {}).get("bleed")))}
         save = st.form_submit_button("Save checklist", disabled=not signed_in)
     if save:
         try:

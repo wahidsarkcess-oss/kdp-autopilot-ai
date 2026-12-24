@@ -99,8 +99,8 @@ def _start_cards() -> None:
         _open_page("puzzle-book", "Make a puzzle book", key="home_puzzle", icon=":material/add:")
     with right, st.container(border=True, key="card_start_journal"):
         st.markdown("#### :material/menu_book: Make a journal or planner")
-        st.caption("Lined, dotted, graph, gratitude, daily and weekly planner pages, ready to print, with a "
-                   "matching cover.")
+        st.caption("Guided journals with painted flowers for nurses, new mothers, caregivers and more, or simple "
+                   "lined, dotted and planner pages. With a matching cover.")
         _open_page("journal-maker", "Make a journal", key="home_journal", icon=":material/add:")
 
 

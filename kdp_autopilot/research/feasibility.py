@@ -5,6 +5,7 @@ The hint is shown as context and never scored: only the owner's own Production f
 
 from __future__ import annotations
 
+from kdp_autopilot.makers.designed.plans import preset_for
 from kdp_autopilot.research.classify import mentions, product_group
 
 PATTERN_WORDS = ("mandala", "pattern", "geometric", "doodle", "quilt", "tile", "abstract", "zentangle", "kaleidoscope")
@@ -27,7 +28,10 @@ def feasibility_hints(product_type: str | None, subject: str | None) -> list[str
                     "would need another source"]
         return ["The app's Puzzle book maker makes word searches (with your own word lists), sudoku and mazes"]
     if kind in ("journal", "planner"):
-        return ["The app's Journal and planner maker makes lined, dotted, grid, daily and weekly pages"]
+        ready = preset_for(product_type, subject)
+        more = (f". It has a ready-made designed journal for these readers: {ready.label.lower()}" if ready else
+                ", and designed journals for nurses, new mothers, caregivers, long-term conditions and self-care")
+        return ["The app's Journal and planner maker makes lined, dotted, grid, daily and weekly pages" + more]
     if kind == "sketchbook":
         return ["Blank pages can come from the Journal and planner maker; the app does not teach or draw art"]
     if kind == "picture book":
