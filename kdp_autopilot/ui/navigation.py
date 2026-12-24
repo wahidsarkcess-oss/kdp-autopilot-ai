@@ -42,7 +42,7 @@ SECTIONS: tuple[Section, ...] = (
             "The app makes word search, sudoku and maze puzzles with answers at the back, plus the print PDF "
             "and cover.", built=True, group="Workspace"),
     Section("journal-maker", "Journal and planner", ":material/menu_book:", 5,
-            "The app draws lined, dot grid and graph pages, daily and weekly planners and gratitude pages, plus "
+            "The app draws guided journals with painted flowers, or simple lined, dotted and planner pages, plus "
             "the print PDF and cover.", built=True, group="Workspace"),
     Section("why-book", "Why book", ":material/lightbulb:", 5,
             "Books with one idea on every page for children and teens: Why questions, life lessons, fun facts and "

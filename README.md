@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.22.0.** All eight phases of the build specification are built,
+> **Status: v0.23.0.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -284,11 +284,21 @@ made by the app's own code on your computer: no AI, no account, no cost.
   at the end when the book needs more pages for KDP's 24-page minimum or an even
   page count. Look through the puzzles (with or without answers), make any one
   again, then make the print PDF, the full cover PDF and a front cover picture.
-* **Journal and planner.** Pick page types (lined, dot grid, graph paper, daily
+* **Journal and planner, Simple pages.** Pick page types (lined, dot grid, graph paper, daily
   planner, weekly planner, gratitude journal) in the order you want the
   sections, the line spacing (wide, college or narrow), how many pages (22 to
   400), the size and the paper. The book starts with a title page and a "This
   journal belongs to" page. Planner pages are undated, so they work in any year.
+* **Journal and planner, Designed journal.** Guided pages with painted flowers
+  and leaves. Start from one of five ready-made journals (a nurse's first year,
+  the first months with a baby, caring for someone at home, living with a
+  long-term condition, self-care), then change what you like: how many months
+  and weeks, how often each of the 25 page types comes back, your own weekly
+  questions, the look (wild rose, lavender, meadow, eucalyptus, bluebell), size,
+  paper and cover. Color paper gets paintings; black-and-white paper gets fine
+  ink drawings of the same plants. All artwork is drawn by the app's own code
+  and runs to the edge of the page, so these books use KDP's *Bleed (PDF only)*
+  setting. Making a color book takes about 10 seconds to half a minute.
 * **KDP Listing Builder and Publishing Manager.** Both pages now offer
   *Puzzle book* and *Journal or planner* under **Which book?**, with the same
   draft, checks, owner approval with your password, approved package, KDP steps,
@@ -308,7 +318,8 @@ made by the app's own code on your computer: no AI, no account, no cost.
   books with their stage and next step.
 
 KDP rules used (from KDP's own help pages on trim sizes, margins and
-low-content books): no bleed inside, outside margins of at least 0.25 in, the
+low-content books): no bleed inside (except designed journals, whose artwork
+runs 0.125 in past the page edge), outside margins of at least 0.25 in, the
 inside (gutter) margin grows with the page count, 24 pages at least, and
 journals, planners and notebooks count as low-content. KDP's page maximum for
 8.5 x 11 in books is lower than for smaller sizes (590 white, 550 cream); the
@@ -880,7 +891,7 @@ Older databases upgrade automatically on first start, after a backup.
 
 - Competitor classes come from English word lists and the book's title and category only (no descriptions are read). Books in German, French, Spanish or Italian stores are matched only on the words you type in your planned book, so check their classes by hand.
 
-- Puzzle books and journals: puzzles are word searches, sudoku (9 x 9) and mazes (square grids); journals are the six page types listed above. Like coloring books, they skip the Originality Guard and Quality Control pages. Word search words are English. Categories in the draft are suggestions; check them on KDP's own category picker. Low-content rules can change: read KDP's help page before you publish a journal.
+- Puzzle books and journals: puzzles are word searches, sudoku (9 x 9) and mazes (square grids); simple journals are the six page types listed above, and designed journals have five plant looks. Their questions are in English and were written with an AI assistant, so the AI answer for the text starts at "AI-generated". Their health pages are places to write, not medical advice. Order a proof copy to see the printed colors. Like coloring books, they skip the Originality Guard and Quality Control pages. Word search words are English. Categories in the draft are suggestions; check them on KDP's own category picker. Low-content rules can change: read KDP's help page before you publish a journal.
 
 - Why books and the other page books: the app does not make, fetch or check the pictures' content: you make them with a picture tool whose terms let you sell them, and you check that each shows no words and nothing wrong. The fact check is yours; the app only lists the facts and sentences to look up. Fonts are the built-in sans serif. Pages have no bleed, so colors stop at the margins. They skip the Originality Guard and Quality Control pages, like coloring books.
 
@@ -1042,6 +1053,10 @@ kdp_autopilot/
   makers/wordlists.py        Built-in word lists for word searches
   makers/puzzle_book.py      Puzzle book interior: puzzles, answers, notes pages
   makers/journal_book.py     Journal and planner interior pages
+  makers/designed/           Designed journals: plants, painting and ink, looks, page plans, pages, book, cover
+  services/designed_journals.py  Designed journals: ready-made plans, look, questions, cover, previews
+  listing/designed_journals.py   Designed journal listing words and claim checks
+  ui/designed_journal_page.py    Designed journal tab
   makers/layout.py           Title, copyright and notes pages; margins; PDF writing
   makers/drawing.py          Simple shapes drawn to PDF and to screen pictures
   ui/maker_pages.py          Puzzle book and Journal and planner pages
@@ -1067,7 +1082,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (1,561 tests at v0.22.0).
+v0.13.0 and the online mode of v0.14.0 are built and tested (1,600 tests at v0.23.0).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.

@@ -190,7 +190,7 @@ def _walk_resources(resources, reader, facts: PdfFacts, page_no: int, contents, 
             facts.fonts[base] = facts.fonts.get(base, True) and _embedded(font)
     xobjects = resources.get("/XObject")
     xobjects = xobjects.get_object() if xobjects is not None else {}
-    if contents is None:
+    if contents is None or not xobjects:  # nothing it could place
         return
     stack = []
     current = list(ctm)
@@ -220,7 +220,7 @@ def _walk_resources(resources, reader, facts: PdfFacts, page_no: int, contents, 
                                 _multiply(matrix, current), depth + 1)
 
 
-def analyse_pdf(path: Path) -> PdfFacts:
+def analyse_pdf(path: Path, *, text: bool = True) -> PdfFacts:
     reader = PdfReader(str(path))
     facts = PdfFacts()
     widths_cache: dict[int, tuple[dict[str, float], float]] = {}
@@ -296,7 +296,8 @@ def analyse_pdf(path: Path) -> PdfFacts:
             except Exception as exc:  # an operator this reader does not follow: skip it, keep checking the page
                 log.debug("Skipped a PDF text operator while measuring margins (%s)", exc)
 
-        page.extract_text(visitor_text=visit, visitor_operand_before=operand)
+        if text:
+            page.extract_text(visitor_text=visit, visitor_operand_before=operand)
         facts.runs[index] = runs
         facts.extents[index] = extents
         _walk_resources(page.get("/Resources"), reader, facts, index, page.get_contents(), [1, 0, 0, 1, 0, 0])

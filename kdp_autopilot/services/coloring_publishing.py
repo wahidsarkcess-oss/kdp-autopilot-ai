@@ -161,7 +161,10 @@ def made_file_problems(files_root: Path, book: ColoringBook) -> list[str]:
 def book_state(book: ColoringBook) -> dict:
     """Everything about the book that its files and listing are made from."""
     build = cs.last_build(book) or {}
+    # Only for designed journals, so the state of every other book (and its approval) stays the same.
+    design = {"design": json.loads(book.options_json)["design"]} if cs.is_designed(book) else {}
     return {
+        **design,
         "id": book.id, "title": book.title, "subtitle": book.subtitle, "author": book.author,
         "level": book.level, "trim": book.trim_key, "paper": book.paper.value, "styles": list(cs.styles_of(book)),
         "pages": json.loads(book.pages_json), "cover": [book.cover_style, book.cover_seed, book.cover_palette],
@@ -205,8 +208,18 @@ def facts_for(session: Session, book: ColoringBook, files_root: Path | None) -> 
         trademarks=tuple(BUILTIN_TRADEMARKS) + tuple(og.load_watchlist(session)),
         kind=kind_key(book), type_counts=tuple((s, counts.get(s, 0)) for s in cs.styles_of(book)),
         topics=tuple(dict.fromkeys(p.theme for p in pages if p.theme)) if kind_key(book) in PAGE_KINDS else (),
-        pictures=_picture_count(book),
+        pictures=_picture_count(book), **_design_facts(book, build),
     )
+
+
+def _design_facts(book: ColoringBook, build: dict | None) -> dict:
+    """What the listing needs to know about a designed journal ({} for every other book)."""
+    designed = cs._designed(book)
+    if designed is None:
+        return {}
+    design = designed.design_of(book)
+    return {"preset": design.preset.key, "look": design.theme.key,
+            "bleed": bool((build or {}).get("bleed", True))}
 
 
 def _picture_count(book: ColoringBook) -> int:
@@ -281,7 +294,7 @@ def _snapshot(book: ColoringBook, facts: ColoringFacts, data: ColoringListingDat
         "book_kind": book_kind_name(book),
         "book": {"id": book.id, "designs": facts.designs, "styles": list(facts.style_labels),
                  "level": facts.level_label, "state_hash": book_state_hash(book)},
-        "paperback": {"trim": facts.trim_key, "paper": facts.paper.value, "bleed": False,
+        "paperback": {"trim": facts.trim_key, "paper": facts.paper.value, "bleed": facts.bleed,
                       "pages": facts.page_count, "spine_width_in": facts.spine_width_in,
                       "files": book_state(book)["files"]},
         "pricing_estimates": pricing,
@@ -313,7 +326,7 @@ def save_listing(session: Session, files_root: Path, book_id: str, data: Colorin
         "coloring_book_id": book_id, "listing_number": number, "content_hash": content_hash,
         "listing": listing_dict, "snapshot": snapshot, "description_plain_text": description_text(data.description),
         "checks": [c.to_dict() for c in checks], "rules": json.loads(rules.model_dump_json()),
-        "kdp_notes": {"low_content": low_content_note(kind_key(book)), "ai_content": ai_note(kind_key(book))},
+        "kdp_notes": {"low_content": low_content_note(kind_key(book)), "ai_content": ai_note(kind_key(book), designed=cs.is_designed(book))},
         "notice": "Enter these details on KDP yourself. This file is not uploaded anywhere by this app.",
     }
     meta_bytes = (json.dumps(metadata, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
@@ -614,20 +627,26 @@ LOW_CONTENT_TICKS.update({
            "text on every page, so it is not low-content).") for kind in PAGE_KINDS if kind not in LOW_CONTENT_TICKS})
 
 
-def checklist_items(listing: ColoringListingData | None = None, kind: str = "coloring") -> list[tuple[str, str]]:
+def checklist_items(listing: ColoringListingData | None = None, kind: str = "coloring", *,
+                    bleed: bool = False) -> list[tuple[str, str]]:
     return [
         ("files", "I downloaded the approved package and checked every file opens."),
         ("account", f"I signed in to KDP myself at {KDP_URL} (this app never asks for that password)."),
         ("paper_details", "Paperback: I entered the title, subtitle, author, description, keywords, categories "
                           "and reading age exactly as in the package."),
         ("low_content", LOW_CONTENT_TICKS[kind]),
-        ("paper_content", "Paperback: I chose the trim size and paper from the package with no bleed, uploaded "
+        ("paper_content", f"Paperback: I chose the trim size and paper from the package with "
+                          f"{'bleed' if bleed else 'no bleed'}, uploaded "
                           "paperback-interior.pdf and paperback-cover.pdf, and checked every page in KDP's "
                           "previewer."),
         ("paper_pricing", "Paperback: I set the price myself after checking KDP's printing cost."),
         ("ai_questions", "I answered KDP's AI content questions as in my AI disclosure checklist."),
         ("rights", "I read KDP's terms and content guidelines on KDP myself before publishing."),
     ]
+
+
+def _bleed_choice(paperback: dict) -> str:
+    return "'Bleed (PDF only)'" if paperback.get("bleed") else "'No bleed'"
 
 
 def guided_steps(listing: ColoringListingData | None, snapshot: dict | None = None) -> list[str]:
@@ -647,7 +666,8 @@ def guided_steps(listing: ColoringListingData | None, snapshot: dict | None = No
         f"Choose to create a new Paperback. {a_book} is not made as a Kindle eBook here.",
         "Paperback details: copy the title, subtitle, author, description (description.txt), keywords, categories "
         "and reading age from listing-metadata.json. " + low_content_note(kind),
-        f"Paperback content: {isbn} Choose {paper}, trim size {trim} in, and 'No bleed' "
+        f"Paperback content: {isbn} Choose {paper}, trim size {trim} in, and "
+        f"{_bleed_choice(paperback)} "
         f"for the interior. Upload paperback-interior.pdf as the manuscript"
         f"{f' ({pages} pages)' if pages else ''} and paperback-cover.pdf as a cover you already have. Pick matte "
         "or glossy yourself.",
@@ -736,7 +756,7 @@ def kdp_form_fields(listing: ColoringListingData | None, snapshot: dict | None =
                  "" if listing.paperback_isbn else "Choose this option on KDP; there is nothing to paste."),
         KdpField(content, "Ink and paper", _paper_label(paperback.get("paper", PaperType.BW_WHITE.value))),
         KdpField(content, "Trim size", f"{trim} in" if trim else ""),
-        KdpField(content, "Bleed", "No bleed"),
+        KdpField(content, "Bleed", _bleed_choice(paperback).strip("'")),
         KdpField(content, "Manuscript", "paperback-interior.pdf"
                  + (f" ({paperback['pages']} pages)" if paperback.get("pages") else ""),
                  "Upload this file from the approved package."),
@@ -824,7 +844,7 @@ def transition(session: Session, book_id: str, action: str, token: str | None, f
         raise ColoringKdpError("Approve the book first.")
     if action == "mark_submitted":
         ticks = load_checklist(session, book_id)
-        missing = [label for key, label in checklist_items(kind=kind_key(_book(session, book_id)))
+        missing = [label for key, label in checklist_items(kind=kind_key(_book(session, book_id)), bleed=cs.is_designed(_book(session, book_id)))
                    if not ticks.get(key)]
         if missing:
             raise ColoringKdpError(f"Tick every item of the publishing checklist first ({len(missing)} left).")
@@ -918,7 +938,7 @@ def export_package(session: Session, book_id: str, files_root: Path) -> tuple[st
         steps = "\n".join(f"{i}. {s}" for i, s in enumerate(guided_steps(data, snapshot), 1))
         add("KDP-STEPS.md", (f"# Publishing on KDP: {data.title}\n\nThis app does not publish anything. Follow "
                              f"these steps yourself on KDP's website.\n\n{steps}\n\n## AI content questions\n\n"
-                             f"{ai_note(kind_key(book))}\n").encode("utf-8"))
+                             f"{ai_note(kind_key(book), designed=cs.is_designed(book))}\n").encode("utf-8"))
         manifest = {
             "format": "kdp-autopilot-approved-package", "book_kind": book_kind_name(book), "app_version": __version__,
             "coloring_book_id": book_id,

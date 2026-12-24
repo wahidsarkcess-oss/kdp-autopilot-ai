@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from kdp_autopilot.domain.enums import PaperType
+from kdp_autopilot.makers.designed.plans import PAGE_LABELS
 
 COLORING, PUZZLE, JOURNAL, WHY = "coloring", "puzzle", "journal", "why"
 LESSONS, FACTS, WYR = "lessons", "facts", "wyr"
@@ -39,6 +40,8 @@ class KindInfo:
     default_styles: tuple[str, ...]
     default_cover_style: str
     low_content: bool  # KDP's "low-content book" (journals, planners, notebooks)
+    designed_styles: tuple[tuple[str, str], ...] = ()  # (key, label) of the pages only a designed journal has
+    designed_papers: tuple[PaperType, ...] = ()  # the papers a designed journal can also be printed on
 
     @property
     def name(self) -> str:
@@ -47,7 +50,7 @@ class KindInfo:
 
     @property
     def style_labels(self) -> dict[str, str]:
-        return dict(self.styles)
+        return dict(self.styles + self.designed_styles)
 
     @property
     def level_labels(self) -> dict[str, str]:
@@ -81,7 +84,8 @@ KINDS: dict[str, KindInfo] = {
          ("daily", "Daily planner"), ("weekly", "Weekly planner"), ("gratitude", "Gratitude journal")),
         (("wide", "Wide - big spaces, easy to write in"), ("college", "College - the usual size"),
          ("narrow", "Narrow - more lines on a page")),
-        ("6x9", "5.5x8.5", "7x10", "8x10", "8.5x11"), _BW, 22, 400, 120, "college", ("lined",), "doodle", True),
+        ("6x9", "5.5x8.5", "7x10", "8x10", "8.5x11"), _BW, 22, 400, 120, "college", ("lined",), "doodle", True,
+        tuple(PAGE_LABELS.items()), _COLOR),
     # Page books: one idea on every page. The app lays out the words, the owner brings the pictures.
     WHY: KindInfo(
         WHY, "Why book", "Why books", "why-book", "question", "questions", "Reading age",

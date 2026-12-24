@@ -3,6 +3,43 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.23.0: designed journals
+
+- **Journal and planner** has a new first tab, **Designed journal**: guided
+  pages with painted flowers and leaves, drawn by the app's own code. No AI, no
+  account, no cost. The old maker is the second tab, **Simple pages**, and books
+  made with it are unchanged.
+- **Five ready-made journals**, each with a full page plan you can change and a
+  note on why it was chosen: a nurse's first year, the first months with a baby,
+  caring for someone at home, living with a long-term condition, and a self-care
+  journal. The reasons are about who the pages help. They are not sales figures.
+- **25 page types:** month overview, habit tracker, a mood branch with a leaf to
+  color each day, week plan, weekly reflection with new questions every week,
+  weekly check-in, daily pages for each kind of journal, month review, letter to
+  myself, appointment notes, skills log, photo page, lined and dotted notes and
+  more. You can add your own weekly questions.
+- **Five looks:** wild rose, lavender, meadow, eucalyptus and bluebell. Color
+  paper gets paintings, black-and-white paper gets fine ink drawings of the same
+  plants. "Draw the flowers again" gives a new arrangement.
+- **A matching cover** with a wreath, corner flowers or a meadow, on a light or
+  deep background.
+- The artwork runs to the edge of the page, so these books use KDP's **Bleed**
+  setting. The files, checks, listing, KDP steps and checklist all say so.
+- Listing Builder, Publishing Manager, approval and Sales Analytics work as for
+  other journals. The AI answer for the text starts at "AI-generated", because
+  the journal's questions were written with an AI assistant when the app was
+  made. A description that promises a health result, or color for a
+  black-and-white book, fails its check.
+- Health pages are for the writer's own notes: no advice, no targets, nothing
+  about weight or calories. A measurements page exists, and is off unless you
+  add it.
+- **Research a niche** opens the matching ready-made journal when your topic
+  names one of these groups.
+- No leaf or flower covers a word: the app picks an arrangement that leaves the
+  words of its pages free.
+- New fonts: Lora and Nothing You Could Do, both under the SIL Open Font License
+  (the licenses are in `kdp_autopilot/assets/fonts/`).
+
 ## v0.22.0: life lessons, fun facts and Would you rather books
 
 - The **Why book** page now makes four kinds of book, chosen at the top when
