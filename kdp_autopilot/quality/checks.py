@@ -749,8 +749,9 @@ def check_content_policy(data: QualityInput) -> QualityCheck:
     name = "KDP content policy screen"
     text = _all_text(data)
     fails, warns = [], []
-    if found := find_placeholders(text):
-        fails.append("Placeholder text: " + ", ".join(found[:3]))
+    for chapter in data.chapters:  # by chapter, so the owner knows where to look
+        if found := find_placeholders(chapter.content):
+            fails.append(f"Placeholder text in '{chapter.title}': " + ", ".join(found[:3]))
     if found := find_boilerplate(text):
         fails.append("AI assistant remarks: " + ", ".join(found[:3]))
     if STYLE_IMITATION.search(text):
@@ -767,8 +768,9 @@ def check_content_policy(data: QualityInput) -> QualityCheck:
         warns.append(f"Advertising or review-request wording: '{m.group(0)}'")
     detail_note = " Rule-based screen; it is not KDP's own review."
     if fails:
-        return _p("content_policy", name, CheckStatus.FAIL, "Content that KDP would reject." + detail_note,
-                  fails + warns)
+        more = f" (and {len(fails) - 1} more)" if len(fails) > 1 else ""
+        return _p("content_policy", name, CheckStatus.FAIL, f"Content that KDP would reject: {fails[0]}{more}."
+                  + detail_note, fails + warns)
     if warns:
         return _p("content_policy", name, CheckStatus.WARNING, "Content that may cause problems." + detail_note, warns)
     return _p("content_policy", name, CheckStatus.PASS, "No placeholders, AI remarks, ads or link stuffing." + detail_note)

@@ -37,6 +37,7 @@ from kdp_autopilot.domain.enums import (
     RightsBasis,
 )
 from kdp_autopilot.domain.enums import ListingCheckGroup
+from kdp_autopilot.factory.guards import find_placeholders
 from kdp_autopilot.quality.checks import (
     AI_SOURCES,
     ENGINE_VERSION,
@@ -352,8 +353,18 @@ def readiness(session: Session, project_id: str) -> Readiness:
             out.reasons.append(f"{check['name']}: {check['status']}. {check['detail']}")
         if out.quality.reviewed_at is None:
             out.reasons.append("Review the quality report.")
+    if out.quality is None or not any(c["key"] == "content_policy" for c in blockers(out.quality)):
+        # Read live, so a report made before a placeholder rule existed can't let one through.
+        out.reasons.extend(placeholder_reasons(session, newest))
     out.ready = not out.reasons
     return out
+
+
+def placeholder_reasons(session: Session, version: ManuscriptVersion) -> list[str]:
+    """One line for each chapter of the version that still has placeholder text, such as "[KDP-assigned ISBN]"."""
+    return [f"Placeholder text in '{entry['title']}': {', '.join(found[:3])}. Delete it in the Manuscript Editor."
+            for entry, rev in ms.version_chapters(session, version)
+            if rev is not None and (found := find_placeholders(rev.content))]
 
 
 def refresh_project_status(session: Session, project: Project | None) -> PublicationStatus | None:

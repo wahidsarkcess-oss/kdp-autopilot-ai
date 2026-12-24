@@ -32,6 +32,24 @@ PLACEHOLDER_PATTERNS = (
     r"\[(?:your|author|chapter|name|title) [^\]]*\]",
     r"<placeholder>",
 )
+# Fill-ins the author meant to replace before publishing: square brackets around a short phrase naming a detail
+# of the book itself ("[KDP-assigned ISBN]", "[Year]", "[Publisher]", "[Author Name]"). They are known by the
+# phrase's last word (or first: "[ISBN to come]"), so a bracketed aside ("[two years later]"), a citation ("[12]"),
+# "[sic]", a tick box ("[x]"), "[SOURCE NEEDED]" or a Markdown link ("[our website](https://...)") is left alone.
+# A bare "[Name]" or "[Date]" may be meant for the reader to fill in, so only an author's or publisher's name counts.
+_BRACKETED = re.compile(r"\[([^\[\]\n]{1,60})\](?!\()")
+_FILL_IN_LAST = frozenset({"isbn", "isbn-10", "isbn-13", "asin", "publisher", "imprint", "edition", "copyright",
+                           "holder", "author", "year", "price", "placeholder", "subtitle", "title", "website", "url",
+                           "email", "e-mail"})
+_FILL_IN_FIRST = frozenset({"isbn", "isbn-10", "isbn-13", "asin", "kdp", "insert", "placeholder", "website", "url",
+                            "email", "e-mail"})
+_NAME_OF = frozenset({"author", "author's", "pen", "publisher", "publisher's", "imprint"})
+_MORE_PLACEHOLDERS = (
+    re.compile(r"\b(?:ISBN(?:-1[03])?|copyright|publisher|imprint|author|title|year|price)\s+placeholder\b", re.I),
+    re.compile(r"\bISBN(?:-1[03])?[\s:#-]*[\d\s-]*X{2,}", re.I),  # "ISBN: 978-1-XXXX-XXXX-X"
+    re.compile(r"(?:©|\(c\)|\b[Cc]opyright\b)\s*(?:©\s*)?(?:20[Xx]{2}|19[Xx]{2}|XXXX|YEAR)\b"),  # "© 20XX", "© YEAR"
+)
+
 BOILERPLATE_PATTERNS = (
     r"\bas an ai\b",
     r"\bas a large language model\b",
@@ -73,13 +91,30 @@ def title_matches(candidate: str, competitor_titles: Iterable[str], limit: float
     return hits
 
 
+def _fill_ins(text: str) -> list[str]:
+    out = []
+    for match in _BRACKETED.finditer(text):
+        words = [w for w in (w.strip(".,;:!?\"'()").lower() for w in match.group(1).split()) if w]
+        if not words or len(words) > 5:
+            continue
+        first, last = words[0], words[-1]
+        if last in _FILL_IN_LAST or first in _FILL_IN_FIRST or re.fullmatch(r"x{2,}", first) or (
+                last == "name" and len(words) > 1 and words[-2] in _NAME_OF):
+            out.append(match.group(0))
+    return out
+
+
 def find_placeholders(text: str) -> list[str]:
+    """Text standing in for content still to come: "[Insert ...]", "TODO", "{{name}}", "lorem ipsum", and fill-ins
+    the author meant to replace before publishing, such as "[KDP-assigned ISBN]", "[Year]" or "© 20XX"."""
     found = []
     for pattern in PLACEHOLDER_PATTERNS:
         match = re.search(pattern, text, re.I if pattern not in (r"\bTODO\b", r"\bTBD\b") else 0)
         if match:
             found.append(match.group(0))
-    return found
+    found += [m.group(0) for pattern in _MORE_PLACEHOLDERS if (m := pattern.search(text))]
+    found += _fill_ins(text)
+    return list(dict.fromkeys(found))
 
 
 def find_boilerplate(text: str) -> list[str]:

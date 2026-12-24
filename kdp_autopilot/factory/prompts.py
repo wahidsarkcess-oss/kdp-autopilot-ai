@@ -28,7 +28,8 @@ Rules you must follow:
 5. Do not use trademarks or brand names as part of a title.
 6. For health, medical, legal or financial topics, give general education only, not personal advice, and say where a reader should consult a qualified professional.
 7. Content for children must be age-appropriate, kind and free of frightening or unsafe material.
-8. Reply in exactly the format requested, with no remarks about yourself, no placeholders and nothing before or after it."""
+8. Reply in exactly the format requested, with no remarks about yourself, no placeholders and nothing before or after it.
+9. Do not write a copyright notice, ISBN, publisher or edition line, and never leave a fill-in such as [Year], [Publisher] or [KDP-assigned ISBN]: the app adds the copyright page."""
 
 
 @dataclass(frozen=True)

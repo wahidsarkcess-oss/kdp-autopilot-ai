@@ -3,6 +3,28 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.20.3: fill-ins like "[KDP-assigned ISBN]" can't reach a printed book
+
+- The placeholder check also finds fill-ins left for you to replace:
+  "[KDP-assigned ISBN]", "[Year]", "[Publisher]", "[Author Name]",
+  "[Book Title]", "[ISBN to come]", "ISBN placeholder", "ISBN:
+  978-1-XXXX…" and "© 20XX". It leaves alone what a finished book can
+  contain: links, citations such as "[12]", "[sic]", tick boxes,
+  "[SOURCE NEEDED]", asides such as "[Two years later]", and "[Name]" or
+  "[Date]" lines meant for the reader.
+- It runs wherever text is checked: a pasted answer, a saved chapter, the
+  KDP listing description and the quality report. The report now names
+  the chapter ("Placeholder text in 'Welcome': [KDP-assigned ISBN]") and
+  says what to do: delete it in the Manuscript Editor, and put an ISBN,
+  year or publisher on the copyright page (Cover Studio, Extra copyright
+  page lines).
+- The approval gate reads the approved text itself, so a quality report
+  made before this update can't let a fill-in through. Publishing Manager
+  lists it with a "Delete it in the Manuscript Editor" button.
+- Cover Studio won't build while the copyright page lines still have a
+  fill-in, and Claude is asked never to write a copyright notice, ISBN or
+  publisher line, since the app adds the copyright page.
+
 ## v0.20.2: every "not ready" item takes you to its fix
 
 - Publishing Manager: the "Not ready for approval" list opens by itself,
