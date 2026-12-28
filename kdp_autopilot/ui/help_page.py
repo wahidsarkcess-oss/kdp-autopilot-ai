@@ -27,7 +27,8 @@ START = (
      "source stay open until you verify them; nothing is verified for you."),
     ("List and approve it", "kdp-listing-builder",
      "Write the description, keywords, categories and price, then look at every printed page in the "
-     "Publishing Manager and approve the exact files with your password. You upload them to KDP yourself."),
+     "Publishing Manager and approve the exact files with your password. The same page then helps you put the book on KDP from your "
+     "phone: a button for each file and a copy button for each detail. You upload and publish it yourself."),
     ("Find, download or delete a book", "my-books",
      "My books lists every book with Open, Download (one ZIP) and Delete."),
 )

@@ -47,6 +47,7 @@ from kdp_autopilot.domain.enums import (
     PublicationStatus,
 )
 from kdp_autopilot.db.session import session_scope
+from kdp_autopilot.listing.kdp_sheet import BookFacts, facts_from_written
 from kdp_autopilot.logging_setup import get_logger
 from kdp_autopilot.research.amazon_urls import KDP_URL, AmazonUrlError, canonical_url, normalize_asin
 from kdp_autopilot.services import listing as lst
@@ -92,6 +93,9 @@ FILE_NAMES = {AssetKind.INTERIOR_PDF: "paperback-interior.pdf", AssetKind.COVER_
 
 class PublishingError(ValueError):
     """A request was refused (shown to the owner as is)."""
+
+
+ERROR = PublishingError  # the name both publishing services give their refusal
 
 
 def _now() -> datetime:
@@ -383,20 +387,20 @@ def available_actions(session: Session, project: Project) -> list[str]:
 
 def checklist_items(listing_data) -> list[tuple[str, str]]:
     """The publishing checklist, for the formats the approved listing sells."""
-    items = [("files", "I downloaded the approved package and checked every file opens."),
+    items = [("files", "I saved the approved files and checked that each one opens."),
              ("account", f"I signed in to KDP myself at {KDP_URL} (this app never asks for that password).")]
     if listing_data is None or listing_data.sell_kindle:
         items += [("kindle_details", "Kindle eBook: I entered the title, author, description, keywords, "
-                                     "categories and reading age exactly as in the package."),
-                  ("kindle_content", "Kindle eBook: I uploaded kindle-ebook.epub and kindle-cover.jpg and "
+                                     "categories and reading age exactly as listed here."),
+                  ("kindle_content", "Kindle eBook: I uploaded the EPUB and the Kindle cover and "
                                      "checked them in KDP's previewer."),
                   ("kindle_pricing", "Kindle eBook: I chose the royalty plan and price myself.")]
     if listing_data is None or listing_data.sell_paperback:
         items += [("paper_details", "Paperback: I entered the same details as the eBook."),
-                  ("paper_content", "Paperback: I chose the trim size, paper and bleed from the package, uploaded "
-                                    "paperback-interior.pdf and paperback-cover.pdf, and checked KDP's previewer."),
+                  ("paper_content", "Paperback: I chose the trim size, paper and bleed listed here, uploaded the inside "
+                                    "pages and the cover, and checked KDP's previewer."),
                   ("paper_pricing", "Paperback: I set the price myself after checking KDP's printing cost.")]
-    items += [("ai_questions", "I answered KDP's AI content questions as in my AI disclosure checklist."),
+    items += [("ai_questions", "I answered KDP's AI content questions truthfully, as I recorded them in the app."),
               ("rights", "I read KDP's terms and the content guidelines on KDP myself before publishing.")]
     return items
 
@@ -420,6 +424,12 @@ def guided_steps(listing_data) -> list[str]:
     steps += ["Submit on KDP only when you are satisfied. Then come back here and press 'I submitted it on KDP'.",
               "When KDP emails that the book is live, record each ASIN here and press 'KDP published it'."]
     return steps
+
+
+def sheet_facts(session: Session, approval: PublicationApproval) -> BookFacts:
+    """What the KDP sheet needs beside the approved listing."""
+    listing = lst.get_listing(session, approval.listing_version_id)
+    return facts_from_written(lst.listing_data(listing), lst.listing_snapshot(listing))
 
 
 def _checklist_key(project_id: str) -> str:
