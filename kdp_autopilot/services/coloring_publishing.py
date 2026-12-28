@@ -399,8 +399,8 @@ def read_listing_file(files_root: Path, row: ColoringListing, which: str) -> byt
     return data
 
 
-def stale_reasons(session: Session, row: ColoringListing, files_root: Path | None) -> list[str]:
-    """Why a saved listing no longer matches the book (empty when it is current)."""
+def outdated_reasons(session: Session, row: ColoringListing) -> list[str]:
+    """What changed since the listing was saved, from the records alone (its files are not read)."""
     book = _book(session, row.book_id)
     reasons = []
     if book.built_at is None:
@@ -410,6 +410,12 @@ def stale_reasons(session: Session, row: ColoringListing, files_root: Path | Non
         reasons.append("The book or its files changed after the listing was saved; save the listing again.")
     if lst.load_rules(session).model_dump_json() != row.rules_json:
         reasons.append("Your listing rules changed after the listing was saved.")
+    return reasons
+
+
+def stale_reasons(session: Session, row: ColoringListing, files_root: Path | None) -> list[str]:
+    """Why a saved listing no longer matches the book (empty when it is current)."""
+    reasons = outdated_reasons(session, row)
     if files_root is None:
         reasons.append("The listing files could not be re-checked from here.")
     else:

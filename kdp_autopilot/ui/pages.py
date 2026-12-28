@@ -205,15 +205,21 @@ def _render_menu_choice(ctx: AppContext) -> None:
 def _render_configuration(ctx: AppContext) -> None:
     _render_menu_choice(ctx)
     st.divider()
-    st.caption("Change values with environment variables or a local .env file, then restart the app.")
+    online = ctx.settings.cloud_mode
+    st.caption("These values are set in the app's Settings > Secrets on share.streamlit.io. After changing one, "
+               "reboot the app there." if online else
+               "Change values with environment variables or a local .env file, then restart the app.")
     rows = [{"Setting": k, "Value": v} for k, v in ctx.settings.public_summary().items()]
     st.dataframe(rows, hide_index=True, width="stretch")
     st.markdown(
         "- External (paid) AI providers are **off** and the spend cap is **$0** unless you change both on purpose.\n"
         "- This app never asks for or stores Amazon or KDP passwords.\n"
         "- The owner password protects every page and every approval. It is stored only as a salted hash; change it "
-        "on the Publishing Manager page or with `python -m kdp_autopilot.owner_cli`.\n"
-        "- Optional API keys, if ever needed, are read only from environment variables."
+        "on the Publishing Manager page"
+        + (" or by changing `KDP_OWNER_PASSWORD` in the app's Secrets and rebooting it.\n" if online else
+           " or with `python -m kdp_autopilot.owner_cli`.\n")
+        + "- Optional API keys, if ever needed, are read only from "
+        + ("the app's Secrets." if online else "environment variables.")
     )
 
 
@@ -279,7 +285,9 @@ def _render_backups(ctx: AppContext) -> None:
             else:
                 st.error(f"{chosen} failed its checks: " + " ".join(result.problems))
         if info.size > DOWNLOAD_LIMIT:
-            c2.caption("Too large to download in the browser. Copy it from the backup folder on this computer.")
+            c2.caption("Too large to download in the browser. Your online copy above keeps your work." if
+                       settings.cloud_mode else
+                       "Too large to download in the browser. Copy it from the backup folder on this computer.")
         elif c2.button("Prepare download", icon=":material/download:"):
             st.session_state["backup_download"] = (chosen, info.path.read_bytes())
             with session_scope(ctx.session_factory) as session:
@@ -351,7 +359,9 @@ def _render_security(ctx: AppContext) -> None:
     if ctx.settings.require_login:
         _render_devices(ctx)
         st.divider()
-    st.caption("Checks to pass before other devices (such as your iPhone) can reach the app. "
+    online = ctx.settings.cloud_mode
+    st.caption("How the online app and your data are protected." if online else
+               "Checks to pass before other devices (such as your iPhone) can reach the app. "
                "See docs/DEPLOYMENT.md and SECURITY.md in the project folder.")
     report = run_deploy_checks(ctx.settings)
     for check in report.checks:
@@ -363,8 +373,9 @@ def _render_security(ctx: AppContext) -> None:
         "- “Keep me signed in on this device” (off unless you tick it) ends 7 days after you last use the app on "
         "that device, on sign-out, on “Sign out everywhere”, or when the password changes.\n"
         "- Approving a book needs the password typed again.\n"
-        "- The app listens on this computer only unless you start it with the home Wi-Fi script.\n"
-        "- Uploads are limited by type and size and checked by content; file names are cleaned.\n"
+        + ("- The app runs on Streamlit's server and keeps your data in your private GitHub repository.\n" if online
+           else "- The app listens on this computer only unless you start it with the home Wi-Fi script.\n")
+        + "- Uploads are limited by type and size and checked by content; file names are cleaned.\n"
         "- Every sign-in, approval, backup and change is in the audit log (System Health page)."
     )
 

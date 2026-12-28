@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from kdp_autopilot.analytics import aggregate as agg
@@ -22,6 +22,7 @@ from kdp_autopilot.makers.kinds import FACTS, LESSONS, PAGE_KINDS, WYR, get_kind
 from kdp_autopilot.services import book_factory as bf
 from kdp_autopilot.services import coloring as cs
 from kdp_autopilot.services import coloring_publishing as cp
+from kdp_autopilot.services import page_look
 from kdp_autopilot.services import quick_book as qb
 from kdp_autopilot.services import sales as sales_service
 from kdp_autopilot.services import workflow as wf
@@ -71,7 +72,7 @@ class BookCard:
 class Overview:
     books: list[BookCard]
     in_progress: int
-    ready: int  # files made, waiting for checks, listing or approval
+    ready: int  # every check passed, waiting for the owner's approval
     published: int
     coloring: int
     puzzle: int = 0
@@ -100,16 +101,19 @@ def _text_card(session: Session, project: Project, files_root: Path | None = Non
     if progress.step == qb.STEP_DONE and project.status == S.READY_FOR_APPROVAL:
         stage, step, page = ("Ready for your approval", "Look at the pages in Publishing Manager, then approve it.",
                              "publishing-manager")
+    ready = progress.step == qb.STEP_DONE and project.status == S.READY_FOR_APPROVAL
+    # The writing steps end at the files; the checks, the listing and the approval are still ahead.
+    percent = 0.95 if ready else min(progress.percent, 0.8)
     problems: tuple[str, ...] = ()
     if progress.approved_version_id is not None and files_root is not None:
         flow = wf.book_workflow(session, project.id, files_root)
         problems = tuple(flow.problems)
         nxt = flow.next_stage
         if progress.step == qb.STEP_DONE and nxt is not None and project.status != S.READY_FOR_APPROVAL:
-            step = f"Stage {nxt.number} of 16: {nxt.name}." + (f" {nxt.detail}." if nxt.detail else "")
+            step = f"Stage {nxt.number} of 16: {nxt.name}." + (f" {nxt.detail.rstrip('.')}." if nxt.detail else "")
             page = nxt.page_key
-    return BookCard(TEXT, project.id, title, stage, detail, step, page, progress.percent,
-                    DONE if progress.step == qb.STEP_DONE else ACTIVE, project.updated_at, problems)
+    return BookCard(TEXT, project.id, title, stage, detail, step, page, percent,
+                    DONE if ready else ACTIVE, project.updated_at, problems)
 
 
 _MADE_WORDS = {
@@ -136,19 +140,37 @@ def _coloring_card(session: Session, book: ColoringBook) -> BookCard:
         step, page, tone = after
         return BookCard(kind, book.id, book.title, PUBLICATION_STATUS_LABELS[status], detail, step, page, 1.0,
                         tone, book.updated_at)
-    has_listing = session.scalar(select(func.count()).select_from(ColoringListing)
-                                 .where(ColoringListing.book_id == book.id)) or 0
+    listing = cp.latest_listing(session, book.id)
     if book.built_at is None:
         card = (making, f"Look over {look}, then make the book files.", info.page_key, 0.35, ACTIVE)
-    elif not has_listing:
+    elif listing is None:
         choose = "Journal or planner" if kind == JOURNAL else label
         card = ("Files ready", f"Write its KDP listing: choose {choose} in the Listing Builder.",
                 "kdp-listing-builder", 0.65, ACTIVE)
+    elif listing_unfinished(session, listing):
+        card = ("Finish the listing", "Correct what is still open in the KDP Listing Builder and save it again.",
+                "kdp-listing-builder", 0.75, ACTIVE)
+    elif page_problems(session, book):
+        card = ("Needs fixing", "The page check stopped this book: see what it found in Publishing Manager.",
+                "publishing-manager", 0.75, ACTIVE)
     else:
         card = ("Listing ready", "Look at the pages in Publishing Manager, then approve it.", "publishing-manager",
                 0.85, DONE)
     stage, step, page, progress, tone = card
     return BookCard(kind, book.id, book.title, stage, detail, step, page, progress, tone, book.updated_at)
+
+
+def listing_unfinished(session: Session, listing: ColoringListing) -> bool:
+    """True when the newest saved listing can't be approved: a check is open, or the book changed after it."""
+    return (any(c.blocks_approval for c in cp.listing_checks(listing))
+            or bool(cp.outdated_reasons(session, listing)))
+
+
+def page_problems(session: Session, book: ColoringBook) -> list[str]:
+    """What the kept page check of the book's files found (nothing before it has run; Home never runs it)."""
+    files = page_look.made_files(Path(), book)
+    report = page_look.stored_report(session, book.id, files.interior_sha) if files is not None else None
+    return report.problems if report is not None else []
 
 
 def made_book_card(session: Session, book: ColoringBook) -> BookCard:
@@ -178,8 +200,7 @@ def made_book_journey(session: Session, book: ColoringBook) -> Journey:
         current = after[status]
     elif book.built_at is None:
         current = 1
-    elif not (session.scalar(select(func.count()).select_from(ColoringListing)
-                             .where(ColoringListing.book_id == book.id)) or 0):
+    elif (listing := cp.latest_listing(session, book.id)) is None or listing_unfinished(session, listing):
         current = 2
     else:
         current = 3

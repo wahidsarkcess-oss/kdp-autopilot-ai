@@ -28,6 +28,7 @@ from kdp_autopilot.ui import openrouter_panel as orp
 from kdp_autopilot.ui import theme
 from kdp_autopilot.ui.book_header import render_book_header
 from kdp_autopilot.ui.coloring_kdp_pages import open_book_button
+from kdp_autopilot.ui.drafts import draft_text_area, forget
 
 NEW_BOOK = "__new__"
 P = "wb"
@@ -84,7 +85,14 @@ def _trims(session, kind: str) -> dict[str, str]:
     return {t.key: t.label for t in cs.offered_trims(load_spec(session), kind)}
 
 
+def _warn(message: str) -> None:
+    st.session_state[f"{P}_warning"] = message
+    st.rerun()
+
+
 def _messages() -> None:
+    if message := st.session_state.pop(f"{P}_warning", None):
+        st.warning(theme.no_images(message))
     if message := st.session_state.pop(f"{P}_error", None):
         st.error(theme.no_images(message))
     if message := st.session_state.pop(f"{P}_flash", None):
@@ -178,7 +186,8 @@ def _new_book(ctx: AppContext) -> None:
     st.code(request.prompt, language=None, wrap_lines=True, height=220)
 
     theme.section(2, "Make the book from Claude's answer")
-    pasted = st.text_area("Paste Claude's whole answer here", key=f"{P}_answer", height=200)
+    pasted = draft_text_area(ctx, "Paste Claude's whole answer here", key=f"{P}_answer", scope="page-book-plan",
+                             height=200)
     author = st.text_input("Author name (as it should show on the cover)", key=f"{P}_author")
     trim = st.selectbox("Book size", list(trims), format_func=trims.get, key=_key("trim", fmt))
     paper = st.selectbox("Paper", list(info.papers), format_func=lambda q: PAPER_TYPE_LABELS[q],
@@ -200,7 +209,7 @@ def _new_book(ctx: AppContext) -> None:
     except cs.ColoringError as exc:
         st.error(theme.no_images(f"The book was not made. {exc}"))
         return
-    st.session_state.pop(f"{P}_answer", None)
+    forget(ctx, f"{P}_answer", "page-book-plan")
     st.session_state[f"{P}_select_next"] = book_id
     via = f" (written by {provider_note})" if provider_note else ""
     todo = ("make a picture for each page and check its facts" if spec.picture_required else
@@ -436,7 +445,8 @@ def _more(ctx: AppContext, book_id: str, data: dict, count: int) -> None:
                 answer = outcome.result.text
         st.caption(COPY_HELP)
         st.code(request.prompt, language=None, wrap_lines=True, height=180)
-        pasted = st.text_area("Paste Claude's answer here", key=f"{P}_more_answer_{book_id}", height=160)
+        pasted = draft_text_area(ctx, "Paste Claude's answer here", key=f"{P}_more_answer_{book_id}",
+                                 scope=f"page-book-more:{book_id}", height=160)
         if st.button(f"Add these {fmt.many}", key=f"{P}_more_add_{book_id}", type="primary") or answer is not None:
             text = answer if answer is not None else pasted
             try:
@@ -445,7 +455,7 @@ def _more(ctx: AppContext, book_id: str, data: dict, count: int) -> None:
             except cs.ColoringError as exc:
                 st.error(theme.no_images(str(exc)))
                 return
-            st.session_state.pop(f"{P}_more_answer_{book_id}", None)
+            forget(ctx, f"{P}_more_answer_{book_id}", f"page-book-more:{book_id}")
             note = f" ({theme.plural(skipped, fmt.one)} already in the book left out)" if skipped else ""
             _say(f"{theme.plural(added, fmt.one)} added{note}.")
 
@@ -496,8 +506,9 @@ def _files(ctx: AppContext, book_id: str, data: dict) -> None:
             except cs.ColoringError as exc:
                 _fail(str(exc))
                 return
-        _say("The files are ready." if summary.passed else
-             "The files were made, but some checks failed. See the list below.")
+        if not summary.passed:
+            _warn("The files were made, but some checks failed. See the list below.")
+        _say("The files are ready.")
     build = data["build"]
     if not build:
         return
@@ -525,7 +536,7 @@ def _files(ctx: AppContext, book_id: str, data: dict) -> None:
                            key=f"{P}_dl_{book_id}_{kind}_{hashlib.sha256(payload).hexdigest()[:8]}")
     if data["built"] and not fails:
         open_book_button("kdp-listing-builder", "Next: write the KDP listing", data["kind"], book_id,
-                         key=f"{P}_next_{book_id}")
+                         key=f"{P}_listing_{book_id}")
         st.caption("The listing is the description, keywords, reading age and price. After it, you approve the "
                    "book and download the package with the KDP steps. The app never uploads anything for you.")
     else:

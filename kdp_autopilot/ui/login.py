@@ -28,6 +28,8 @@ from kdp_autopilot.ui.kdp_pages import TOKEN_KEY
 
 NOTICE_KEY = "login_notice"
 RESTORE_TRIED = "_remember_tried"  # the cookie is tried once per browser session, when the page opens
+NEW_PASSWORD_ONLINE = ("On share.streamlit.io, open this app's Settings > Secrets, put a new password of 12 characters "
+                       "or more after `KDP_OWNER_PASSWORD`, save, then reboot the app.")
 REMEMBER_LABEL = "Keep me signed in on this device for 7 days"
 
 
@@ -64,9 +66,12 @@ def restore_from_cookie(ctx: AppContext) -> None:
 
 def _setup_form(ctx: AppContext) -> None:
     st.subheader("Set up the owner password", anchor=False)
-    st.caption("Enter the one-time setup code shown in the window where the app was started (it is also in the "
-               "log file), or run `python -m kdp_autopilot.owner_cli` on the computer running the app. "
-               "This is a password for this app only. Never enter your Amazon or KDP password here.")
+    if ctx.settings.cloud_mode:
+        st.caption(f"No owner password is set yet. {NEW_PASSWORD_ONLINE}")
+    else:
+        st.caption("Enter the one-time setup code shown in the window where the app was started (it is also in the "
+                   "log file), or run `python -m kdp_autopilot.owner_cli` on the computer running the app.")
+    st.caption("This is a password for this app only. Never enter your Amazon or KDP password here.")
     with st.form("gate_setup"):
         code = st.text_input("Setup code")
         first = st.text_input("New owner password (12 characters or more)", type="password")
@@ -110,8 +115,11 @@ def _sign_in_form(ctx: AppContext) -> None:
                 device_cookie.forget()  # an old cookie on this device is not wanted any more
             st.rerun()
         st.error(result.message)
-    st.caption("Forgot it? On the computer running the app, run `python -m kdp_autopilot.owner_cli` to set a new "
-               "one. That ends every signed-in session.")
+    if ctx.settings.cloud_mode:
+        st.caption(f"Forgot it? {NEW_PASSWORD_ONLINE} Your books are not touched, and every signed-in session ends.")
+    else:
+        st.caption("Forgot it? On the computer running the app, run `python -m kdp_autopilot.owner_cli` to set a new "
+                   "one. That ends every signed-in session.")
 
 
 def render_gate(ctx: AppContext) -> None:

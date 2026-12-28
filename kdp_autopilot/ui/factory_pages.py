@@ -40,10 +40,12 @@ from kdp_autopilot.ui.research_pages import _flash, _show_flash
 from kdp_autopilot.ui import open_items, theme
 from kdp_autopilot.ui.drafts import draft_text_area, forget
 
-FACTORY_NOTE = (
-    "Manual Claude mode: copy each prompt into Claude yourself and paste the answer back. No API key, no cost. "
-    "Ollama runs models on your own computer. Paid AI services are off and the spend cap is $0."
-)
+def factory_note(online: bool) -> str:
+    return ("Manual Claude mode: copy each prompt into Claude yourself and paste the answer back. No API key, no "
+            "cost. " + ("" if online else "Ollama runs models on your own computer. ")
+            + "Paid AI services are off and the spend cap is $0.")
+
+
 ORIGINALITY_NOTE = (
     "Answers are checked for competitor titles, competitor author names, style imitation, placeholders and "
     "AI remarks before they are used. The full originality and quality review runs on saved versions in the Originality Guard and Quality Control."
@@ -170,7 +172,7 @@ def render_book_factory(ctx: AppContext) -> None:
     _show_flash()
     if message := st.session_state.pop("factory_error", None):
         st.error(message)
-    st.caption(FACTORY_NOTE)
+    st.caption(factory_note(ctx.settings.cloud_mode))
     books_tab, settings_tab = st.tabs(["Books", "AI provider settings"])
     with settings_tab:
         _provider_settings(ctx)
@@ -180,8 +182,8 @@ def render_book_factory(ctx: AppContext) -> None:
         if project_id is None:
             st.info("Start a book project to begin, or use the Create a book page for a guided path.")
             return
-        kinds = [ProviderKind.MANUAL_CLAUDE, ProviderKind.OLLAMA] + ([ProviderKind.OPENROUTER]
-                                                                     if orp.is_ready(ctx) else [])
+        kinds = ([ProviderKind.MANUAL_CLAUDE] + ([] if ctx.settings.cloud_mode else [ProviderKind.OLLAMA])
+                 + ([ProviderKind.OPENROUTER] if orp.is_ready(ctx) else []))
         kind = st.radio("AI provider", kinds, horizontal=True, format_func=lambda k: PROVIDER_LABELS[k],
                         key="factory_provider")
         if kind == ProviderKind.OPENROUTER:
@@ -486,6 +488,10 @@ def _provider_settings(ctx: AppContext) -> None:
     c1.metric("Paid AI providers", "Enabled" if spend.external_enabled else "Disabled")
     c2.metric("Spend cap", f"${spend.cap_usd:.2f}")
     c3.metric("Spent", f"${spend.spent_usd:.2f}")
+    if ctx.settings.cloud_mode:
+        st.caption("No paid provider is installed. Copying to Claude yourself costs nothing in this app. For free "
+                   "models inside the app, see Settings > AI models.")
+        return
     st.caption("No paid provider is installed. Manual Claude and Ollama cost nothing in this app.")
 
     st.subheader("Ollama (optional)")

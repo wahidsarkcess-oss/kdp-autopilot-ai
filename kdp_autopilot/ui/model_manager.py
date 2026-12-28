@@ -19,9 +19,11 @@ from kdp_autopilot.services import openrouter as orr
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui import theme
 
-KEY_HELP = ("Add the key in the app's secrets, never on a page: on Streamlit Community Cloud open the app's "
-            "Settings > Secrets and add a line `OPENROUTER_API_KEY = \"your key\"`; on your computer put "
-            "`OPENROUTER_API_KEY=your key` in the .env file. Then restart the app. The key is used only for requests "
+def key_help(online: bool) -> str:
+    where = ("on share.streamlit.io open the app's Settings > Secrets and add a line "
+             "`OPENROUTER_API_KEY = \"your key\"`, then reboot the app" if online else
+             "put `OPENROUTER_API_KEY=your key` in the .env file, then restart the app")
+    return (f"Add the key in the app's own settings, never on a page: {where}. The key is used only for requests "
             "to OpenRouter and is never stored in the database, a backup, a log or a prompt.")
 TEST_PROMPT = GenerationRequest("connection_test", "Answer with one word.", "Reply with the word: ready")
 
@@ -61,7 +63,7 @@ def _status(ctx: AppContext, prefs: orr.OpenRouterPrefs, catalogue: orr.Catalogu
     cols[2].metric("Mode", "Free only" if prefs.free_only else ("Paid allowed" if prefs.paid_enabled else
                                                                  "Free + paid off"))
     if not has_key:
-        st.info(KEY_HELP, icon=":material/key:")
+        st.info(key_help(ctx.settings.cloud_mode), icon=":material/key:")
 
 
 def _save(ctx: AppContext, prefs: orr.OpenRouterPrefs, message: str) -> None:

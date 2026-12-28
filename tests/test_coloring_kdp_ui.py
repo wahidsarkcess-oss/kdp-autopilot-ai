@@ -47,7 +47,7 @@ def test_listing_builder_drafts_and_saves_a_coloring_listing(env):
     widget(at.checkbox, "I read the description and it describes this book accurately, with no claims the book "
                         "cannot back up.").check()
     submit(at, "Check and save listing")
-    assert "Listing 1 saved" in texts(at)
+    assert "Listing 1 is saved" in texts(at)
     assert "Checks for listing 1" in [h.value for h in at.subheader]
     assert {d.label for d in at.get("download_button")} >= {"Download description TXT",
                                                              "Download listing metadata JSON"}

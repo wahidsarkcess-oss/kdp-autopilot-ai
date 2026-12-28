@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.26.0.** All eight phases of the build specification are built,
+> **Status: v0.26.1.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -86,7 +86,9 @@ free.
    check, "Or let OpenRouter write the fixes" fills in the fixes. In the
    **KDP Listing Builder**, "Draft the description, keywords and
    categories with OpenRouter" fills those three fields from the approved
-   text; you check them, tick that the description is accurate and save.
+   text; you check them, tick that the description is accurate and save. The
+   same draft works without OpenRouter: copy the prompt into Claude and paste
+   the answer back.
    In the **Book Factory**, choose OpenRouter as the "AI provider" and each
    stage button (concepts, titles, reader, table of contents, briefs,
    chapters) asks OpenRouter when you press it.
@@ -934,7 +936,7 @@ Older databases upgrade automatically on first start, after a backup.
 - The Windows `.bat` scripts were written for Windows but could only be checked by tests on Linux, not run on a Windows computer. The iPhone layout was checked by headless tests and layout rules, not in a real iPhone browser.
 - No Content-Security-Policy or other extra browser security headers: Streamlit does not let an app set them. No outside penetration test was done.
 - No Docker image is provided.
-- One owner only. There is no password recovery by email: reset it with `python -m kdp_autopilot.owner_cli` on the computer running the app.
+- One owner only. There is no password recovery by email: reset it with `python -m kdp_autopilot.owner_cli` on the computer running the app, or online by putting a new `KDP_OWNER_PASSWORD` in the app's Secrets and rebooting it.
 - This app never submits, uploads or publishes, and cannot see KDP. Statuses, dates and ASINs are only what you record; it cannot tell whether KDP really published or rejected a book.
 - The listing limits, royalty rates and printing costs are starting values from KDP's published guidance as known when this was written, not checked against KDP's live site. Exceptions, read on KDP's help pages in December 2026: the US printing costs and the 70% Kindle price limit. Check them on KDP and edit the rules where they differ; royalties shown are estimates and nothing predicts sales or ranking.
 - Categories are free text: the app cannot see KDP's category list, so check each one exists in KDP's picker. Book writing, listings and publishing target Amazon.com in English. Research can use eight Amazon stores; pasted lists from the non-English stores were tested with typed samples, not real copied pages.

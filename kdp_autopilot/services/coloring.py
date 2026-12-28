@@ -700,8 +700,8 @@ def default_back_text(book: ColoringBook) -> str:
         level = {"easy": "Easy puzzles, good for beginners and children.",
                  "medium": "Medium puzzles that give a good challenge.",
                  "hard": "Hard puzzles for real puzzle fans."}[book.level]
-        return (f"{count} puzzles to solve: {kinds}. One puzzle on every page, in large clear print, with all the "
-                f"answers at the back of the book. {level}")
+        return (f"{count} puzzles to solve: {kinds}. One puzzle on every page, with all the answers at the "
+                f"back of the book. {level}")
     if book.kind == JOURNAL:
         kinds = _join([style_label(book, s).lower() for s in styles_of(book)])
         return (f"{count} pages to fill: {kinds}. A simple, uncluttered layout with room to write, plan and "

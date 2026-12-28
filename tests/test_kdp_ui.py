@@ -78,7 +78,7 @@ def test_listing_builder_saves_a_checked_listing(env):
     widget(at.text_input, "Keyword 1").set_value("backyard pond")
     widget(at.text_area, "Categories (one per line, up to 3)").set_value("Nonfiction > Gardening > Ponds")
     submit(at, "Check and save listing")
-    assert "Listing 1 saved" in texts(at)
+    assert "Listing 1 is saved" in texts(at)
     with session_scope(env.session_factory) as s:
         row = s.scalar(select(ListingVersion))
         assert row.project_id == pid and "backyard pond" in row.data_json

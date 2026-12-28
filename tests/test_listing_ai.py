@@ -156,3 +156,25 @@ def test_a_bad_answer_changes_nothing(env, monkeypatch):
     assert not at.exception, at.exception
     assert any("no listing in it" in e.value for e in at.error)
     assert widget(at.text_area, "Book description").value == before
+
+
+def test_claude_draft_by_copy_and_paste_needs_no_openrouter_and_saves_nothing(env):
+    saved_version(env)
+    at = AppTest.from_string(LISTING, default_timeout=120).run()
+    assert not at.exception, at.exception
+    assert any("Write the listing:" in c.value for c in at.code)  # the prompt to copy
+    box = widget(at.text_area, "Paste Claude's answer here")
+    box.set_value("I can't write listings.")
+    widget(at.button, "Put it in the form").click().run()
+    assert any("no listing in it" in e.value for e in at.error)
+    widget(at.text_area, "Paste Claude's answer here").set_value(answer())
+    widget(at.button, "Put it in the form").click().run()
+    assert not at.exception, at.exception
+    assert widget(at.text_area, "Book description").value.startswith("A calm, practical guide")
+    assert [widget(at.text_input, f"Keyword {n}").value for n in (1, 2, 3)] == \
+        ["small garden pond", "wildlife pond guide", "pond liner tips"]
+    assert widget(at.text_area, "Paste Claude's answer here").value == ""  # used, so not kept
+    with session_scope(env.session_factory) as s:
+        assert s.scalar(select(ListingVersion)) is None
+    widget(at.button, "Remove the draft").click().run()
+    assert not widget(at.text_area, "Book description").value.startswith("A calm, practical guide")

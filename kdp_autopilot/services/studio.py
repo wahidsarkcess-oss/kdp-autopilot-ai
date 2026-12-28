@@ -201,7 +201,7 @@ def spotlight(session: Session, limit: int = 3) -> list[Spotlight]:
 
 # --- AI assistant panel ----------------------------------------------------------------------------------------
 
-ACTIVE, UNAVAILABLE, NOT_SET_UP, OFF = "Active", "Unavailable", "Not set up", "Off"
+ACTIVE, NOT_SET_UP, OFF = "Active", "Not set up", "Off"
 
 
 @dataclass(frozen=True)
@@ -228,10 +228,7 @@ def ai_status(session: Session, settings) -> AiStatus:
     services = [AiService("Claude (copy and paste)", ACTIVE,
                           "Free: the app writes the prompt, you paste it into claude.ai and paste the answer back. "
                           "Used for plans, chapters, fixes and listings.", "create-book")]
-    if settings.cloud_mode:
-        services.append(AiService("Ollama (on your computer)", UNAVAILABLE,
-                                  "Runs only when the app runs on your own computer.", "book-factory"))
-    else:
+    if not settings.cloud_mode:  # it runs on the owner's own computer, which the online app cannot reach
         model = load_ollama_options(session).model
         services.append(AiService("Ollama (on your computer)", ACTIVE if model else NOT_SET_UP,
                                   f"Model: {model}. Test the connection in the Book Factory." if model else

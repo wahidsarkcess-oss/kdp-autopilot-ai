@@ -70,7 +70,14 @@ def _fail(kind: str, message: str) -> None:
     st.rerun()
 
 
+def _warn(kind: str, message: str) -> None:
+    st.session_state[f"{_p(kind)}_warning"] = message
+    st.rerun()
+
+
 def _messages(kind: str) -> None:
+    if message := st.session_state.pop(f"{_p(kind)}_warning", None):
+        st.warning(message)
     if message := st.session_state.pop(f"{_p(kind)}_error", None):
         st.error(message)
     if message := st.session_state.pop(f"{_p(kind)}_flash", None):
@@ -379,8 +386,9 @@ def _files(ctx: AppContext, kind: str, book_id: str, data: dict) -> None:
                                              ctx.settings.resolved_data_dir)
             except cs.ColoringError as exc:
                 _fail(kind, str(exc))
-        _say(kind, "The files are ready." if summary.passed else
-             "The files were made, but some checks failed. See the list below.")
+        if not summary.passed:
+            _warn(kind, "The files were made, but some checks failed. See the list below.")
+        _say(kind, "The files are ready.")
 
     build = data["build"]
     if not build:

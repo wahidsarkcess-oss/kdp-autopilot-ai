@@ -68,8 +68,13 @@ _WRITTEN_RULES = (
     _rule(r"production files", "cover-studio", "Build them in Cover Studio"),
     _rule(r"^The build has no |since it was stored|is missing from the data folder\.$", "cover-studio",
           "Make the files again in Cover Studio"),
-    # A check in the quality report that failed or could not run: "<check>: FAIL. <detail>".
-    _rule(r"^[^:]{1,80}: (FAIL|NOT_EVALUABLE)\. ", "quality-control", "See it in Quality Control",
+    # A check in the quality report that failed or could not run: "<check>: FAIL. <detail>". A check's own name
+    # can hold a colon ("Metadata: description, keywords and categories").
+    _rule(r"^Metadata: [^.]{1,80}: (FAIL|NOT_EVALUABLE)\. ", "kdp-listing-builder",
+          "Complete it in the KDP Listing Builder"),
+    _rule(r"^(Rights ownership|AI-generated content disclosure): (FAIL|NOT_EVALUABLE)\. ", "quality-control",
+          "Record it in Quality Control", "On this page: the Rights and AI declaration tab."),
+    _rule(r"^[^.]{1,90}: (FAIL|NOT_EVALUABLE)\. ", "quality-control", "See it in Quality Control",
           "On this page: the Report tab."),
 )
 

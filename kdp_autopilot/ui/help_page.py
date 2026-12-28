@@ -34,12 +34,12 @@ START = (
 )
 
 NEVER = (
-    "publish, upload or submit anything to Amazon KDP: you do that yourself after approving the book;",
-    "sign in to Amazon or KDP, or ask for those passwords;",
-    "read Amazon pages for you: research uses lists and links you paste or type in;",
-    "spend money on AI: paid AI is off and the spending limit is $0 unless you change both;",
-    "mark a health, medical or research claim as verified: you check each one against a source;",
-    "invent sales, rankings or reviews: every number shown comes from what you entered or imported.",
+    "publishes, uploads or submits anything to Amazon KDP: you do that yourself after approving the book;",
+    "signs in to Amazon or KDP, or asks for those passwords;",
+    "reads Amazon pages for you: research uses lists and links you paste or type in;",
+    "spends money on AI: paid AI is off and the spending limit is $0 unless you change both;",
+    "marks a health, medical or research claim as verified: you check each one against a source;",
+    "invents sales, rankings or reviews: every number shown comes from what you entered or imported.",
 )
 
 

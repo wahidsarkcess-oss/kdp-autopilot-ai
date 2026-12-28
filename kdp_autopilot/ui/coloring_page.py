@@ -48,7 +48,14 @@ def _fail(message: str) -> None:
     st.rerun()
 
 
+def _warn(message: str) -> None:
+    st.session_state["cl_warning"] = message
+    st.rerun()
+
+
 def _messages() -> None:
+    if message := st.session_state.pop("cl_warning", None):
+        st.warning(message)
     if message := st.session_state.pop("cl_error", None):
         st.error(message)
     if message := st.session_state.pop("cl_flash", None):
@@ -253,8 +260,9 @@ def _files(ctx: AppContext, book_id: str, info: dict) -> None:
                     summary = cs.build_files(session, cs.get_book(session, book_id), ctx.settings.resolved_data_dir)
             except cs.ColoringError as exc:
                 _fail(str(exc))
-        _say("The files are ready." if summary.passed else
-             "The files were made, but some checks failed. See the list below.")
+        if not summary.passed:
+            _warn("The files were made, but some checks failed. See the list below.")
+        _say("The files are ready.")
 
     build = info["build"]
     if not build:

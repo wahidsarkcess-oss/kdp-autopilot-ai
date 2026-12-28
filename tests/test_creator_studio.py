@@ -248,7 +248,7 @@ def test_ai_status_is_read_from_settings_without_calling_anything(session_factor
     with session_scope(session_factory) as s:
         status = sd.ai_status(s, online)
     by = {a.name: a.status for a in status.services}
-    assert by == {"Claude (copy and paste)": sd.ACTIVE, "Ollama (on your computer)": sd.UNAVAILABLE,
+    assert by == {"Claude (copy and paste)": sd.ACTIVE,  # no Ollama: the online app can never reach it
                   "OpenRouter": sd.NOT_SET_UP, "Paid AI services": sd.OFF}
     assert status.active == 1
     local = SimpleNamespace(cloud_mode=False, external_ai_enabled=True, max_external_api_spend_usd=5)

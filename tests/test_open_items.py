@@ -96,6 +96,13 @@ WRITTEN_ITEMS = {
     "The rights and AI declaration changed after this report.": ("quality-control", "Run the quality checks again"),
     "A newer production build exists.": ("quality-control", "Run the quality checks again"),
     "Spelling: FAIL. 3 words are not in the dictionary.": ("quality-control", "See it in Quality Control"),
+    # A check whose own name holds a colon, and the two the owner's declaration answers.
+    "Metadata: description, keywords and categories: FAIL. Not saved yet. Write them in the KDP Listing Builder.":
+        ("kdp-listing-builder", "Complete it in the KDP Listing Builder"),
+    "Rights ownership: NOT_EVALUABLE. No rights declaration is recorded.":
+        ("quality-control", "Record it in Quality Control"),
+    "AI-generated content disclosure: NOT_EVALUABLE. No declaration is recorded.":
+        ("quality-control", "Record it in Quality Control"),
     "Audience suitability: NOT_EVALUABLE. No target reader is recorded for this book.":
         ("quality-control", "See it in Quality Control"),
 }
@@ -140,7 +147,7 @@ def test_an_unknown_item_is_still_listed_without_a_button():
 
 SOURCES = ((qc, ("readiness", "stale_reasons"), oi.WRITTEN), (pub, ("current_items",), oi.WRITTEN),
            (prod, ("integrity_problems", "verify_asset"), oi.WRITTEN), (lst, ("file_problems",), oi.WRITTEN),
-           (cp, ("current_items", "stale_reasons", "made_file_problems", "listing_file_problems"), "coloring"))
+           (cp, ("current_items", "stale_reasons", "outdated_reasons", "made_file_problems", "listing_file_problems"), "coloring"))
 NOT_MESSAGES = {"description TXT", "listing metadata JSON"}  # labels the messages are built from
 
 

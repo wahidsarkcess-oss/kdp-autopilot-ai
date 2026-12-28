@@ -41,6 +41,6 @@ def feasibility_hints(product_type: str | None, subject: str | None) -> list[str
         return ["The app does not make activity pages such as dot to dot or tracing. Mazes and word searches can come "
                 "from the Puzzle book maker"]
     if kind in ("workbook", "cookbook"):
-        return ["The text can be written on the Create a book page (with Ollama on your PC or Claude copy-paste). "
+        return ["The text can be written on the Create a book page with Claude (copy and paste). "
                 "The app makes no photos or diagrams"]
     return []

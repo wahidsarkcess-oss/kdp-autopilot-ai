@@ -3,6 +3,33 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.26.1: the whole app checked from first tap to submitted
+
+Every kind of book was taken through the whole app, with its real menu and in
+online mode, from the first tap to "submitted". These faults were found and
+corrected:
+
+- **Why books, life lessons, fun facts and Would you rather no longer stop with an
+  error** once their files are made. Two buttons on that page had the same inner
+  name, which only showed in the real menu.
+- **Back cover text keeps half an inch from the edge** on plain covers. It sat right
+  in the corner. Covers made before keep their old look until you make the files again.
+- **Every open item has the right button.** "Metadata: …" items had none, and rights
+  and AI items now open the tab where you record them.
+- **Home counts a book as ready to publish only when every check passed.** A book
+  whose listing or pages still need work now says so, with the page that fixes it.
+- **Failed checks are no longer shown in green**, and a saved listing says in plain
+  words how many checks are open.
+- **Online, nothing sends you to a computer.** The sign-in page, Settings, Create a
+  book and Book Factory no longer mention command windows, .env files or Ollama; a
+  forgotten password is changed in the app's Secrets on share.streamlit.io.
+- **The listing draft by copy and paste into Claude is there**, for written books. Home
+  promised it, but only OpenRouter had it.
+- **Pasted answers are kept as drafts on every page** that asks for one: page books,
+  proofreading, longer chapters and writing fixes.
+- **Keyword boxes run 1 to 7 on a phone**, and "Save now" also updates the menu.
+- Puzzle books no longer say "large print": their word lists are not large enough.
+
 ## v0.26.0: buttons to Amazon's best-seller lists
 
 - **One tap opens the best-seller list you want** on Amazon, from beside the paste

@@ -242,6 +242,8 @@ def _originality_settings(ctx: AppContext) -> None:
                 st.error(str(exc))
             else:
                 _flash(f"Watch list saved ({len(terms)} terms).")
+    if ctx.settings.cloud_mode:
+        return  # the comparison below needs a model on the owner's own computer
     with st.form("og_embeddings"):
         st.caption("Optional: compare meaning with a local Ollama embedding model. Off by default; no cost.")
         enabled = st.checkbox("Use local embeddings", value=emb.enabled, key="og_emb_on")

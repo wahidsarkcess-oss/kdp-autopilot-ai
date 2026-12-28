@@ -28,7 +28,7 @@ from kdp_autopilot.services import coloring_publishing as cp
 from kdp_autopilot.services import owner_auth as auth
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui.pages import STATUS_BADGE
-from kdp_autopilot.ui.research_pages import _flash, _validation_message
+from kdp_autopilot.ui.research_pages import _flash, _validation_message, flash_listing_saved, keyword_boxes
 from kdp_autopilot.ui import kdp_upload_panel, open_items, page_look_panel, theme
 
 WRITTEN, COLORING, PUZZLE, JOURNAL, WHY = "written", "coloring", "puzzle", "journal", "why"
@@ -209,9 +209,7 @@ def _listing_form(ctx: AppContext, book_id: str, start: ColoringListingData, fac
                                    help="Simple HTML is allowed: " + ", ".join(f"<{t}>" for t in
                                                                                rules.allowed_html_tags))
         st.markdown(f"**Keywords** (up to {rules.keyword_slots}, {rules.keyword_max_chars} characters each)")
-        cols = st.columns(2)
-        keywords = [cols[i % 2].text_input(f"Keyword {i + 1}", start.keywords[i] if i < len(start.keywords) else "",
-                                           key=f"lbc_kw_{i}_{seed}") for i in range(rules.keyword_slots)]
+        keywords = keyword_boxes(start.keywords, rules.keyword_slots, f"lbc_kw_{{}}_{seed}")
         categories = st.text_area(f"Categories (one per line, up to {rules.max_categories})",
                                   "\n".join(start.categories), height=90)
         set_age = st.checkbox("Set a reading age (optional; useful for a children's book)",
@@ -264,14 +262,14 @@ def _listing_form(ctx: AppContext, book_id: str, start: ColoringListingData, fac
     try:
         with session_scope(ctx.session_factory) as session:
             row = cp.save_listing(session, ctx.settings.resolved_data_dir, book_id, data)
-            number, status = row.listing_no, row.overall_status
+            number, still_open = row.listing_no, sum(c.blocks_approval for c in cp.listing_checks(row))
     except cp.ColoringKdpError as exc:
         st.error(str(exc))
         return
     st.session_state.pop(f"lbc_fresh_{book_id}", None)
     extra = " You changed the AI answers: tick the AI checklist for the new answers and save again." \
         if not ai and (new_text, new_images) != (start.ai_text, start.ai_images) else ""
-    _flash(f"Listing {number} saved: {status}.{extra}")
+    flash_listing_saved(number, still_open, extra)
 
 
 # --- Publishing Manager ------------------------------------------------------------------------

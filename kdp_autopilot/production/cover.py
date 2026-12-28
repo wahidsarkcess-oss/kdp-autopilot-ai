@@ -32,6 +32,8 @@ from kdp_autopilot.production.fonts import FontFamily, register_reportlab
 from kdp_autopilot.production.kdp_specs import POINTS_PER_INCH, Box, CoverGeometry, KdpSpec, barcode_box
 
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
+# KDP only asks for a small safe margin, but words that sit right on it look like a mistake on the printed cover.
+BACK_TEXT_INSET_IN = 0.5
 
 
 class CoverDesign(BaseModel):
@@ -386,7 +388,8 @@ def render_full_cover(path: Path, design: CoverDesign, family: FontFamily, spec:
         notes.append(f"No spine text: KDP allows it from {spec.spine_text_min_pages} pages and this book has "
                      f"{geometry.pages}.")
     barcode = barcode_box(spec, geometry)
-    complete = _back_panel(canvas, design, family, px(geometry.back.inset(spec.cover_safe_margin_in)), px(barcode))
+    back_inset = max(spec.cover_safe_margin_in, BACK_TEXT_INSET_IN)
+    complete = _back_panel(canvas, design, family, px(geometry.back.inset(back_inset)), px(barcode))
     if not complete:
         notes.append("The back-cover text was too long to fit above the barcode area and was cut short.")
     notes.append("The barcode area on the back cover is left clear for KDP to print the barcode.")

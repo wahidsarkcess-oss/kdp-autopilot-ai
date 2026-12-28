@@ -169,7 +169,8 @@ def _steps(current: int) -> None:
 
 
 def _how(ctx: AppContext, key: str) -> ProviderKind:
-    options = [MANUAL, OLLAMA] + ([OPENROUTER] if orp.is_ready(ctx) else [])
+    # Ollama runs on the owner's own computer, so the online app can never reach it.
+    options = [MANUAL] + ([] if ctx.settings.cloud_mode else [OLLAMA]) + ([OPENROUTER] if orp.is_ready(ctx) else [])
     choice = st.radio("Who writes the text?", options, format_func=HOW_LABELS.get, horizontal=True, key=key)
     if choice == OPENROUTER:
         st.caption("OpenRouter writes the answer when you press the button; it goes through the same checks as a "

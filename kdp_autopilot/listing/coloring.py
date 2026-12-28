@@ -51,7 +51,7 @@ from kdp_autopilot.quality.text import normalize
 # The rights checklist for a coloring book drawn by the app's own pattern engine.
 COLORING_RIGHTS_CHECKLIST: tuple[tuple[str, str], ...] = (
     ("hold_rights", "I hold the publishing rights to this book. Its designs were drawn by this app's own pattern "
-                    "engine on my computer, and I added no one else's pictures."),
+                    "engine, and I added no one else's pictures."),
     ("cover_rights", "The cover uses only the app's pattern art, its built-in font and words I wrote."),
     ("no_trademarks", "The title, cover and description use no brand names, characters or trademarks I have no "
                       "permission to use."),
@@ -70,14 +70,14 @@ LOW_CONTENT_NOTE = ("KDP's help pages say activity books such as coloring books 
 
 PUZZLE_RIGHTS_CHECKLIST: tuple[tuple[str, str], ...] = (
     ("hold_rights", "I hold the publishing rights to this book. Its puzzles were made by this app's own puzzle "
-                    "code on my computer, from its built-in word lists or words I wrote."),
+                    "code, from its built-in word lists or words I wrote."),
     COLORING_RIGHTS_CHECKLIST[1],
     COLORING_RIGHTS_CHECKLIST[2],
     COLORING_RIGHTS_CHECKLIST[3],
 )
 JOURNAL_RIGHTS_CHECKLIST: tuple[tuple[str, str], ...] = (
-    ("hold_rights", "I hold the publishing rights to this book. Its pages were drawn by this app's own layout code "
-                    "on my computer, and I added no one else's pictures or text."),
+    ("hold_rights", "I hold the publishing rights to this book. Its pages were drawn by this app's own layout code, "
+                    "and I added no one else's pictures or text."),
     COLORING_RIGHTS_CHECKLIST[1],
     COLORING_RIGHTS_CHECKLIST[2],
     COLORING_RIGHTS_CHECKLIST[3],
@@ -692,7 +692,7 @@ def _keywords_for_kind(facts: ColoringFacts) -> list[str]:
         if len([n for n in counts.values() if n]) > 1:
             out.append("puzzle book for adults")
         if counts.get("word_search"):
-            out += [f"{level}word search for adults", "large print word search", "word find puzzle book"]
+            out += [f"{level}word search for adults", "word search puzzles with answers", "word find puzzle book"]
         if counts.get("sudoku"):
             out += [f"{level}sudoku puzzle book", "sudoku for adults"]
         if counts.get("maze"):

@@ -16,6 +16,7 @@ from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui import fix_state
 from kdp_autopilot.ui import openrouter_panel as orp
 from kdp_autopilot.ui import theme
+from kdp_autopilot.ui.drafts import draft_text_area, forget
 
 COPY = ("Copy this prompt (the copy button is at its top right), paste it into Claude, then paste Claude's whole "
         "answer below.")
@@ -70,13 +71,14 @@ def render_proofread(ctx: AppContext, version_id: int, *, prefix: str = "pf") ->
     with st.expander("Or use Claude (copy and paste)", icon=":material/content_copy:", expanded=not orp.is_ready(ctx)):
         st.caption(COPY)
         st.code(request.system + "\n\n" + request.prompt, language=None, wrap_lines=True, height=200)
-        answer = st.text_area("Paste Claude's proofreading answer here", key=f"{prefix}_answer_{chapter_id}",
-                              height=140)
+        box, scope = f"{prefix}_answer_{chapter_id}", f"proofread:{version_id}:{chapter_id}"
+        answer = draft_text_area(ctx, "Paste Claude's proofreading answer here", key=box, scope=scope, height=140)
         if st.button("Use Claude's answer", key=f"{prefix}_use_{chapter_id}"):
-            _make_draft(ctx, version_id, chapter_id, answer, "Claude", draft_key)
+            _make_draft(ctx, version_id, chapter_id, answer, "Claude", draft_key, pasted=(box, scope))
 
 
-def _make_draft(ctx: AppContext, version_id: int, chapter_id: int, answer: str, tool: str, draft_key: str) -> None:
+def _make_draft(ctx: AppContext, version_id: int, chapter_id: int, answer: str, tool: str, draft_key: str,
+                *, pasted: tuple[str, str] | None = None) -> None:
     try:
         with session_scope(ctx.session_factory) as session:
             made = pr.draft(session, version_id, chapter_id, answer, tool=tool)
@@ -84,6 +86,8 @@ def _make_draft(ctx: AppContext, version_id: int, chapter_id: int, answer: str, 
         st.error(f"Nothing was found to fix. {exc}")
         return
     st.session_state[draft_key] = made.to_dict()
+    if pasted is not None:
+        forget(ctx, *pasted)  # the answer was used, so its kept text is not needed any more
     st.rerun()
 
 

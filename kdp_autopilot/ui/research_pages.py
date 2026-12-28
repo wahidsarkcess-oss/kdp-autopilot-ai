@@ -63,9 +63,9 @@ COMPLIANCE_NOTE = (
 )
 
 
-def _flash(message: str) -> None:
-    """Show a success message after the page reloads."""
-    st.session_state["research_flash"] = message
+def _flash(message: str, *, warning: bool = False) -> None:
+    """Show a message after the page reloads: a success, or a warning when something is still open."""
+    st.session_state["research_flash_warning" if warning else "research_flash"] = message
     st.rerun()
 
 
@@ -73,6 +73,28 @@ def _show_flash() -> None:
     message = st.session_state.pop("research_flash", None)
     if message:
         st.success(message)
+    if message := st.session_state.pop("research_flash_warning", None):
+        st.warning(message)
+
+
+def keyword_boxes(saved: list[str], slots: int, key: str) -> list[str]:
+    """The listing's keyword boxes, two in a row. Each row has its own columns, so on a phone, where columns
+    stack, the boxes still run 1, 2, 3… ``key`` holds {} for the box number."""
+    out = []
+    for i in range(slots):
+        if i % 2 == 0:
+            cols = st.columns(2)
+        out.append(cols[i % 2].text_input(f"Keyword {i + 1}", saved[i] if i < len(saved) else "", key=key.format(i)))
+    return out
+
+
+def flash_listing_saved(number: int, open_checks: int, more: str = "") -> None:
+    """After a listing is saved: say in plain words whether anything in it still stops approval."""
+    if open_checks:
+        some = "1 check is" if open_checks == 1 else f"{open_checks} checks are"
+        _flash(f"Listing {number} is saved, but {some} still open. See the checks under the form, correct them and "
+               f"save again.{more}", warning=True)
+    _flash(f"Listing {number} is saved and every check that can stop approval passed.{more}")
 
 
 def _validation_message(exc: ValidationError) -> str:

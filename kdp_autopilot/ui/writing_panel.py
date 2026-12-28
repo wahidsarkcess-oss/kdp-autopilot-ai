@@ -17,6 +17,7 @@ from kdp_autopilot.services import writing
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui import openrouter_panel as orp
 from kdp_autopilot.ui import theme
+from kdp_autopilot.ui.drafts import draft_text_area, forget
 
 FIX_SYSTEM = ("You fix flagged sentences in a book chapter. Follow the instructions exactly and answer only in the "
               "format they ask for. Never invent a source, citation, study, author, date or figure.")
@@ -67,8 +68,8 @@ def render_writing_check(ctx: AppContext, project_id: str, *, version_id: int | 
     st.caption(COPY_FIX)
     st.code(request.prompt, language=None, wrap_lines=True, height=200)
     box = f"{prefix}_answer_{chapter_id}"
-    answer = st.text_area("Paste Claude's fixes here", key=box, height=160,
-                          help="Claude answers with one line per sentence: 'FIX 1: …', 'FIX 2: …'.")
+    answer = draft_text_area(ctx, "Paste Claude's fixes here", key=box, scope=f"writing-fix:{chapter_id}:{version_id}",
+                             height=160, help="Claude answers with one line per sentence: 'FIX 1: …', 'FIX 2: …'.")
     label = "Put Claude's fixes in" if version_id is None else "Propose Claude's fixes as corrections"
     if st.button(label, type="primary", key=f"{prefix}_apply_{chapter_id}"):
         _apply(ctx, project_id, chapter_id, chosen.title, shown or request.sentences, answer, version_id, prefix)
@@ -94,6 +95,6 @@ def _apply(ctx: AppContext, project_id: str, chapter_id: int, title: str, senten
                                 "you accept them."))
     msgs += [("warning", p) for p in result.problems]
     st.session_state[f"{prefix}_msgs"] = msgs
-    st.session_state.pop(f"{prefix}_answer_{chapter_id}", None)
+    forget(ctx, f"{prefix}_answer_{chapter_id}", f"writing-fix:{chapter_id}:{version_id}")
     st.session_state.pop(f"{prefix}_sent_{chapter_id}", None)
     st.rerun()

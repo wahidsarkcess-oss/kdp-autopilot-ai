@@ -447,7 +447,7 @@ def test_the_page_makes_a_book_from_a_pasted_plan_and_checks_facts(env):
     with session_scope(env.session_factory) as s:
         assert wbs.fact_summary(cs.get_book(s, book_id, WHY)) == (1, 3)
     _click(at, f"wb_build_{book_id}")
-    assert any("some checks failed" in s.value for s in at.success)
+    assert any("some checks failed" in s.value for s in at.warning)
     assert any("Every question has its picture" in m.value for m in at.markdown)
 
 

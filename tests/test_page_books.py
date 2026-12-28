@@ -557,7 +557,7 @@ def test_the_page_makes_each_format_from_a_pasted_plan(env, kind):
     with session_scope(env.session_factory) as s:
         assert "change this one page" in wbs.pages(wbs.get(s, book_id))[1].question
     _ok(at.button(key=f"wb_build_{book_id}").click().run())
-    assert any("some checks failed" in s.value for s in at.success)
+    assert any("some checks failed" in s.value for s in at.warning)
 
 
 def test_the_new_book_form_offers_paper_by_format(env):

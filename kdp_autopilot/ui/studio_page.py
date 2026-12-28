@@ -21,7 +21,7 @@ from kdp_autopilot.ui.pages import _ago, _health_summary, _open_page, _sales_and
 TAGLINE = "Create • Publish • Grow"
 HERO_ART = theme.ASSETS / "hero.svg"
 DOTS = {sd.OK: ("ok", "&#10003;"), sd.WARN: ("warn", "!"), sd.BAD: ("bad", "&#10005;"), sd.TODO: ("todo", "&#8226;")}
-STATUS_LED = {sd.ACTIVE: "on", sd.NOT_SET_UP: "wait", sd.UNAVAILABLE: "off", sd.OFF: "off"}
+STATUS_LED = {sd.ACTIVE: "on", sd.NOT_SET_UP: "wait", sd.OFF: "off"}
 
 
 def _greeting() -> str:
@@ -118,7 +118,7 @@ def _kpis(k: sd.Kpis) -> None:
         (":material/edit_note: Books in progress", str(k.in_progress),
          "Being planned, written or made." if k.books else "No books yet.", "my-books", "My books"),
         (":material/rocket_launch: Ready to publish", str(k.ready),
-         "Files made, waiting for checks, the listing or your approval.", "publishing-manager",
+         "Every check passed: waiting for your approval.", "publishing-manager",
          "Publishing"),
         (":material/insights: Research opportunities", str(k.niches_scored), research_note, "opportunities",
          "Opportunities"),
@@ -245,7 +245,7 @@ def _assistant(ai: sd.AiStatus) -> None:
         st.html('<div class="kdp-panel-title">AI assistant</div>')
         for service in ai.services:
             _ai_line(service)
-        st.caption("What it helps with: " + "; ".join(sd.CAPABILITIES).lower() + ". There is no chat in the app: "
+        st.caption("What it helps with: " + "; ".join(c[0].lower() + c[1:] for c in sd.CAPABILITIES) + ". There is no chat in the app: "
                    "each step gives you a prompt for Claude, so you see and keep every answer.")
         _open_page("create-book", "Write with Claude", key="studio_ai_go", icon=":material/smart_toy:",
                    primary=True)

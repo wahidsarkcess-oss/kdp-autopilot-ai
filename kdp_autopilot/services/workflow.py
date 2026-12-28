@@ -26,6 +26,7 @@ from kdp_autopilot.services import manuscripts as ms
 from kdp_autopilot.services import opportunities as opp
 from kdp_autopilot.services import originality as og
 from kdp_autopilot.services import production as prod
+from kdp_autopilot.services import page_look
 from kdp_autopilot.services import publishing as pub
 from kdp_autopilot.services import quality as qsvc
 
@@ -65,6 +66,13 @@ class Workflow:
     def percent(self) -> float:
         required = [s for s in self.stages if s.required]
         return sum(1 for s in required if s.status == DONE) / len(required) if required else 0.0
+
+
+def _short(problems: list[str]) -> str:
+    """The page check's first item in a few words ("Page check, words that describe…"), and how many more."""
+    first = problems[0].split(": ", 1)[0].split(" (", 1)[0].rstrip(".")
+    more = len(problems) - 1
+    return first + (f" (and {more} more)" if more else "")
 
 
 def _aware(value: datetime | None) -> datetime | None:
@@ -190,7 +198,11 @@ def book_workflow(session: Session, project_id: str, files_root: Path) -> Workfl
     if build is not None:
         by["files"].status, by["files"].detail = DONE, f"Build {build.id}"
         status = build.formatting_status
-        if status == CheckStatus.FAIL:
+        stopped = page_look.written_problems(session, build)
+        if stopped:
+            by["validate"].status, by["validate"].detail = PROBLEM, _short(stopped)
+            by["validate"].page_key = "quality-control"  # it lists each item with the button that fixes it
+        elif status == CheckStatus.FAIL:
             by["validate"].status, by["validate"].detail = PROBLEM, "A formatting check failed on the newest files"
         elif status in (CheckStatus.PASS, CheckStatus.WARNING):
             by["validate"].status, by["validate"].detail = DONE, f"Formatting checks: {status.value.lower()}"

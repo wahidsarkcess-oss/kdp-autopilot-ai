@@ -440,3 +440,27 @@ def test_effective_dpi():
     assert effective_dpi(1800, 1800, 6, 9) == 200
     assert effective_dpi(10, 10, 0, 9) == 0
     assert math.isclose(effective_dpi(3000, 3000, 10, 10), 300)
+
+
+def test_back_cover_words_stay_half_an_inch_from_the_edge_and_the_spine(tmp_path, monkeypatch):
+    from PIL import ImageChops
+
+    from kdp_autopilot.production import cover as cv
+
+    drawn = {}
+    original = cv._back_panel
+
+    def watch(canvas, *args):
+        before = canvas.copy()
+        done = original(canvas, *args)
+        drawn["box"], drawn["width"] = ImageChops.difference(before, canvas).getbbox(), canvas.width
+        return done
+
+    monkeypatch.setattr(cv, "_back_panel", watch)
+    geometry = ks.cover_geometry(SPEC, TRIM, 120, PaperType.BW_WHITE)
+    design = DESIGN.model_copy(update={"back_text": "Many ordinary words about a small garden pond. " * 12})
+    assert render_full_cover(tmp_path / "cover.pdf", design, family(), SPEC, geometry, None).back_text_complete
+    left, top, right, _ = (v * geometry.width / drawn["width"] for v in drawn["box"])
+    near = cv.BACK_TEXT_INSET_IN - 0.02
+    assert left >= geometry.back.x + near and top >= geometry.back.y + near
+    assert right <= geometry.back.x + geometry.back.width - near

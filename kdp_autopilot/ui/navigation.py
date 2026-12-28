@@ -63,7 +63,7 @@ SECTIONS: tuple[Section, ...] = (
             "Browse research sources, add public sources and download research reports.", built=True,
             group="Research"),
     Section("book-factory", "Book Factory", ":material/factory:", 3,
-            "Concepts, outlines and chapters via manual Claude prompts or local Ollama.", built=True,
+            "Concepts, outlines and chapters with prompts you copy into Claude, step by step.", built=True,
             group="Production"),
     Section("manuscript-editor", "Manuscript Editor", ":material/edit_note:", 3,
             "Edit chapters with full version history.", built=True, group="Production"),

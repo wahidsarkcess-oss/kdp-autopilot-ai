@@ -36,8 +36,15 @@ from kdp_autopilot.services import rules_age as ra
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui import coloring_kdp_pages as ckp
 from kdp_autopilot.ui import kdp_upload_panel, open_items, page_look_panel
+from kdp_autopilot.ui.drafts import draft_text_area, forget
 from kdp_autopilot.ui.pages import STATUS_BADGE
-from kdp_autopilot.ui.research_pages import _flash, _show_flash, _validation_message
+from kdp_autopilot.ui.research_pages import (
+    _flash,
+    _show_flash,
+    _validation_message,
+    flash_listing_saved,
+    keyword_boxes,
+)
 from kdp_autopilot.ui.rules_panel import rules_freshness
 from kdp_autopilot.ui import openrouter_panel as orp
 from kdp_autopilot.ui import theme
@@ -134,6 +141,7 @@ def render_listing_builder(ctx: AppContext) -> None:
     ai_key = f"lb_ai_{project_id}"
     if orp.is_ready(ctx):
         _ai_draft(ctx, project_id, version_id, rules, ai_key)
+    _claude_draft(ctx, project_id, version_id, rules, ai_key)
     suggestion = st.session_state.get(ai_key)
     if suggestion is not None:
         # The model's draft fills these three fields only; the owner must confirm the description again.
@@ -172,9 +180,7 @@ def _listing_form(ctx: AppContext, project_id: str, start: ListingData, context,
                                    help="Simple HTML is allowed: " + ", ".join(f"<{t}>" for t in
                                                                                rules.allowed_html_tags))
         st.markdown(f"**Keywords** (up to {rules.keyword_slots}, {rules.keyword_max_chars} characters each)")
-        cols = st.columns(2)
-        keywords = [cols[i % 2].text_input(f"Keyword {i + 1}", start.keywords[i] if i < len(start.keywords) else "",
-                                           key=f"lb_kw_{i}_{seed}") for i in range(rules.keyword_slots)]
+        keywords = keyword_boxes(start.keywords, rules.keyword_slots, f"lb_kw_{{}}_{seed}")
         categories = st.text_area(f"Categories (one per line, up to {rules.max_categories})",
                                   "\n".join(start.categories), height=90)
         set_age = st.checkbox("Set a reading age", start.reading_age_min is not None)
@@ -230,44 +236,65 @@ def _listing_form(ctx: AppContext, project_id: str, start: ListingData, context,
     try:
         with session_scope(ctx.session_factory) as session:
             row = lst.save_listing(session, ctx.settings.resolved_data_dir, project_id, data)
-            number, status = row.listing_no, row.overall_status
+            number, still_open = row.listing_no, sum(c.blocks_approval for c in lst.listing_checks(row))
     except lst.ListingError as exc:
         st.error(str(exc))
         return
     st.session_state.pop(f"lb_fresh_{project_id}", None)
     st.session_state.pop(f"lb_ai_{project_id}", None)
-    _flash(f"Listing {number} saved: {status}. Run the quality checks again so they use it.")
+    flash_listing_saved(number, still_open, " Run the quality checks again so they use it.")
 
 
 def _ai_draft(ctx: AppContext, project_id: str, version_id: int, rules, ai_key: str) -> None:
     """Draft the description, keywords and categories with OpenRouter (v0.19.1). The draft only fills the form."""
-    suggestion = st.session_state.get(ai_key)
-    with st.expander("Draft the description, keywords and categories with OpenRouter",
-                     icon=":material/smart_toy:", expanded=suggestion is not None):
+    with st.expander("Draft the description, keywords and categories with OpenRouter", icon=":material/smart_toy:"):
         st.caption("OpenRouter reads the approved text (title, reader, chapter titles and the start of each "
                    "chapter) and drafts these three fields below. Read and change them, tick that the description "
                    "is accurate, then save: the listing checks run as for a listing you typed. It never adds sales, "
                    "rankings, reviews or awards, and cannot check that a category exists on KDP.")
-        if suggestion is not None:
-            st.success("The OpenRouter draft is in the form below. Nothing is saved until you press 'Check and "
-                       "save listing'.")
-            for note in suggestion.notes:
-                st.warning(theme.no_images(note))
-            if st.button("Remove the OpenRouter draft", key="lb_ai_clear"):
-                st.session_state.pop(ai_key, None)
-                st.session_state[ai_key + "_n"] = st.session_state.get(ai_key + "_n", 0) + 1
-                st.rerun()
         with session_scope(ctx.session_factory) as session:
             request = listing_ai.request_for(session, session.get(ManuscriptVersion, version_id), rules)
         outcome = orp.render_run(ctx, orr.Task.MARKETING, request, key="lb_openrouter",
                                  label="Draft the listing with OpenRouter")
-        if outcome is None:
-            return
-        try:
-            st.session_state[ai_key] = listing_ai.parse(outcome.result.text, rules)
-        except listing_ai.ListingError as exc:
-            st.error(str(exc))
-            return
+        if outcome is not None:
+            _use_draft(outcome.result.text, rules, ai_key)
+
+
+def _use_draft(answer: str, rules, ai_key: str, used=None) -> None:
+    """Put a model's answer into the form (never saved by itself); ``used`` runs once the answer was read."""
+    try:
+        suggestion = listing_ai.parse(answer, rules)
+    except listing_ai.ListingError as exc:
+        st.error(str(exc))
+        return
+    if used is not None:
+        used()
+    st.session_state[ai_key] = suggestion
+    st.session_state[ai_key + "_n"] = st.session_state.get(ai_key + "_n", 0) + 1
+    st.rerun()
+
+
+def _claude_draft(ctx: AppContext, project_id: str, version_id: int, rules, ai_key: str) -> None:
+    """The same draft by copy and paste into Claude, and the note on a draft that is in the form now."""
+    with st.expander("Draft the description, keywords and categories with Claude (copy and paste)",
+                     icon=":material/content_copy:"):
+        st.caption("Copy this prompt into a new chat at claude.ai, then paste Claude's whole answer below. It fills "
+                   "the form and saves nothing: read it, change what you want, then save.")
+        with session_scope(ctx.session_factory) as session:
+            request = listing_ai.request_for(session, session.get(ManuscriptVersion, version_id), rules)
+        st.code(request.system + "\n\n" + request.prompt, language=None, wrap_lines=True, height=200)
+        box, scope = f"lb_claude_answer_{project_id}", f"listing-draft:{project_id}"
+        answer = draft_text_area(ctx, "Paste Claude's answer here", key=box, scope=scope, height=160)
+        if st.button("Put it in the form", key="lb_claude_use"):
+            _use_draft(answer, rules, ai_key, used=lambda: forget(ctx, box, scope))
+    suggestion = st.session_state.get(ai_key)
+    if suggestion is None:
+        return
+    st.success("The draft is in the form below. Nothing is saved until you press 'Check and save listing'.")
+    for note in suggestion.notes:
+        st.warning(theme.no_images(note))
+    if st.button("Remove the draft", key="lb_ai_clear"):
+        st.session_state.pop(ai_key, None)
         st.session_state[ai_key + "_n"] = st.session_state.get(ai_key + "_n", 0) + 1
         st.rerun()
 

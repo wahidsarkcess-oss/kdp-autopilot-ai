@@ -57,7 +57,7 @@ def _signed_out_note(ctx: AppContext) -> str:
 
 def render_restore_upload(ctx: AppContext) -> None:
     st.subheader("Restore from a backup file")
-    st.caption("Pick a backup zip made by this app (on this device, on your PC or online). It is checked first: "
+    st.caption("Pick a backup zip made by this app (online or on a computer). It is checked first: "
                "every file hash, the database's integrity and its version. Your current data is backed up and "
                f"moved aside before anything is replaced. Files up to {RESTORE_UPLOAD_MB} MB.")
     upload = st.file_uploader("Backup file (.zip)", type=["zip"], key="restore_upload",
@@ -116,7 +116,11 @@ def render_online_copy(ctx: AppContext) -> None:
         except CloudSyncError as exc:
             st.error(str(exc))
         else:
-            st.success("Saved." if written else "Nothing had changed since the last save.")
+            # Drawn again, so the sidebar and the times above show the new state too.
+            st.session_state["online_saved"] = "Saved." if written else "Nothing had changed since the last save."
+            st.rerun()
+    if notice := st.session_state.pop("online_saved", None):
+        st.success(notice)
 
     with st.expander("Restore points (one a day, last 7 days)"):
         st.caption("Each day's first save is also kept as a restore point. Loading one replaces all current data "
