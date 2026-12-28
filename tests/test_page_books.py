@@ -589,5 +589,12 @@ def test_the_listing_builder_and_publishing_manager_open_each_format(env, kind):
     with session_scope(env.session_factory) as s:
         cp.save_listing(s, env.settings.resolved_data_dir, book_id, ready_listing(env, book_id))
     at = _ok(AppTest.from_string(MANAGER, default_timeout=120).run())
-    assert any("Ready for your approval" in x.value for x in at.success)
+    from tests import kdp_flow as kf
+    from tests.page_flow import look_through
+
+    assert any("Look at the printed pages, then approve." in x.value for x in at.success)
+    look_through(env.session_factory, env.settings.resolved_data_dir, book_id, kf.owner_token(env.session_factory))
+    at = AppTest.from_string(MANAGER, default_timeout=120)
+    at.session_state["owner_session_token"] = kf.owner_token(env.session_factory)
+    at = _ok(at.run())
     assert f"4 {fmt.one} pages" in " ".join(m.value for m in at.markdown)

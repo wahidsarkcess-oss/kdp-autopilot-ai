@@ -6,6 +6,7 @@ from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.domain.enums import PublicationStatus as S
 from kdp_autopilot.services import coloring_publishing as cp
 from kdp_autopilot.services import owner_auth as auth
+from tests.page_flow import look_on_screen
 from tests import coloring_flow as cf
 from tests import kdp_flow as kf
 from tests.test_kdp_ui import LISTING, MANAGER, env, press, run, submit, texts  # noqa: F401  (env is a fixture)
@@ -61,9 +62,10 @@ def test_publishing_manager_approves_and_tracks_a_coloring_book(env):
         auth.set_password_locally(s, kf.PASSWORD)
     at = run(MANAGER)
     assert widget(at.radio, "Which book?").value == "coloring"
-    assert "Ready for your approval" in texts(at)
+    assert "Look at the printed pages, then approve." in texts(at)
     widget(at.text_input, "Owner password").set_value(kf.PASSWORD)
     submit(at, "Sign in")
+    look_on_screen(at)
     widget(at.text_input, "Re-enter your owner password to approve").set_value("wrong password here")
     submit(at, "Approve for publication")
     assert any("Wrong password" in e.value for e in at.error)

@@ -19,6 +19,7 @@ from tests import coloring_flow as cf
 from tests import kdp_flow as kf
 from tests.test_kdp_ui import MANAGER, env, run, texts  # noqa: F401  (env is a fixture)
 from tests.test_quality_ui import widget
+from tests.page_flow import look_through
 
 
 # --- titles -----------------------------------------------------------------------------------------------------
@@ -142,7 +143,7 @@ def test_next_book_price_is_raised_to_the_new_minimum(env):
         facts = cp.facts_for(s, new, root)
         minimum = cp.lst.load_rules(s)
         from kdp_autopilot.listing.rules import minimum_paperback_price
-        minimum = minimum_paperback_price(minimum, facts.paper, facts.page_count)
+        minimum = minimum_paperback_price(minimum, facts.paper, facts.page_count, trim=facts.trim_key)
         draft = cp.draft_for(s, new.id, root)
     assert draft.listing.paperback_price == round(max(earlier, minimum), 2)
     if earlier < minimum:
@@ -208,6 +209,7 @@ def test_publishing_manager_shows_the_fields_to_copy_after_approval(env):
     root = env.settings.resolved_data_dir
     book = cf.ready_book(env.session_factory, root)
     token = kf.owner_token(env.session_factory)
+    look_through(env.session_factory, root, book["book"], token)
     kf.fresh(env.session_factory, token)
     with session_scope(env.session_factory) as s:
         cp.approve(s, book["book"], token, root)

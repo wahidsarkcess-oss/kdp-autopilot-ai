@@ -117,7 +117,8 @@ def suggested_prices(ctx: ListingContext, rules: ListingRules) -> tuple[float | 
     if kindle is not None:
         kindle = min(max(kindle, rules.kindle_min_price), rules.kindle_max_price)
     if paper is not None and ctx.build is not None:
-        paper = max(paper, minimum_paperback_price(rules, ctx.build.paper, ctx.build.page_count))
+        paper = max(paper, minimum_paperback_price(rules, ctx.build.paper, ctx.build.page_count,
+                                                   ctx.build.trim_key))
     return kindle, paper
 
 

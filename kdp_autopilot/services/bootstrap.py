@@ -16,6 +16,7 @@ from kdp_autopilot.db.session import create_db_engine, make_session_factory, ses
 from kdp_autopilot.logging_setup import configure_logging
 from kdp_autopilot.services import owner_auth
 from kdp_autopilot.services.audit import record_audit
+from kdp_autopilot.services.publishing import recheck_approvals
 
 
 @dataclass(frozen=True)
@@ -82,6 +83,11 @@ def bootstrap(settings: Settings | None = None) -> AppContext:
         # Shown only on the computer running the app, so only its user can claim the owner login.
         logger.warning("No owner password is set. One-time owner setup code: %s (enter it on the sign-in "
                        "page; a new code is made at each start until the owner is set up)", code)
+    if not result.created_fresh:
+        cancelled = recheck_approvals(factory, settings.resolved_data_dir)
+        if cancelled:
+            logger.warning("%d approval(s) no longer meet the checks of this version and were cancelled.",
+                           len(cancelled))
     if sync is not None:
         if result.created_fresh or result.applied:
             sync.mark_changed()

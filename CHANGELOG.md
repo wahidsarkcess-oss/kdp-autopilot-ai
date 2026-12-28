@@ -3,6 +3,30 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.24.0: look at every page before approving
+
+- **Publishing Manager shows the printed pages before you approve**, for every
+  kind of book. First the cover, then the pages 12 at a time, drawn from the
+  PDF you would upload and not from the app's own preview. The approval form
+  appears once you have been through them all. You can stop halfway and carry on
+  another day. New files start the look again.
+- **A page check runs when the files are made** and stops a book with leftover
+  notes or placeholders ("[SOURCE NEEDED: ...]"), empty boxes where the font has no
+  such character, "Illustration: ..." lines with no picture beside them, or an
+  activity book (tracing, coloring, puzzles, mazes) with nothing to draw on. The
+  open item names the pages, shows them and opens the page that fixes it. A
+  Kindle-only book is not stopped for a character the print font lacks.
+- **Old approvals are checked again** each time the app starts, against the rules
+  of the version that is running. An approval that no longer holds is cancelled,
+  and Publishing Manager says why. Good books keep theirs.
+- **Printing costs and the Kindle price limit corrected** from KDP's help pages
+  (read December 2026): books wider than 6.12 inches or taller than 9 inches
+  use KDP's higher large-size rates, black-ink books of 24 to 110 pages cost
+  $2.30 ($2.84 large), and the 70% Kindle royalty now goes up to $12.99. The
+  suggested minimum price and the earnings of an 8.5 x 11 book change with it.
+  Listing rules you saved yourself keep your own numbers.
+- One new free package: pypdfium2, which draws the PDF pages.
+
 ## v0.23.0: designed journals
 
 - **Journal and planner** has a new first tab, **Designed journal**: guided

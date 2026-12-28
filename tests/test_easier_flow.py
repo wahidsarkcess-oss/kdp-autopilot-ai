@@ -258,7 +258,7 @@ def test_draft_names_the_suggested_price_and_the_earnings(env):
     price = draft.listing.paperback_price
     note = next(n for n in draft.notes if n.startswith("Suggested paperback price"))
     assert note.startswith(f"Suggested paperback price: ${price:.2f} · KDP minimum about")
-    assert f"you earn about ${paperback_royalty(rules, price, facts.paper, facts.page_count):.2f} per sale" in note
+    assert f"you earn about ${paperback_royalty(rules, price, facts.paper, facts.page_count, trim=facts.trim_key):.2f} per sale" in note
     assert "a little above the minimum" not in " ".join(draft.notes)
 
 

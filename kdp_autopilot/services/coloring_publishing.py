@@ -79,6 +79,7 @@ from kdp_autopilot.services import coloring as cs
 from kdp_autopilot.services import listing as lst
 from kdp_autopilot.services import originality as og
 from kdp_autopilot.services import owner_auth as auth
+from kdp_autopilot.services import page_look as pl
 from kdp_autopilot.services.audit import record_audit
 from kdp_autopilot.services.publishing import (
     ACTION_LABELS,
@@ -88,7 +89,10 @@ from kdp_autopilot.services.publishing import (
     NEEDS_VALID_APPROVAL,
     TRANSITIONS,
     Snapshot,
+    _cancelled_by_app,
     product_url,
+    require_look,
+    submitted_warning,
 )
 
 OWNER = "owner"
@@ -259,7 +263,8 @@ def _from_series(session: Session, book: ColoringBook, facts, rules, result: Dra
     note = (f"Keywords, categories, reading age and price come from '{source.title}', the book this one was made "
             "from. Read them again: change any that don't fit this book.")
     if earlier.paperback_price and facts.page_count:
-        minimum = minimum_paperback_price(rules, facts.paper, facts.page_count)
+        minimum = minimum_paperback_price(rules, facts.paper, facts.page_count,
+                                                                    facts.trim_key)
         update["paperback_price"] = round(max(earlier.paperback_price, minimum), 2)
         if earlier.paperback_price < minimum:
             note += f" The price was raised to KDP's minimum for {facts.page_count} pages."
@@ -285,11 +290,12 @@ def _write(files_root: Path, rel: str, data: bytes) -> None:
 def _snapshot(book: ColoringBook, facts: ColoringFacts, data: ColoringListingData, rules) -> dict:
     pricing = {}
     if facts.page_count:
-        pricing["paperback_printing_cost"] = printing_cost(rules, facts.paper, facts.page_count)
-        pricing["paperback_minimum_price"] = minimum_paperback_price(rules, facts.paper, facts.page_count)
+        pricing["paperback_printing_cost"] = printing_cost(rules, facts.paper, facts.page_count, facts.trim_key)
+        pricing["paperback_minimum_price"] = minimum_paperback_price(rules, facts.paper, facts.page_count,
+                                                                    facts.trim_key)
         if data.paperback_price:
             pricing["paperback_royalty_estimate"] = paperback_royalty(rules, data.paperback_price, facts.paper,
-                                                                      facts.page_count)
+                                                                      facts.page_count, facts.trim_key)
     return {
         "book_kind": book_kind_name(book),
         "book": {"id": book.id, "designs": facts.designs, "styles": list(facts.style_labels),
@@ -439,6 +445,9 @@ def current_items(session: Session, book_id: str, files_root: Path) -> Snapshot:
         failed = [c["name"] for c in build.get("checks", []) if c.get("status") == CheckStatus.FAIL.value]
         if failed:
             out.problems.append("The file checks after making failed: " + ", ".join(failed) + ".")
+        if not problems and (files := pl.made_files(files_root, book)) is not None:
+            out.print_files, out.page_report = files, pl.report_for(session, files)
+            out.problems.extend(out.page_report.problems)
     listing = latest_listing(session, book_id)
     if listing is None:
         out.problems.append("Save the book's listing in the KDP Listing Builder first.")
@@ -485,7 +494,8 @@ def approval_problems(session: Session, approval: ColoringApproval, files_root: 
     then = approved_items(approval)
     reasons = [_ITEM_REASONS.get(key, f"{key} changed.") for key in sorted(set(then) | set(now.items))
                if then.get(key) != now.items.get(key)]
-    reasons.extend(p for p in now.problems if "changed" in p or "missing" in p or "not made" in p)
+    reasons.extend(p for p in now.problems if "changed" in p or "missing" in p or "not made" in p
+                   or p.startswith(pl.PROBLEM))
     if hashlib.sha256(_canonical(then).encode()).hexdigest() != approval.fingerprint:
         reasons.append("The stored approval record does not match its fingerprint.")
     return list(dict.fromkeys(reasons))
@@ -495,6 +505,13 @@ def current_approval(session: Session, book_id: str) -> ColoringApproval | None:
     return session.scalar(select(ColoringApproval).where(ColoringApproval.book_id == book_id,
                                                          ColoringApproval.invalidated_at.is_(None))
                           .order_by(ColoringApproval.id.desc()).limit(1))
+
+
+def cancelled_approval(session: Session, book_id: str) -> ColoringApproval | None:
+    """The newest approval when the app cancelled it and the book has not been approved again."""
+    newest = session.scalar(select(ColoringApproval).where(ColoringApproval.book_id == book_id)
+                            .order_by(ColoringApproval.id.desc()).limit(1))
+    return newest if _cancelled_by_app(newest) else None
 
 
 def _event(session: Session, book_id: str, to: PublicationStatus, *, actor: str, note: str | None = None,
@@ -545,8 +562,7 @@ def sync(session: Session, book_id: str, files_root: Path) -> SyncResult:
         _event(session, book_id, _pre_approval_status(session, book_id, files_root), actor="system",
                approval_id=approval.id, note="Approval invalidated: " + " ".join(problems))
     elif status in (S.SUBMITTED, S.PUBLISHED):
-        warning = ("Files or details changed after you approved this book. What you submitted on KDP is not "
-                   "affected, but approve again before you upload anything new.")
+        warning = submitted_warning(problems)
     return SyncResult(None, problems, warning)
 
 
@@ -567,6 +583,7 @@ def approve(session: Session, book_id: str, token: str | None, files_root: Path,
     snap = current_items(session, book_id, files_root)
     if snap.problems:
         raise ColoringKdpError("Not ready for approval: " + " ".join(dict.fromkeys(snap.problems)))
+    looked = require_look(session, snap, ColoringKdpError)
     approval = ColoringApproval(book_id=book_id, listing_id=snap.items["listing"]["id"],
                                 approved_items_json=_canonical(snap.items), fingerprint=snap.fingerprint,
                                 approved_by=OWNER, owner_session_id=owner_session.id,
@@ -576,7 +593,7 @@ def approve(session: Session, book_id: str, token: str | None, files_root: Path,
     session.flush()
     record_audit(session, _act(session, book_id, "approved"), actor=OWNER,
                  entity_type="coloring_book", entity_id=book_id,
-                 details={"approval": approval.id, "fingerprint": approval.fingerprint,
+                 details={"approval": approval.id, "fingerprint": approval.fingerprint, "pages_looked_at": looked,
                           "listing": approval.listing_id})
     _event(session, book_id, S.OWNER_APPROVED, actor=OWNER, approval_id=approval.id, note=note)
     return approval

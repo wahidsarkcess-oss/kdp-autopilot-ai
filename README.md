@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.23.0.** All eight phases of the build specification are built,
+> **Status: v0.24.0.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -230,7 +230,8 @@ or account is needed, and it works on any computer.
    printing cost. The text originality checks for written books are skipped.
 6. **Approve and publish.** Press **Next: approve it in Publishing Manager**
    under the saved listing (or open **Publishing Manager** and choose
-   **Coloring book**), sign in as the owner and re-enter your password to approve. Download
+   **Coloring book**) and sign in as the owner. Look at the cover and every
+   printed page, 12 at a time, then re-enter your password to approve. Download
    the approved package (interior PDF, cover PDF, front cover picture,
    description, listing details and the KDP steps), tick the checklist and
    record what happened on KDP: submitted, published with its ASIN, or
@@ -907,7 +908,7 @@ Older databases upgrade automatically on first start, after a backup.
 - No Docker image is provided.
 - One owner only. There is no password recovery by email: reset it with `python -m kdp_autopilot.owner_cli` on the computer running the app.
 - This app never submits, uploads or publishes, and cannot see KDP. Statuses, dates and ASINs are only what you record; it cannot tell whether KDP really published or rejected a book.
-- The listing limits, royalty rates and printing costs are starting values from KDP's published guidance as known when this was written, not checked against KDP's live site. Colour printing costs are the least certain. Check them on KDP and edit the rules where they differ; royalties shown are estimates and nothing predicts sales or ranking.
+- The listing limits, royalty rates and printing costs are starting values from KDP's published guidance as known when this was written, not checked against KDP's live site. Exceptions, read on KDP's help pages in December 2026: the US printing costs and the 70% Kindle price limit. Check them on KDP and edit the rules where they differ; royalties shown are estimates and nothing predicts sales or ranking.
 - Categories are free text: the app cannot see KDP's category list, so check each one exists in KDP's picker. Book writing, listings and publishing target Amazon.com in English. Research can use eight Amazon stores; pasted lists from the non-English stores were tested with typed samples, not real copied pages.
 - Research prices stay in each store's currency. The price bands in the score are set for US dollars, so prices from other stores are shown but scored only through your own Pricing note.
 - Listing checks are rule-based (word lists, patterns and comparisons with your book and research). They cannot judge whether a description is fair or appealing; you confirm that yourself.
@@ -921,6 +922,7 @@ Older databases upgrade automatically on first start, after a backup.
 - Page-read royalties are included in a month's estimate only when you imported a KENP report for it; the app cannot tell whether a book is in KDP Select.
 - Ollama was tested only against a simulated server, not a real one. Answer quality depends on the model you run.
 - Originality checks only compare against what the app holds: your comparison library, your other books and recorded competitor titles. They cannot search the web or other published books, so a clean result is not proof of originality and never legal clearance.
+- The page check knows a few kinds of mistake (leftover notes, empty boxes, described pictures, an activity book with no drawings). It cannot tell whether a page is good, which is why you look at every one.
 - The trademark and character lists are short and not complete; add your own terms to the watch list.
 - Grammar checks are rule-based (repeated words, a/an, spacing, sentence case, long sentences), not a full grammar review. Spelling uses a US English dictionary; names and capitalised words are skipped.
 - Facts are never verified automatically and links are never opened; accuracy is confirmed by you in the review. The claim list comes from patterns (figures, medical and scientific words, absolutes): it misses some claims and lists some harmless sentences. The contradiction check only compares figures with the same subject and unit.
@@ -1006,6 +1008,7 @@ kdp_autopilot/
   quality/reference_lists.py Built-in trademark, character and adult-theme lists
   quality/originality.py     Originality Guard checks and findings
   quality/checks.py          Content, formatting and compliance checks
+  quality/page_check.py      What must not be printed: notes, empty boxes, missing drawings
   services/originality.py    Comparison library, watch list, reviews, dismissals
   services/quality.py        Declarations, quality reports, review, approval gate, export
   ui/quality_pages.py        Originality Guard, Quality Control
@@ -1018,6 +1021,7 @@ kdp_autopilot/
   production/docx_writer.py  Editable DOCX
   production/epub_writer.py  Kindle EPUB 3
   production/images.py       Cover picture upload checks
+  production/page_images.py  Pictures and text of the finished PDF pages
   production/cover.py        Front, Kindle and paperback full covers
   production/validate.py     Ten formatting checks on the files
   production/report_pdf.py   PDF versions of the reports

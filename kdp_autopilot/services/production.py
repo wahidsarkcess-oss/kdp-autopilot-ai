@@ -420,6 +420,10 @@ def build_production_files(session: Session, files_root: Path, version_id: int, 
                           "pages": build.page_count, "trim": trim.key, "paper": options.paper.value,
                           "formatting": worst.value,
                           "files": {role.value: stored[role].sha256 for role in BUILD_ROLES}})
+    from kdp_autopilot.services import page_look  # imported here: it reads this module's records
+
+    session.refresh(build)
+    page_look.check_written(session, files_root, build)
     return build
 
 

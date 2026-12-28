@@ -29,7 +29,7 @@ from kdp_autopilot.services import owner_auth as auth
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui.pages import STATUS_BADGE
 from kdp_autopilot.ui.research_pages import _flash, _validation_message
-from kdp_autopilot.ui import open_items, theme
+from kdp_autopilot.ui import open_items, page_look_panel, theme
 
 WRITTEN, COLORING, PUZZLE, JOURNAL, WHY = "written", "coloring", "puzzle", "journal", "why"
 MADE_KINDS = (COLORING, PUZZLE, JOURNAL, *PAGE_KINDS)
@@ -181,17 +181,17 @@ def render_coloring_listing(ctx: AppContext, kind: str = COLORING) -> None:
                              key=f"lbc_next_{book_id}")
 
 
-def price_line(rules, paper, pages: int, price: float | None) -> str:
+def price_line(rules, paper, pages: int, price: float | None, trim: str | None = None) -> str:
     """What a paperback earns at ``price``, with the printing cost and KDP's minimum price (estimates from the
     saved listing rules; KDP shows the real figures)."""
     from kdp_autopilot.listing.rules import minimum_paperback_price, paperback_royalty, printing_cost
 
-    tail = (f"printing about ${printing_cost(rules, paper, pages):.2f} · KDP minimum about "
-            f"${minimum_paperback_price(rules, paper, pages):.2f} for {pages} pages (estimates from your listing "
+    tail = (f"printing about ${printing_cost(rules, paper, pages, trim):.2f} · KDP minimum about "
+            f"${minimum_paperback_price(rules, paper, pages, trim):.2f} for {pages} pages (estimates from your listing "
             "rules; KDP shows the real figures).")
     if not price:
         return tail[0].upper() + tail[1:]
-    royalty = paperback_royalty(rules, price, paper, pages)
+    royalty = paperback_royalty(rules, price, paper, pages, trim)
     earn = (f"At ${price:.2f} you earn about ${royalty:.2f} per sale" if royalty > 0 else
             f"At ${price:.2f} you would earn nothing per sale: raise the price")
     return f"{earn} · {tail}"
@@ -224,7 +224,7 @@ def _listing_form(ctx: AppContext, book_id: str, start: ColoringListingData, fac
         st.markdown(f"**Paperback price** ({rules.marketplace}, {rules.currency}). This book is sold as a "
                     "paperback only.")
         price = st.number_input("Paperback price", 0.0, 1000.0, float(start.paperback_price or 0.0), step=0.5)
-        st.caption(price_line(rules, facts.paper, facts.page_count, start.paperback_price))
+        st.caption(price_line(rules, facts.paper, facts.page_count, start.paperback_price, facts.trim_key))
         isbn_help = ("Your own ISBN-13 (KDP gives no free ISBN to journals and planners; leave empty to publish "
                      "without one)" if facts.kind == JOURNAL else "Your own ISBN-13 (leave empty for KDP's free ISBN)")
         isbn = st.text_input(isbn_help, start.paperback_isbn or "")
@@ -284,13 +284,12 @@ def render_coloring_publishing(ctx: AppContext, signed_in: bool, kind: str = COL
     root = ctx.settings.resolved_data_dir
     with session_scope(ctx.session_factory) as session:
         result = cp.sync(session, book_id, root)
-    if result.invalidated_now:
-        st.error("Your approval was cancelled because something approved changed: " + " ".join(result.invalidated_now))
     if result.warning:
         st.warning(result.warning)
     with session_scope(ctx.session_factory) as session:
         status = cp.status_of(session, book_id)
         approval = cp.current_approval(session, book_id)
+        page_look_panel.cancelled_note(cp.cancelled_approval(session, book_id))
         info = None if approval is None else {"id": approval.id, "at": approval.approved_at,
                                               "fingerprint": approval.fingerprint}
         listing = cp.approved_listing_data(session, approval)
@@ -310,6 +309,7 @@ def render_coloring_publishing(ctx: AppContext, signed_in: bool, kind: str = COL
         with st.expander(f"Not ready for approval ({theme.plural(len(set(snap.problems)), 'open item')})",
                          expanded=True):
             open_items.render(snap.problems, kind=kind, book_id=book_id, key="pm_fix", here="publishing-manager")
+            page_look_panel.show_problem_pages(snap.print_files, snap.page_report)
     if status == PublicationStatus.READY_FOR_APPROVAL and snap is not None and not snap.problems:
         _approval_form(ctx, book_id, snap, signed_in, kind)
     if info:
@@ -332,7 +332,11 @@ def json_snapshot(session, approval) -> dict:
 
 
 def _approval_form(ctx: AppContext, book_id: str, snap, signed_in: bool, kind: str = COLORING) -> None:
-    st.success("Ready for your approval. Approving does not publish anything.")
+    st.success("Everything is made and checked. Look at the printed pages, then approve.")
+    if not page_look_panel.render(ctx, snap.print_files, snap.page_report, kind=kind, signed_in=signed_in):
+        return
+    st.subheader("Approve")
+    st.caption("Approving does not publish anything.")
     book, listing = snap.items["book"], snap.items["listing"]
     st.markdown("**You are approving exactly:**")
     what = {COLORING: "designs", PUZZLE: "puzzles", JOURNAL: "pages"}.get(kind, f"{get_kind(kind).item} pages")
@@ -340,9 +344,6 @@ def _approval_form(ctx: AppContext, book_id: str, snap, signed_in: bool, kind: s
                 "details\n"
                 f"- The made files: interior PDF, cover PDF and front cover PNG (each checked by its hash)\n"
                 f"- KDP listing {listing['number']} (description and metadata files)")
-    if not signed_in:
-        st.info("Sign in as the owner above to approve.")
-        return
     with st.form("pmc_approve"):
         password = st.text_input("Re-enter your owner password to approve", type="password")
         note = st.text_input("Note (optional)")

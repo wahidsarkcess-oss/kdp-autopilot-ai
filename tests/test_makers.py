@@ -25,6 +25,7 @@ from kdp_autopilot.services import coloring_publishing as cp
 from kdp_autopilot.services import home
 from kdp_autopilot.services import sales as svc
 from tests import kdp_flow as kf
+from tests.page_flow import look_through
 
 # --- the puzzle makers ------------------------------------------------------------------------------
 
@@ -262,6 +263,7 @@ def test_journal_listing_says_low_content_and_package_names_the_kind(session_fac
         row = cp.save_listing(s, root, book_id, data)
         assert not [c for c in cp.listing_checks(row) if c.status == CheckStatus.FAIL]
     token = kf.owner_token(session_factory)
+    look_through(session_factory, root, book_id, token)
     kf.fresh(session_factory, token)
     with session_scope(session_factory) as s:
         cp.approve(s, book_id, token, root, note="Fine.")

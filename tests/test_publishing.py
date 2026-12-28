@@ -30,6 +30,7 @@ from tests import kdp_flow as kf
 from tests.factories import fake_asin
 from tests.test_book_factory import chapter_ids
 from tests.test_production_services import DESIGN, design_id
+from tests.page_flow import look_through
 
 ASIN = "B0SYNTH001"
 
@@ -50,6 +51,7 @@ def token(session_factory):
 
 
 def approve(factory, root, pid, token):
+    look_through(factory, root, pid, token)
     kf.fresh(factory, token)
     with session_scope(factory) as s:
         return pub.approve(s, pid, token, root, note="Looks right.").id

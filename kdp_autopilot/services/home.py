@@ -98,7 +98,7 @@ def _text_card(session: Session, project: Project, files_root: Path | None = Non
     else:
         detail = "Book"
     if progress.step == qb.STEP_DONE and project.status == S.READY_FOR_APPROVAL:
-        stage, step, page = ("Ready for your approval", "Approve it with your password in Publishing Manager.",
+        stage, step, page = ("Ready for your approval", "Look at the pages in Publishing Manager, then approve it.",
                              "publishing-manager")
     problems: tuple[str, ...] = ()
     if progress.approved_version_id is not None and files_root is not None:
@@ -145,7 +145,7 @@ def _coloring_card(session: Session, book: ColoringBook) -> BookCard:
         card = ("Files ready", f"Write its KDP listing: choose {choose} in the Listing Builder.",
                 "kdp-listing-builder", 0.65, ACTIVE)
     else:
-        card = ("Listing ready", "Approve it with your password in Publishing Manager.", "publishing-manager",
+        card = ("Listing ready", "Look at the pages in Publishing Manager, then approve it.", "publishing-manager",
                 0.85, DONE)
     stage, step, page, progress, tone = card
     return BookCard(kind, book.id, book.title, stage, detail, step, page, progress, tone, book.updated_at)

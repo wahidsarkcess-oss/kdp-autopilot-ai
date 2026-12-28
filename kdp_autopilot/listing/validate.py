@@ -344,14 +344,14 @@ def check_prices(data: ListingData, ctx: ListingContext, rules: ListingRules) ->
         elif b is None:
             warns.append("No production build, so the printing cost and minimum price are unknown")
         else:
-            minimum = minimum_paperback_price(rules, b.paper, b.page_count)
+            minimum = minimum_paperback_price(rules, b.paper, b.page_count, b.trim_key)
             if p < minimum:
                 fails.append(f"Paperback price ${p:.2f} is below the minimum ${minimum:.2f} for "
                              f"{b.page_count} pages (printing cost would exceed the royalty)")
             if p > rules.paperback_max_price:
                 fails.append(f"Paperback price ${p:.2f} is above ${rules.paperback_max_price:.2f} (your rules)")
-            notes.append(f"Paperback royalty about ${paperback_royalty(rules, p, b.paper, b.page_count):.2f} "
-                         "per sale (estimate)")
+            notes.append(f"Paperback royalty about "
+                         f"${paperback_royalty(rules, p, b.paper, b.page_count, b.trim_key):.2f} per sale (estimate)")
         if data.paperback_isbn and not isbn13_valid(data.paperback_isbn):
             fails.append(f"'{data.paperback_isbn}' is not a valid ISBN-13 (leave it empty to use KDP's free ISBN)")
     if data.sell_kindle and data.sell_paperback and data.kindle_price and data.paperback_price \

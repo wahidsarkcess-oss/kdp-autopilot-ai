@@ -25,6 +25,7 @@ from kdp_autopilot.services import research
 from kdp_autopilot.research.schemas import CompetitorInput
 from tests import coloring_flow as cf
 from tests import kdp_flow as kf
+from tests.page_flow import look_through
 
 ASIN = "B0COLOR001"
 
@@ -45,6 +46,7 @@ def token(session_factory):
 
 
 def approve(factory, root, book_id, token):
+    look_through(factory, root, book_id, token)
     kf.fresh(factory, token)
     with session_scope(factory) as s:
         return cp.approve(s, book_id, token, root, note="Looks right.").id

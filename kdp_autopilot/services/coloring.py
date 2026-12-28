@@ -872,6 +872,11 @@ def build_files(session: Session, book: ColoringBook, files_root: Path, *, actor
     record_audit(session, _act(book, "files_made"), actor=actor, entity_type="coloring_book", entity_id=book.id,
                  details={"pages": summary.page_count, kind_of(book).items: len(pages), "passed": summary.passed,
                           "files": {k: v["sha256"] for k, v in files.items()}})
+    from kdp_autopilot.services import page_look  # imported here: it reads this module's records
+
+    printed = page_look.made_files(files_root, book)
+    if printed is not None:
+        summary.notes.extend(page_look.report_for(session, printed).problems)
     return summary
 
 

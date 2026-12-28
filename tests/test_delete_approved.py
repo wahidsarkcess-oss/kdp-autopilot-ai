@@ -14,12 +14,14 @@ from tests import coloring_flow as cf
 from tests import kdp_flow as kf
 from tests.test_coloring_ui import SCRIPT as COLORING, env, ok, widget  # noqa: F401  (env is a fixture)
 from tests.test_my_books import SCRIPT as MY_BOOKS
+from tests.page_flow import look_through
 
 
 def _approved(ctx) -> str:
     root = ctx.settings.resolved_data_dir
     book_id = cf.ready_book(ctx.session_factory, root)["book"]
     token = kf.owner_token(ctx.session_factory)
+    look_through(ctx.session_factory, root, book_id, token)
     kf.fresh(ctx.session_factory, token)
     with session_scope(ctx.session_factory) as s:
         cp.approve(s, book_id, token, root, note="Looks right.")

@@ -35,6 +35,7 @@ from tests import kdp_flow as kf
 from tests.test_coloring_ui import env, ok, widget  # noqa: F401  (env is a fixture)
 from tests.test_kdp_ui import LISTING, run, texts
 from tests.test_maker_ui import JOURNAL_PAGE
+from tests.page_flow import look_through
 
 PLAN = {"months": 1, "weeks": 2, "front": ["welcome", "about_me"], "month_start": ["month_overview", "mood_tracker"],
         "week": ["weekly_reflection", "weekly_checkin"], "daily": "shift_log", "days": 5, "month_end": ["month_review"],
@@ -400,6 +401,7 @@ def test_designed_journal_is_approved_and_packaged_with_bleed(session_factory, s
             "ai_checklist": {k: True for k, _ in ai_items(listing.ai_text, listing.ai_images)}})
         cp.save_listing(s, root, book_id, data)
     token = kf.owner_token(session_factory)
+    look_through(session_factory, root, book_id, token)
     kf.fresh(session_factory, token)
     with session_scope(session_factory) as s:
         cp.approve(s, book_id, token, root, note="Fine.")
