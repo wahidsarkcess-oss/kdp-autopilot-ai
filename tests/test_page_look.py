@@ -333,7 +333,7 @@ def test_a_cancelled_approval_says_why_and_shows_the_pages(env, monkeypatch):  #
     pub.recheck_approvals(env.session_factory, root)
     at = AppTest.from_string(MANAGER, default_timeout=120).run()
     assert not at.exception
-    assert any("The app cancelled your approval" in w.value and "Page check" in w.value for w in at.warning)
+    assert any("The app cancelled your approval" in w.value and "the page check found leftover notes." in w.value for w in at.warning)
     assert "as they would print" in texts(at)
 
 

@@ -18,7 +18,8 @@ using the app; this file keeps the history.
   Kindle-only book is not stopped for a character the print font lacks.
 - **Old approvals are checked again** each time the app starts, against the rules
   of the version that is running. An approval that no longer holds is cancelled,
-  and Publishing Manager says why. Good books keep theirs.
+  and Publishing Manager says why. Because the printing costs below changed, a
+  coloring, puzzle, journal or page book's listing has to be saved again once.
 - **Printing costs and the Kindle price limit corrected** from KDP's help pages
   (read December 2026): books wider than 6.12 inches or taller than 9 inches
   use KDP's higher large-size rates, black-ink books of 24 to 110 pages cost

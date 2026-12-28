@@ -7,6 +7,7 @@ looked through in several sittings.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import streamlit as st
@@ -48,8 +49,11 @@ def _show(files: pl.PrintFiles, pages: list[int], *, key: str, large: bool = Fal
 def cancelled_note(approval) -> None:
     """Why the app cancelled the last approval, for as long as the book is not approved again."""
     if approval is not None:
-        st.warning(f"The app cancelled your approval of {approval.approved_at:%B %d, %Y}: "
-                   f"{theme.no_images(approval.invalidation_reason)}")
+        reason = approval.invalidation_reason
+        if found := list(dict.fromkeys(re.findall(r"Page check, ([^(:]+?)(?: \(pages? [^)]*\))?:", reason))):
+            reason = "the page check found " + " and ".join([", ".join(found[:-1]), found[-1]] if found[1:] else found) + ". The details are below."
+        when = f"{approval.approved_at:%B} {approval.approved_at.day}, {approval.approved_at.year}"
+        st.warning(f"The app cancelled your approval of {when}: {theme.no_images(reason)}")
 
 
 def show_problem_pages(files: pl.PrintFiles | None, report: pl.PageReport | None) -> None:
@@ -121,7 +125,7 @@ def _page_set(ctx: AppContext, files: pl.PrintFiles, look: pl.Look, key: str) ->
     shown = min(max(0, st.session_state.get(number_key, first_open)), len(sets) - 1)
     pages = sets[shown]
     st.markdown(f"**Pages {pages[0]} to {pages[-1]}** of {look.page_count}")
-    large = st.toggle("One page at a time, larger", key=f"{key}_large",
+    large = st.toggle("Show larger pages", key=f"{key}_large",
                       help="Shows the pages under each other at full width, so you can read them.")
     # A new key for each set makes a new box, which opens at its first page.
     with st.container(height=BOX_HEIGHT, key=f"{key}_box_{shown}_{int(large)}"):
