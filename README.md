@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.25.0.** All eight phases of the build specification are built,
+> **Status: v0.25.1.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -36,8 +36,8 @@ own computer with free tools.
 ## Home: the Creator Studio
 
 Home opens with a top bar (greeting, **Search** your books by title,
-**Alerts** for problems the tracker found on a book, the **AI** services the
-app can use, and the **Light / Dark** switch), then:
+**Alerts** for problems the tracker found on a book, and the **AI** services
+the app can use), then:
 
 * four cards: **Books in progress**, **Ready to publish**, **Research
   opportunities** (niches you scored, and how many are worth pursuing) and
@@ -55,10 +55,10 @@ app can use, and the **Light / Dark** switch), then:
 
 ## Light and dark mode
 
-Use the **Light / Dark** switch on Home, in the sidebar or in Settings. The
-choice is saved and follows you to your phone. Streamlit switches theme only
-when the page loads, so the switch reloads the page once; when you are not
-kept signed in on that device it saves the choice for the next visit instead
+Use the **Light / Dark** switch in the sidebar or in Settings. The choice is
+saved and follows you to your phone. Streamlit switches theme only when the
+page loads, so the switch reloads the page once; when you are not kept
+signed in on that device it saves the choice for the next visit instead
 (Streamlit's own ⋮ > Settings switches at once). The menu is grouped as
 Workspace, Publishing, Research, Production, Trust & Quality, and Account &
 help (Settings, **Help**, System Health). Every page is shown; Settings can
@@ -1111,7 +1111,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (1,667 tests at v0.25.0).
+v0.13.0 and the online mode of v0.14.0 are built and tested (1,669 tests at v0.25.1).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.

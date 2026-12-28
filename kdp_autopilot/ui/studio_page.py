@@ -15,7 +15,7 @@ from kdp_autopilot.services import studio as sd
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.services.health import run_health_checks
 from kdp_autopilot.services.stats import dashboard_stats
-from kdp_autopilot.ui import appearance, theme
+from kdp_autopilot.ui import theme
 from kdp_autopilot.ui.pages import _ago, _health_summary, _open_page, _sales_and_activity, _start_cards
 
 TAGLINE = "Create • Publish • Grow"
@@ -36,7 +36,7 @@ def render_studio(ctx: AppContext) -> None:
         view = home.overview(session, root)
         kpis = sd.kpis(session, view)
         ai = sd.ai_status(session, ctx.settings)
-    _top_bar(ctx, view, ai)
+    _top_bar(view, ai)
     _hero()
     _kpis(kpis)
     left, right = st.columns([1.35, 1], gap="medium")
@@ -58,10 +58,10 @@ def render_studio(ctx: AppContext) -> None:
 
 # --- A. top bar --------------------------------------------------------------------------------------------------
 
-def _top_bar(ctx: AppContext, view: home.Overview, ai: sd.AiStatus) -> None:
+def _top_bar(view: home.Overview, ai: sd.AiStatus) -> None:
     with st.container(key="studiocard_topbar"):
-        hello, tools = st.columns([2.2, 4.3], vertical_alignment="center")
-        search, alerts, status, look = tools.columns([1, 1, 1, 1.3], vertical_alignment="center")
+        hello, tools = st.columns([3.2, 3.3], vertical_alignment="center")
+        search, alerts, status = tools.columns(3, vertical_alignment="center")
         hello.html(f'<div class="kdp-topbar-hello">{theme.esc(_greeting())}</div>'
                    f'<div class="kdp-topbar-sub">Welcome back · {theme.esc(datetime.now().strftime("%a %d %b %Y"))}</div>')
         with search.popover("Search", icon=":material/search:", width="stretch"):
@@ -85,8 +85,6 @@ def _top_bar(ctx: AppContext, view: home.Overview, ai: sd.AiStatus) -> None:
         with status.popover(f"AI: {ai.active} on", icon=":material/smart_toy:", width="stretch"):
             for service in ai.services:
                 _ai_line(service)
-        with look:
-            appearance.switch(ctx, key="theme_switch_home")
 
 
 # --- B. hero -----------------------------------------------------------------------------------------------------

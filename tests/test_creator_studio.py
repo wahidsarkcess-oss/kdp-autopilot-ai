@@ -6,6 +6,7 @@ showing a made-up number."""
 from __future__ import annotations
 
 import re
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -27,6 +28,8 @@ from tests.book_data import seed_scored_niche
 from tests.kdp_flow import ready_book
 from tests.test_home import _book
 from tests.test_quick_book import plan
+
+APP = Path(__file__).resolve().parents[1] / "app.py"
 
 
 # --- theme tokens ------------------------------------------------------------------------------------------------
@@ -99,6 +102,40 @@ def test_reload_only_when_it_keeps_the_owner_signed_in(monkeypatch):
     assert appearance.can_reload(open_ctx) and not appearance.can_reload(locked)
     monkeypatch.setattr(appearance.device_cookie, "read", lambda: "a-kept-sign-in")
     assert appearance.can_reload(locked)
+
+
+SETTINGS = """
+from kdp_autopilot.services.bootstrap import bootstrap
+from kdp_autopilot.ui import pages
+pages.render_settings(bootstrap())
+"""
+
+
+def _switches(at) -> list[str]:
+    return [b.key for b in at.get("button_group") if b.key and b.key.startswith("theme_switch")]
+
+
+def test_home_has_no_light_and_dark_switch_and_keeps_the_saved_choice(env):
+    with session_scope(env.session_factory) as s:
+        ui_prefs.set_theme(s, "dark")
+    at = AppTest.from_string(HOME, default_timeout=60).run()
+    assert not at.exception, at.exception
+    assert _switches(at) == []
+    with session_scope(env.session_factory) as s:
+        assert ui_prefs.theme(s) == "dark"
+
+
+def test_light_and_dark_switch_stays_in_the_menu_and_settings(env, monkeypatch):
+    settings_page = AppTest.from_string(SETTINGS, default_timeout=60).run()
+    assert not settings_page.exception, settings_page.exception
+    assert _switches(settings_page) == ["theme_switch_settings"]
+    monkeypatch.setenv("KDP_REQUIRE_LOGIN", "false")
+    reset_settings_cache()
+    st.cache_resource.clear()
+    whole_app = AppTest.from_file(str(APP), default_timeout=60).run()  # opens on Home, with the menu
+    assert not whole_app.exception, whole_app.exception
+    assert whole_app.title[0].value == "Home"
+    assert _switches(whole_app) == ["theme_switch_sidebar"]
 
 
 # --- menu --------------------------------------------------------------------------------------------------------
@@ -236,6 +273,7 @@ def env(tmp_path, monkeypatch):
     ctx = bootstrap(Settings(environment="test", data_dir=tmp_path / "data"))
     yield ctx
     ctx.engine.dispose()
+    reset_settings_cache()
 
 
 HOME = """

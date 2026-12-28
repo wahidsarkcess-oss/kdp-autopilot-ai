@@ -65,8 +65,8 @@ def render_help(ctx: AppContext) -> None:
     st.markdown("\n".join(f"- It never {line}" for line in NEVER))
 
     st.subheader("Appearance and menu")
-    st.markdown("- **Light or dark:** use the switch at the top of the menu on the left, or on Home. Your choice is "
-                "saved for every device.\n"
+    st.markdown("- **Light or dark:** use the switch at the top of the menu on the left, or in Settings. Your "
+                "choice is saved for every device.\n"
                 "- **Menu:** every heading in the menu can be folded. On a phone, the menu opens with the button at "
                 "the top left. Settings can shorten the menu to the pages you use most.")
 

@@ -44,9 +44,9 @@ The app stays a Streamlit app: rewriting it in another framework would be a majo
 | Brief item | Where | Notes |
 |---|---|---|
 | Palettes, light and dark | `.streamlit/config.toml`, `ui/theme.py` (`TOKENS`, `stylesheet`) | Every colour in the app CSS is a token defined for both modes (tested). |
-| Theme switch, persistence | `ui/appearance.py`, `services/ui_prefs.py` | Home, sidebar and Settings. Saved in the database and the browser. Reloads once, only where that keeps the owner signed in; never more than one reload in a row. |
+| Theme switch, persistence | `ui/appearance.py`, `services/ui_prefs.py` | Sidebar and Settings (it was on Home too until v0.25.1). Saved in the database and the browser. Reloads once, only where that keeps the owner signed in; never more than one reload in a row. |
 | Sidebar groups, Help | `ui/navigation.py`, `ui/help_page.py` | Workspace / Publishing / Research / Production / Trust & Quality / Account & help. The sidebar collapses (the « button) and is a drawer on phones (Streamlit's own). |
-| A. Top bar | `ui/studio_page.py` | Greeting and date, Search (book titles), Alerts (tracker problems), AI status, Light/Dark. Settings and Help are in the menu (Streamlit has no profile menu). |
+| A. Top bar | `ui/studio_page.py` | Greeting and date, Search (book titles), Alerts (tracker problems), AI status. The Light/Dark switch was taken off in v0.25.1. Settings and Help are in the menu (Streamlit has no profile menu). |
 | B. Hero | same | Exact headline, text and buttons; illustration `assets/hero.svg`, hidden on phones. |
 | C. Four cards | `services/studio.py` `kpis` | Books in progress, Ready to publish, Research opportunities (scored niches, and how many are worth pursuing), Quality score (passed checks / all checks in each book's latest report, else "Not checked yet"). |
 | D. Continue your work | `active_books`, `cover_thumbnail` | Cover picture (the book's own Kindle cover or coloring front) or initials, stage, progress, last change, Continue. |

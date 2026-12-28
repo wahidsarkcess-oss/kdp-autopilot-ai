@@ -403,7 +403,7 @@ button[data-testid^="stBaseButton"] { transition: all 0.18s var(--kdp-ease); fon
     flex: 0 0 calc(50% - 0.3rem) !important; width: calc(50% - 0.3rem) !important;
     min-width: calc(50% - 0.3rem) !important;
   }
-  /* top bar on a phone: greeting, then search / alerts / AI on one row, then the theme switch */
+  /* top bar on a phone: greeting, then search / alerts / AI on one row */
   .st-key-studiocard_topbar [data-testid="stHorizontalBlock"] { flex-wrap: wrap; gap: 0.45rem; }
   .st-key-studiocard_topbar [data-testid="stColumn"] {
     flex: 0 0 100% !important; width: 100% !important; min-width: 100% !important;
@@ -411,9 +411,6 @@ button[data-testid^="stBaseButton"] { transition: all 0.18s var(--kdp-ease); fon
   .st-key-studiocard_topbar [data-testid="stColumn"] [data-testid="stColumn"] {
     flex: 0 0 calc(33.33% - 0.3rem) !important; width: calc(33.33% - 0.3rem) !important;
     min-width: calc(33.33% - 0.3rem) !important;
-  }
-  .st-key-studiocard_topbar [data-testid="stColumn"] [data-testid="stColumn"]:last-child {
-    flex-basis: 100% !important; width: 100% !important; min-width: 100% !important;
   }
   .st-key-studiocard_topbar [data-testid="stPopover"] button { padding-left: 0.3rem; padding-right: 0.3rem; }
 }

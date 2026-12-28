@@ -3,6 +3,11 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.25.1: no light and dark button on Home
+
+- The **Light / Dark** button is gone from the top of Home. The switch stays in
+  the menu and in Settings, and the look you chose stays as it is.
+
 ## v0.25.0: put a book on KDP from your phone
 
 - **Publishing Manager has one new part after you approve, "Put it on KDP"**, the
