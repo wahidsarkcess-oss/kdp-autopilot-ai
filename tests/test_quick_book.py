@@ -269,7 +269,7 @@ def test_full_walk_from_topic_to_book_files(session_factory, settings, started):
     write_batch(session_factory, started, 4)
     with session_scope(session_factory) as s:
         with pytest.raises(qb.QuickBookError, match="approve the book's text|Approve the book's text"):
-            qb.make_files(s, root, started, author="Test Author")
+            qb.make_files(s, root, started, author="Ama Mensah")
         with pytest.raises(qb.QuickBookError, match="Tick the box"):
             qb.approve_text(s, started, confirmed=False)
         version = qb.approve_text(s, started, confirmed=True)
@@ -280,7 +280,7 @@ def test_full_walk_from_topic_to_book_files(session_factory, settings, started):
     with session_scope(session_factory) as s:
         with pytest.raises(qb.QuickBookError, match="author name"):
             qb.make_files(s, root, started, author=" ")
-        build = qb.make_files(s, root, started, author="Test Author", style_key="forest",
+        build = qb.make_files(s, root, started, author="Ama Mensah", style_key="forest",
                               back_text=qb.default_back_text(s, started))
         files = prod.build_files(build)
         for kind in (AssetKind.INTERIOR_PDF, AssetKind.COVER_PDF, AssetKind.EPUB, AssetKind.MANUSCRIPT_DOCX,

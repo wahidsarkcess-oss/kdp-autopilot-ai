@@ -104,6 +104,30 @@ def _fill_ins(text: str) -> list[str]:
     return out
 
 
+# Words that stand in a name's or a title's place until the real one is typed: the app's own example ("Your name"
+# on the sample journals), the labels of its boxes, and what people type to try something out. Whole names only, so
+# "Write your name" on a page and a title such as "What's in a Name" are fine.
+_NAME_WORDS = frozenset("""your name|your name here|your full name|your pen name|your author name|name|full name|
+first name last name|first last|firstname lastname|name here|insert name|author|author name|author name here|
+authors name|the author|book author|pen name|author or pen name|test|testing|test author|sample author|
+example author|unknown|unknown author|none|na|tbd|tba|abc|asdf|qwerty|xx|xxx|xxxx""".replace("\n", "").split("|"))
+_TITLE_WORDS = frozenset("""title|your title|your title here|title here|insert title|book title|your book title|
+your book title here|working title|untitled|untitled book|untitled journal|no title|subtitle|your subtitle|
+your subtitle here|book subtitle|subtitle here|test|testing|test book|test title|sample title|sample book|
+example title|none|na|tbd|tba|asdf|qwerty|xx|xxx|xxxx""".replace("\n", "").split("|"))
+
+
+def is_stand_in(text: str | None, *, title: bool = False) -> bool:
+    """Whether an author name (or, with ``title``, a title or subtitle) is still a stand-in for the real one."""
+    raw = (text or "").strip()
+    if not raw:
+        return False
+    words = " ".join(re.sub(r"[^\w ]+", " ", re.sub(r"['\u2019/]", "", raw.lower()).replace("_", " ")).split())
+    if words in (_TITLE_WORDS if title else _NAME_WORDS) or (title and re.match(r"untitled book\s*:", raw, re.I)):
+        return True
+    return any(found not in ("TODO", "TBD") for found in find_placeholders(raw))  # "My TODO List" is a planner
+
+
 def find_placeholders(text: str) -> list[str]:
     """Text standing in for content still to come: "[Insert ...]", "TODO", "{{name}}", "lorem ipsum", and fill-ins
     the author meant to replace before publishing, such as "[KDP-assigned ISBN]", "[Year]" or "© 20XX"."""

@@ -49,7 +49,7 @@ from kdp_autopilot.domain.enums import (
     ScoreStatus,
 )
 from kdp_autopilot.factory import prompts
-from kdp_autopilot.factory.guards import check_text, check_titles
+from kdp_autopilot.factory.guards import check_text, check_titles, is_stand_in
 from kdp_autopilot.factory.parsing import ParseError, describe_validation_error, extract_json
 from kdp_autopilot.factory.schemas import Concept, Outline, ReaderProfile, TitleCandidate
 from kdp_autopilot.production.cover import CoverDesign
@@ -851,6 +851,8 @@ def make_files(session: Session, files_root: Path, project_id: str, *, author: s
     author = " ".join((author or "").split())
     if not author:
         raise QuickBookError("Type the author name to show on the cover (your name or a pen name).")
+    if is_stand_in(author):
+        raise QuickBookError(f'"{author}" would be printed on the cover. Type your own name or a pen name.')
     style = cover_style(style_key)
     try:
         design = CoverDesign(title=version.title, subtitle=version.subtitle, author=author,

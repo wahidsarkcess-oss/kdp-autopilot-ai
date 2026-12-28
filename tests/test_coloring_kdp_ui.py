@@ -28,7 +28,7 @@ def test_listing_builder_asks_to_make_the_files_first(env):
 
     from kdp_autopilot.services import coloring as cs
     with session_scope(env.session_factory) as s:
-        cs.create_book(s, title="Unmade", author="Test Author", styles=["mandala"], designs=2, rng=random.Random(2))
+        cs.create_book(s, title="Unmade", author="Ama Mensah", styles=["mandala"], designs=2, rng=random.Random(2))
     at = run(LISTING)
     assert widget(at.radio, "Which book?").value == "coloring"  # no written book yet, so coloring is chosen
     assert "Make the book files first" in texts(at)

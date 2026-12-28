@@ -121,11 +121,11 @@ def _second_book(env, kind=None):
     extra = {} if kind is None else {"kind": kind}
     with session_scope(env.session_factory) as s:
         if kind is not None:
-            cs.create_book(s, title="A coloring book", author="Test Author", styles=["mandala"], designs=2,
+            cs.create_book(s, title="A coloring book", author="Ama Mensah", styles=["mandala"], designs=2,
                            rng=random.Random(3))
         ids = []
         for n, title in enumerate(("First book", "Second book")):
-            book = cs.create_book(s, title=title, author="Test Author", designs=2, rng=random.Random(n), **extra)
+            book = cs.create_book(s, title=title, author="Ama Mensah", designs=2, rng=random.Random(n), **extra)
             cs.build_files(s, book, root)
             ids.append(book.id)
     with session_scope(env.session_factory) as s:
@@ -205,7 +205,7 @@ def test_coloring_page_offers_the_listing_only_when_the_files_are_current(env):
     at = run(COLORING)
     assert "→ Next: write the KDP listing" in texts(at)  # a button in the real app (no menu in this test)
     with session_scope(env.session_factory) as s:
-        cs.update_details(s, cs.get_book(s, book_id), title="Changed title", subtitle="", author="Test Author",
+        cs.update_details(s, cs.get_book(s, book_id), title="Changed title", subtitle="", author="Ama Mensah",
                           level="medium", trim_key="8.5x11", paper=PaperType.BW_WHITE, back_text="")
     at = run(COLORING)
     assert "→ Next: write the KDP listing" not in texts(at)
@@ -222,7 +222,7 @@ maker_pages.render_puzzle_book(bootstrap())
 def test_puzzle_page_offers_the_listing_after_the_files_are_made(env):
     root = env.settings.resolved_data_dir
     with session_scope(env.session_factory) as s:
-        book = cs.create_book(s, title="Puzzles", author="Test Author", designs=2, rng=random.Random(1), kind=PUZZLE)
+        book = cs.create_book(s, title="Puzzles", author="Ama Mensah", designs=2, rng=random.Random(1), kind=PUZZLE)
         cs.build_files(s, book, root)
     assert "→ Next: write the KDP listing" in texts(run(PUZZLES))
 

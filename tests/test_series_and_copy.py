@@ -66,7 +66,7 @@ def test_make_another_keeps_the_settings_and_draws_new_pages(env):
 
 def test_make_another_puzzle_book_keeps_the_word_lists(env):
     with session_scope(env.session_factory) as s:
-        source = cs.create_book(s, kind=PUZZLE, title="Word Fun", author="Test Author", styles=["word_search"],
+        source = cs.create_book(s, kind=PUZZLE, title="Word Fun", author="Ama Mensah", styles=["word_search"],
                                 designs=3, themes=["animals"], custom_words=["MAPLE", "CEDAR", "BIRCH", "ASPEN", "ALDER", "LARCH"],
                                 rng=random.Random(1))
         new = cs.make_another(s, source, title="Word Fun, Volume 2", rng=random.Random(2))
@@ -76,7 +76,7 @@ def test_make_another_puzzle_book_keeps_the_word_lists(env):
 
 def test_make_another_journal_keeps_its_page_types(env):
     with session_scope(env.session_factory) as s:
-        source = cs.create_book(s, kind=JOURNAL, title="Daily Notes", author="Test Author", rng=random.Random(1))
+        source = cs.create_book(s, kind=JOURNAL, title="Daily Notes", author="Ama Mensah", rng=random.Random(1))
         new = cs.make_another(s, source, title="Daily Notes, Volume 2", rng=random.Random(2))
         assert new.kind == JOURNAL and cs.styles_of(new) == cs.styles_of(source)
 
@@ -265,7 +265,7 @@ def test_coloring_page_makes_the_next_book_and_opens_it(env):
 
 def test_puzzle_page_offers_the_next_book_too(env):
     with session_scope(env.session_factory) as s:
-        cs.create_book(s, kind=PUZZLE, title="Word Fun", author="Test Author", designs=2, rng=random.Random(1))
+        cs.create_book(s, kind=PUZZLE, title="Word Fun", author="Ama Mensah", designs=2, rng=random.Random(1))
     at = run(PUZZLES)
     assert widget(at.text_input, "Title of the new book").value == "Word Fun, Volume 2"
     assert any(n.label == "Number of puzzles" for n in at.number_input)

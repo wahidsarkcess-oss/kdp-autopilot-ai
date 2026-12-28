@@ -48,7 +48,7 @@ def test_a_written_book_downloads_its_text_and_files(session_factory, settings, 
     write_batch(session_factory, started, 2)
     with session_scope(session_factory) as s:
         qb.approve_text(s, started, confirmed=True)
-        build_id = qb.make_files(s, root, started, author="Test Author").id
+        build_id = qb.make_files(s, root, started, author="Ama Mensah").id
     from kdp_autopilot.db.models import ProductionBuild
     from kdp_autopilot.services import production as prod
     with session_scope(session_factory) as s:

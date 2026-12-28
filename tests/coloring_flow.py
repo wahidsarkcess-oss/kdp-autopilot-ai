@@ -12,7 +12,7 @@ from kdp_autopilot.services import coloring_publishing as cp
 
 def built_book(factory, root, *, designs: int = 4, title: str = "Calm Patterns") -> str:
     with session_scope(factory) as s:
-        book = cs.create_book(s, title=title, author="Test Author", styles=["mandala", "geometric"],
+        book = cs.create_book(s, title=title, author="Ama Mensah", styles=["mandala", "geometric"],
                               designs=designs, rng=random.Random(1))
         cs.build_files(s, book, root)
         return book.id

@@ -16,7 +16,9 @@ from kdp_autopilot.db.models import AuditLog, ColoringApproval, PublicationAppro
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.domain.enums import PaperType, RevisionSource
 from kdp_autopilot.domain.enums import PublicationStatus as S
+from kdp_autopilot.factory.guards import is_stand_in
 from kdp_autopilot.listing import rules as r
+from kdp_autopilot.makers.designed.plans import PRESETS
 from kdp_autopilot.production.page_images import PageImageError, page_pictures, page_texts
 from kdp_autopilot.quality import page_check as pc
 from kdp_autopilot.quality.page_check import PageFinding, PageReport
@@ -25,6 +27,7 @@ from kdp_autopilot.services import coloring_publishing as cp
 from kdp_autopilot.services import manuscripts as ms
 from kdp_autopilot.services import owner_auth as auth
 from kdp_autopilot.services import page_look as pl
+from kdp_autopilot.services import production as prod
 from kdp_autopilot.services import publishing as pub
 from kdp_autopilot.services import quality as qc
 from kdp_autopilot.ui import open_items
@@ -121,6 +124,28 @@ def test_pictures_come_from_the_pdf_itself(tmp_path):
     assert sorted(out) == [1, 2]
     assert Image.open(io.BytesIO(out[1])).size[0] == 300 and out[1] != out[2]
     assert [t.strip() for t in page_texts(path)] == ["One", "Two"]
+
+
+@pytest.mark.parametrize("name", ["Your name", "YOUR NAME", "your name here", "[Author Name]", "Author's name", "Test",
+                                  "test author", "N/A", "Pen name", "{{author}}", "xxx"])
+def test_stand_in_author_names_are_known(name):
+    assert is_stand_in(name)
+    finding = pc.check_names("Calm Patterns", None, [name])[0]
+    assert finding.key == pc.NO_AUTHOR and open_items.fix_for(finding.problem).page == "cover-studio"
+
+
+@pytest.mark.parametrize("name", ["Ama Mensah", "A. Name", "Tess Author-Jones", "J. Test", "Wahid", "Dr. Seussfan", "", None])
+def test_real_author_names_are_left_alone(name):
+    assert not is_stand_in(name) and pc.check_names("Calm Patterns", None, [name]) == []
+
+
+def test_stand_in_titles_are_known_and_real_ones_left_alone():
+    for title in ("Your title here", "Untitled", "Untitled book: ponds", "[Title]", "Book Title", "test"):
+        assert pc.check_names(title, None, ["Ama Mensah"])[0].key == pc.NO_TITLE, title
+    assert pc.check_names("Calm", "Your subtitle", [])[0].detail.startswith("The subtitle is still")
+    for title in ("What's in a Name", "ABC", "My TODO List Planner", "The Name Book", "Test Prep for Nurses",
+                  *(p.title for p in PRESETS.values()), *(p.subtitle for p in PRESETS.values())):
+        assert pc.check_names(title, title, []) == [], title
 
 
 # --- looking before approving --------------------------------------------------------------------
@@ -259,6 +284,48 @@ def test_notes_in_a_written_book_stop_it_before_approval(session_factory, root):
     with session_scope(session_factory) as s:
         problems = qc.readiness(s, pid).reasons
     assert any(p.startswith("Page check, ") and "note" in p for p in problems)
+
+
+@pytest.mark.parametrize("author", ["Your name", "[Author Name]"])
+def test_a_made_book_with_a_stand_in_author_is_refused_and_stopped(session_factory, root, author):
+    with session_scope(session_factory) as s, pytest.raises(cs.ColoringError, match="would be printed on the cover"):
+        cs.create_book(s, title="Calm Patterns", author=author, styles=["mandala"], designs=4)
+    book_id = cf.ready_book(session_factory, root)["book"]
+    with session_scope(session_factory) as s:  # a book from before the rule
+        book = cs.get_book(s, book_id)
+        book.author = author
+        notes = cs.build_files(s, book, root).notes
+    assert any(author in n and "author" in n for n in notes)
+    cf.save_listing(session_factory, root, book_id)
+    with session_scope(session_factory) as s:
+        snap = cp.current_items(s, book_id, root)
+        assert keys(snap.page_report)[0] == pc.NO_AUTHOR
+        assert any(p.startswith("Page check, no real author name") for p in snap.problems)
+        assert "approve" not in cp.available_actions(s, book_id)
+
+
+def test_a_written_book_with_a_stand_in_author_is_refused_and_stopped(session_factory, root, monkeypatch):
+    pid = kf.new_project(session_factory)
+    vid = locked_version(session_factory, pid)
+    bad = DESIGN.model_copy(update={"author": "Your name"})
+    with pytest.raises(prod.ProductionError, match="would be printed on the cover"):
+        design_id(session_factory, pid, bad)
+    monkeypatch.setattr(prod, "is_stand_in", lambda name: False)  # a cover from before the rule
+    build(session_factory, root, vid, design_id(session_factory, pid, bad))
+    with session_scope(session_factory) as s:
+        assert any("no real author name" in p for p in qc.readiness(s, pid).reasons)
+
+
+def test_a_stand_in_copyright_holder_is_stopped_too(session_factory, root, monkeypatch):
+    pid = kf.new_project(session_factory)
+    vid = locked_version(session_factory, pid)
+    did = design_id(session_factory, pid)
+    with pytest.raises(prod.ProductionError, match="copyright holder"):
+        build(session_factory, root, vid, did, copyright_holder="Your name")
+    monkeypatch.setattr(prod, "is_stand_in", lambda name: False)  # files from before the rule
+    build(session_factory, root, vid, did, copyright_holder="Your name")
+    with session_scope(session_factory) as s:
+        assert any("no real author name" in p for p in qc.readiness(s, pid).reasons)
 
 
 def test_a_kindle_only_book_is_not_stopped_by_the_print_font(session_factory, root, monkeypatch):

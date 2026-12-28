@@ -27,7 +27,7 @@ from pathlib import Path
 from pypdf import PdfReader
 from pypdf.generic import ContentStream
 
-from kdp_autopilot.factory.guards import find_placeholders
+from kdp_autopilot.factory.guards import find_placeholders, is_stand_in
 from kdp_autopilot.production.page_images import page_texts
 from kdp_autopilot.quality import picture_books
 
@@ -38,8 +38,10 @@ DRAWN_STROKES = 8  # lines or curves on a page before it counts as drawn on
 PICTURE_IN = 1.0  # a picture smaller than this on both sides is an ornament
 
 BOXES, NOTES, DESCRIBED, NO_DRAWINGS, UNREADABLE = "boxes", "notes", "described", "no_drawings", "unreadable"
+NO_AUTHOR, NO_TITLE = "no_author", "no_title"
 TITLES = {BOXES: "Empty boxes", NOTES: "Leftover notes", DESCRIBED: "Pictures described in words",
-          NO_DRAWINGS: "Nothing to draw on", UNREADABLE: "The file can't be read"}
+          NO_DRAWINGS: "Nothing to draw on", UNREADABLE: "The file can't be read",
+          NO_AUTHOR: "No real author name", NO_TITLE: "No real title"}
 
 
 @dataclass(frozen=True)
@@ -398,6 +400,21 @@ def check_interior(path: Path, *titles: str | None, source: str = "", font_path:
     found = (_no_drawings(pages, *titles), _described(pages), _leftover_notes(pages),
              _boxes(pages, missing_characters(source, font_path) if source and font_path else []))
     return PageReport(len(pages), tuple(f for f in found if f is not None))
+
+
+def check_names(title: str, subtitle: str | None, authors: Iterable[str | None]) -> list[PageFinding]:
+    """The author name and the titles go on the cover, the title page and the copyright line, so an example or a
+    try-out such as "Your name" there would be printed on every copy."""
+    found = []
+    if names := list(dict.fromkeys(a for a in authors if is_stand_in(a))):
+        found.append(PageFinding(NO_AUTHOR, f'The book still says "{names[0]}" where the author\'s name goes, and it '
+                                 "would be printed on the cover and the title page. Type your name or a pen name, "
+                                 "then make the files again.", evidence=tuple(names)))
+    for what, text in (("title", title), ("subtitle", subtitle)):
+        if is_stand_in(text, title=True):
+            found.append(PageFinding(NO_TITLE, f'The {what} is still "{text}", and it would be printed on the cover. '
+                                     f"Type the real {what}, then make the files again.", evidence=(str(text),)))
+    return found
 
 
 def check_cover_words(words: str, font_path: Path) -> PageFinding | None:

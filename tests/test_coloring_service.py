@@ -18,7 +18,7 @@ from tests.phase_db import make_like_v7
 
 
 def make(session, **overrides):
-    values = dict(title="Calm Patterns", author="Test Author", styles=["mandala", "geometric"], designs=6,
+    values = dict(title="Calm Patterns", author="Ama Mensah", styles=["mandala", "geometric"], designs=6,
                   rng=random.Random(1))
     values.update(overrides)
     return cs.create_book(session, **values)

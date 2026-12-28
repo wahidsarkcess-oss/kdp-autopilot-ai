@@ -45,7 +45,7 @@ def test_journey_follows_the_book(session_factory, settings):
 
     root = settings.resolved_data_dir
     with session_scope(session_factory) as s:
-        book = cs.create_book(s, title="Calm Patterns", author="Test Author", styles=["mandala"], designs=2)
+        book = cs.create_book(s, title="Calm Patterns", author="Ama Mensah", styles=["mandala"], designs=2)
         journey = home.made_book_journey(s, book)
         assert journey.steps[0] == "Pages" and journey.current == 1 and journey.done == {0}
         cs.build_files(s, book, root)

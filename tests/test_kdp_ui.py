@@ -74,7 +74,7 @@ def test_listing_builder_saves_a_checked_listing(env):
     pid, _ = saved_version(env)
     at = run(LISTING)
     assert "Where the draft came from" in [e.label for e in at.expander]
-    widget(at.text_input, "Author or pen name (as on the cover)").set_value("Test Author")
+    widget(at.text_input, "Author or pen name (as on the cover)").set_value("Ama Mensah")
     widget(at.text_input, "Keyword 1").set_value("backyard pond")
     widget(at.text_area, "Categories (one per line, up to 3)").set_value("Nonfiction > Gardening > Ponds")
     submit(at, "Check and save listing")

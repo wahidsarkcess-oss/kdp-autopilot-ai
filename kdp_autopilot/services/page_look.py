@@ -46,6 +46,7 @@ class PrintFiles:
     font: Path | None = None
     cover_words: str = ""
     cover_font: Path | None = None
+    authors: tuple[str | None, ...] = ()  # every name printed as the author or copyright holder
 
 
 @dataclass(frozen=True)
@@ -93,7 +94,8 @@ def written_files(session: Session, files_root: Path, build: ProductionBuild) ->
         source="\n".join([version.title, version.subtitle or "",
                           *(rev.content for _, rev in ms.version_chapters(session, version) if rev is not None)]),
         font=family.regular if family else None, cover_words=_cover_words(design),
-        cover_font=family.regular if family else None)
+        cover_font=family.regular if family else None,
+        authors=(design.author, json.loads(build.settings_json).get("copyright_holder")))
 
 
 def made_files(files_root: Path, book: ColoringBook) -> PrintFiles | None:
@@ -110,7 +112,8 @@ def made_files(files_root: Path, book: ColoringBook) -> PrintFiles | None:
                       Path(files_root) / cover["rel_path"], cover["sha256"], (book.title, book.subtitle),
                       source=f"{book.title}\n{book.subtitle or ''}\n{book.author}\n{book.pages_json}\n"
                              f"{book.options_json or ''}",
-                      font=font, cover_words=_cover_words(design), cover_font=font)
+                      font=font, cover_words=_cover_words(design), cover_font=font,
+                      authors=(book.author,))
 
 
 def _made_font(book: ColoringBook) -> Path | None:
@@ -175,8 +178,11 @@ def report_for(session: Session, files: PrintFiles) -> PageReport:
     if kept is not None and _load(session, _REPORT + files.book_id).get("cover") == files.cover_sha:
         return kept
     report = pc.check_interior(files.interior, *files.titles, source=files.source, font_path=files.font)
+    more = pc.check_names(files.titles[0] or "", files.titles[1], files.authors)
     if files.cover_font is not None and (cover := pc.check_cover_words(files.cover_words, files.cover_font)):
-        report = PageReport(report.page_count, (*report.findings, cover), report.version)
+        more.append(cover)
+    if more:
+        report = PageReport(report.page_count, (*more, *report.findings), report.version)
     _save(session, _REPORT + files.book_id, {"interior": files.interior_sha, "cover": files.cover_sha,
                                              "report": report.to_dict()})
     return report

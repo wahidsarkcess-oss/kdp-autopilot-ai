@@ -90,7 +90,7 @@ def test_draft_suits_a_coloring_book(session_factory, root):
         minimum = lst.load_rules(s)
         facts = cp.facts_for(s, book, root)
     data = result.listing
-    assert data.title == "Calm Patterns" and data.author == "Test Author"
+    assert data.title == "Calm Patterns" and data.author == "Ama Mensah"
     assert data.sell_paperback and not data.sell_kindle and data.kindle_price is None
     assert "6 designs" in data.description and "blank back" in data.description and "8.5 x 11" in data.description
     assert "mandala coloring book" in data.keywords and len(data.keywords) <= minimum.keyword_slots
@@ -130,9 +130,9 @@ def test_listing_problems_are_caught(session_factory, root, changes, check_id, w
 
 def test_listing_needs_made_files(session_factory, root):
     with session_scope(session_factory) as s:
-        book = cs.create_book(s, title="Unmade", author="Test Author", styles=["mandala"], designs=2)
+        book = cs.create_book(s, title="Unmade", author="Ama Mensah", styles=["mandala"], designs=2)
         book_id = book.id
-    data = cp.ColoringListingData(title="Unmade", author="Test Author", description="<p>2 designs.</p>")
+    data = cp.ColoringListingData(title="Unmade", author="Ama Mensah", description="<p>2 designs.</p>")
     with session_scope(session_factory) as s, pytest.raises(cp.ColoringKdpError, match="Make the book files"):
         cp.save_listing(s, root, book_id, data)
 
@@ -479,7 +479,7 @@ def test_upgrade_from_v8_keeps_coloring_books_and_adds_the_kdp_tables(tmp_path):
     engine = create_db_engine(db)
     upgrade_database(engine, db, tmp_path / "b0")
     with session_scope(make_session_factory(engine)) as s:
-        cs.create_book(s, title="Kept Book", author="Test Author", styles=["mandala"], designs=2)
+        cs.create_book(s, title="Kept Book", author="Ama Mensah", styles=["mandala"], designs=2)
     engine.dispose()
     con = sqlite3.connect(db)
     make_like_v8(con)

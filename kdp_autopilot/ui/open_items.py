@@ -40,6 +40,8 @@ def _rule(pattern: str, page: str, label: str, here: str = "") -> tuple[re.Patte
 PAGE_CHECK_COVER = r"^Page check, .*(The cover's font|The interior PDF )"
 _WRITTEN_RULES = (
     # What the check of the printed pages stopped. First, because it can quote words from the book.
+    _rule(r"^Page check, no real author name", "cover-studio", "Type the author name in Cover Studio"),
+    _rule(r"^Page check, no real title", "book-factory", "Choose the title in Book Factory"),
     _rule(PAGE_CHECK_COVER, "cover-studio", "Correct it in Cover Studio"),
     _rule(r"^Page check, ", "manuscript-editor", "Correct the text in the Manuscript Editor"),
     # Placeholder text left in a chapter (from the gate, or the report's content policy check). First, because a

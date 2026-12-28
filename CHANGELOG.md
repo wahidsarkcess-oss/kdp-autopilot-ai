@@ -13,9 +13,12 @@ using the app; this file keeps the history.
 - **A page check runs when the files are made** and stops a book with leftover
   notes or placeholders ("[SOURCE NEEDED: ...]"), empty boxes where the font has no
   such character, "Illustration: ..." lines with no picture beside them, or an
-  activity book (tracing, coloring, puzzles, mazes) with nothing to draw on. The
-  open item names the pages, shows them and opens the page that fixes it. A
-  Kindle-only book is not stopped for a character the print font lacks.
+  activity book (tracing, coloring, puzzles, mazes) with nothing to draw on. A
+  book whose author, title or subtitle is still a stand-in ("Your name",
+  "[Author Name]", "Untitled") is stopped too, and such an author name is refused
+  as soon as it is typed. The open item names the pages, shows them and opens the
+  page that fixes it. A Kindle-only book is not stopped for a character the print
+  font lacks.
 - **Old approvals are checked again** each time the app starts, against the rules
   of the version that is running. An approval that no longer holds is cancelled,
   and Publishing Manager says why. Because the printing costs below changed, a

@@ -31,7 +31,7 @@ def _books(ctx, kind):
 def test_owner_makes_a_puzzle_book_from_the_page(env):
     at = ok(AppTest.from_string(PUZZLE_PAGE, default_timeout=180).run())
     widget(at.text_input, "Title").input("Brain Breaks")
-    widget(at.text_input, "Author name (as it should show on the cover)").input("Test Author")
+    widget(at.text_input, "Author name (as it should show on the cover)").input("Ama Mensah")
     widget(at.number_input, "Number of puzzles").set_value(4)
     widget(at.multiselect, "Puzzle types (pick one or more)").select("sudoku")
     widget(at.button, "Make the puzzles").click().run()
@@ -53,7 +53,7 @@ def test_owner_makes_a_puzzle_book_from_the_page(env):
 def test_owner_makes_a_journal_from_the_page(env):
     at = ok(AppTest.from_string(JOURNAL_PAGE, default_timeout=180).run())
     widget(at.text_input, "Title").input("Morning Pages")
-    widget(at.text_input, "Author name (as it should show on the cover)").input("Test Author")
+    widget(at.text_input, "Author name (as it should show on the cover)").input("Ama Mensah")
     widget(at.number_input, "Number of pages").set_value(40)
     widget(at.multiselect, "Page types (pick one or more)").select("gratitude")
     widget(at.button, "Make the pages").click().run()
@@ -69,10 +69,10 @@ def test_owner_makes_a_journal_from_the_page(env):
 def test_kdp_pages_offer_puzzle_books_and_journals(env):
     root = env.settings.resolved_data_dir
     with session_scope(env.session_factory) as s:
-        book = cs.create_book(s, kind="puzzle", title="Brain Breaks", author="Test Author", styles=["maze"],
+        book = cs.create_book(s, kind="puzzle", title="Brain Breaks", author="Ama Mensah", styles=["maze"],
                               level="medium", designs=4, rng=random.Random(3))
         cs.build_files(s, book, root)
-        cs.create_book(s, kind="journal", title="Morning Pages", author="Test Author", styles=["lined"],
+        cs.create_book(s, kind="journal", title="Morning Pages", author="Ama Mensah", styles=["lined"],
                        designs=30, rng=random.Random(3))
     at = run(LISTING)
     which = widget(at.radio, "Which book?")

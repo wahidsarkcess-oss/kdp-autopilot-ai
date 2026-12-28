@@ -76,7 +76,7 @@ def env(tmp_path, monkeypatch):
 
 def make_book(env, n: int = 6, **kwargs) -> str:
     with session_scope(env.session_factory) as s:
-        return wbs.create_from_plan(s, answer(plan(n)), author="Test Author", subject="animals and space",
+        return wbs.create_from_plan(s, answer(plan(n)), author="Ama Mensah", subject="animals and space",
                                     **kwargs).id
 
 
@@ -194,12 +194,12 @@ def test_unsafe_answers_are_refused_and_nothing_is_stored(env):
     with session_scope(env.session_factory) as s:
         with pytest.raises(wbs.WhyError, match="placeholder"):
             wbs.create_from_plan(s, answer(plan(2, answer="Write about [insert animal here] in this space.")),
-                                 author="Test Author")
+                                 author="Ama Mensah")
         with pytest.raises(cs.ColoringError, match="color paper"):
-            wbs.create_from_plan(s, answer(plan(2)), author="Test Author", paper=PaperType.BW_WHITE)
+            wbs.create_from_plan(s, answer(plan(2)), author="Ama Mensah", paper=PaperType.BW_WHITE)
     seed_scored_niche(env.session_factory)
     with session_scope(env.session_factory) as s, pytest.raises(wbs.WhyError, match="refused"):
-        wbs.create_from_plan(s, answer(plan(2, quick_fact=f"{COMPETITOR_AUTHOR} says so.")), author="Test Author")
+        wbs.create_from_plan(s, answer(plan(2, quick_fact=f"{COMPETITOR_AUTHOR} says so.")), author="Ama Mensah")
     with session_scope(env.session_factory) as s:
         assert cs.list_books(s, WHY) == []
 
@@ -434,7 +434,7 @@ def test_the_page_makes_a_book_from_a_pasted_plan_and_checks_facts(env):
     at.text_area(key="wb_answer").set_value(answer(plan(3)))
     _click(at, "wb_create")
     assert any("Type the author name" in e.value for e in at.error)
-    at.text_input(key="wb_author").set_value("Test Author")
+    at.text_input(key="wb_author").set_value("Ama Mensah")
     _click(at, "wb_create")
     assert any("Your Why book has 3 questions" in s.value for s in at.success)
     with session_scope(env.session_factory) as s:

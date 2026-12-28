@@ -32,7 +32,7 @@ from tests.book_data import seed_scored_niche
 from tests.phase_db import make_like_phase5
 from tests.test_book_factory import build_to_briefs, chapter_ids, chapter_text, manual_step, write_all
 
-DESIGN = CoverDesign(title="Synthetic Pond Guide", author="Test Author", back_text="Synthetic back cover text.")
+DESIGN = CoverDesign(title="Synthetic Pond Guide", author="Ama Mensah", back_text="Synthetic back cover text.")
 
 
 @pytest.fixture
@@ -76,7 +76,7 @@ def png(size=(1200, 1800), colour="#2b6f5e") -> bytes:
 def built(session_factory, files_root, project_id):
     version_id = locked_version(session_factory, project_id)
     did = design_id(session_factory, project_id)
-    build_id = build(session_factory, files_root, version_id, did, copyright_holder="Test Author")
+    build_id = build(session_factory, files_root, version_id, did, copyright_holder="Ama Mensah")
     return {"version": version_id, "design": did, "build": build_id}
 
 

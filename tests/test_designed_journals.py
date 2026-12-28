@@ -43,7 +43,7 @@ PLAN = {"months": 1, "weeks": 2, "front": ["welcome", "about_me"], "month_start"
 
 
 def journal(s, **overrides):
-    values = dict(preset="new_nurse", title="Shift by Shift", author="Test Author", plan=PLAN,
+    values = dict(preset="new_nurse", title="Shift by Shift", author="Ama Mensah", plan=PLAN,
                   paper=PaperType.BW_WHITE, rng=random.Random(5))
     values.update(overrides)
     return dj.create(s, **values)
@@ -270,7 +270,7 @@ def test_covers_keep_the_barcode_corner_clear(tmp_path, ground):
     geometry = cover_geometry(spec, trim, 108, PaperType.STANDARD_COLOR_WHITE)
     look = dc.CoverLook(themes.get_theme("bluebell"), "corners", ground, 7)
     design = CoverDesign(title="A Rather Long Title for a Journal About Quiet Days", subtitle="With a subtitle too",
-                         author="Test Author", back_text="One line.\nAnother line.")
+                         author="Ama Mensah", back_text="One line.\nAnother line.")
     result = dc.render_full_cover(tmp_path / "c.pdf", look, design, spec, geometry)
     assert result.back_text_complete and result.dpi >= 300
     page = PdfReader(tmp_path / "c.pdf").pages[0]
@@ -442,7 +442,7 @@ def test_owner_makes_a_designed_journal_from_the_page(env):  # noqa: F811
     assert widget(at.text_input, "Journal title").value == "Caring Days"
     widget(at.button, "Make this journal").click().run()
     assert any("author name is required" in e.value for e in at.error)
-    widget(at.text_input, "Author name on the cover").input("Test Author")
+    widget(at.text_input, "Author name on the cover").input("Ama Mensah")
     widget(at.button, "Make this journal").click().run()
     ok(at)
     assert any("114-page journal" in s.value for s in at.success)
