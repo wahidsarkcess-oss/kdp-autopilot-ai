@@ -51,7 +51,8 @@ def cancelled_note(approval) -> None:
     if approval is not None:
         reason = approval.invalidation_reason
         if found := list(dict.fromkeys(re.findall(r"Page check, ([^(:]+?)(?: \(pages? [^)]*\))?:", reason))):
-            reason = "the page check found " + " and ".join([", ".join(found[:-1]), found[-1]] if found[1:] else found) + ". The details are below."
+            listed = " and ".join([", ".join(found[:-1]), found[-1]] if found[1:] else found)
+            reason = f"the page check found {listed}. The details are below."
         when = f"{approval.approved_at:%B} {approval.approved_at.day}, {approval.approved_at.year}"
         st.warning(f"The app cancelled your approval of {when}: {theme.no_images(reason)}")
 
