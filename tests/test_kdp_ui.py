@@ -137,15 +137,16 @@ def test_publishing_manager_approve_then_record_kdp_steps(env):
     assert "kdp.amazon.com" in texts(at)
     press(at, "Prepare the approved package (zip)")
     assert any(d.label == "Download the approved package" for d in at.get("download_button"))
-    press(at, "I am starting the upload on KDP")
-    assert kf.status(env.session_factory, book["project"]) == S.SUBMISSION_IN_PROGRESS
-    press(at, "I submitted it on KDP")
-    assert any("checklist" in e.value for e in at.error)
+    submit(at, "I submitted it on KDP")
+    assert any("checklist" in e.value for e in at.error)  # nothing is ticked yet
+    boxes = [box for box in at.checkbox if box.key and box.key.startswith("pm_ck_")]
+    boxes[0].check()
+    submit(at, "Save my ticks for later")
+    assert "Your ticks are saved." in texts(at)
     for box in at.checkbox:
         if box.key and box.key.startswith("pm_ck_"):
             box.check()
-    submit(at, "Save checklist")
-    press(at, "I submitted it on KDP")
+    submit(at, "I submitted it on KDP")
     assert kf.status(env.session_factory, book["project"]) == S.SUBMITTED
     widget(at.text_input, "ASIN (10 letters or digits, from KDP's bookshelf)").set_value("B0SYNTH001")
     submit(at, "Save ASIN")

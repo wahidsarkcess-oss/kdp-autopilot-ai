@@ -29,7 +29,7 @@ from kdp_autopilot.services import owner_auth as auth
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui.pages import STATUS_BADGE
 from kdp_autopilot.ui.research_pages import _flash, _validation_message
-from kdp_autopilot.ui import open_items, page_look_panel, theme
+from kdp_autopilot.ui import kdp_upload_panel, open_items, page_look_panel, theme
 
 WRITTEN, COLORING, PUZZLE, JOURNAL, WHY = "written", "coloring", "puzzle", "journal", "why"
 MADE_KINDS = (COLORING, PUZZLE, JOURNAL, *PAGE_KINDS)
@@ -292,7 +292,6 @@ def render_coloring_publishing(ctx: AppContext, signed_in: bool, kind: str = COL
         page_look_panel.cancelled_note(cp.cancelled_approval(session, book_id))
         info = None if approval is None else {"id": approval.id, "at": approval.approved_at,
                                               "fingerprint": approval.fingerprint}
-        listing = cp.approved_listing_data(session, approval)
         snapshot = None if approval is None else json_snapshot(session, approval)
         snap = cp.current_items(session, book_id, root) if status in cp.PRE_APPROVAL else None
         actions = cp.available_actions(session, book_id)
@@ -313,8 +312,8 @@ def render_coloring_publishing(ctx: AppContext, signed_in: bool, kind: str = COL
     if status == PublicationStatus.READY_FOR_APPROVAL and snap is not None and not snap.problems:
         _approval_form(ctx, book_id, snap, signed_in, kind)
     if info:
-        _approved(ctx, book_id, info, listing, snapshot, ticks, signed_in, status, kind)
-    _actions(ctx, book_id, [a for a in actions if a != "approve"], signed_in)
+        _approved(ctx, book_id, info, snapshot, ticks, signed_in, status, kind)
+    _actions(ctx, book_id, [a for a in actions if a not in ("approve", *kdp_upload_panel.IN_PANEL)], signed_in)
     if status in cp.ASIN_STATUSES:
         _asin_form(ctx, book_id, signed_in)
     if record:
@@ -362,62 +361,29 @@ def _approval_form(ctx: AppContext, book_id: str, snap, signed_in: bool, kind: s
         st.error(str(exc))
         return
     cloud_sync.save_soon()  # online, the approval is saved within seconds
-    _flash(f"Approved (approval {number}). Download the package and follow the checklist.")
+    _flash(f"Approved (approval {number}). Next, put it on KDP with the steps below.")
 
 
-def _approved(ctx, book_id, info, listing, snapshot, ticks, signed_in, status, kind=COLORING) -> None:
-    st.subheader("Approved package")
-    st.markdown(f"Approval {info['id']} at {info['at']:%Y-%m-%d %H:%M} UTC · fingerprint `{info['fingerprint'][:16]}`. "
-                "If the pages, cover, details, files or listing change, this approval is cancelled automatically.")
-    key = f"pmc_pkg_{info['id']}"
-    if st.button("Prepare the approved package (zip)", key="pmc_prepare"):
-        try:
-            with session_scope(ctx.session_factory) as session:
-                st.session_state[key] = cp.export_package(session, book_id, ctx.settings.resolved_data_dir)
-        except (cp.ColoringKdpError, cs.ColoringError) as exc:
-            st.error(str(exc))
-    if key in st.session_state:
-        name, data = st.session_state[key]
-        st.download_button("Download the approved package", data, file_name=name, mime="application/zip",
-                           key="pmc_download")
-    _kdp_form(listing, snapshot)
-    with st.expander("Guided KDP steps", expanded=False):
-        st.markdown("\n".join(f"{i}. {s}" for i, s in enumerate(cp.guided_steps(listing, snapshot), 1)))
-    st.markdown(f"Official KDP website (open it yourself): [{cp.KDP_URL}]({cp.KDP_URL})")
-    if status not in (PublicationStatus.OWNER_APPROVED, PublicationStatus.SUBMISSION_IN_PROGRESS):
-        return
-    st.markdown("**Publishing checklist** (tick each item yourself)")
-    with st.form("pmc_checklist"):
-        new = {k: st.checkbox(label, ticks.get(k, False), key=f"pmc_ck_{k}") for k, label in
-               cp.checklist_items(kind=kind, bleed=bool((snapshot or {}).get("paperback", {}).get("bleed")))}
-        save = st.form_submit_button("Save checklist", disabled=not signed_in)
-    if save:
-        try:
-            with session_scope(ctx.session_factory) as session:
-                cp.save_checklist(session, book_id, new, _token())
-        except (cp.ColoringKdpError, auth.AuthError) as exc:
-            st.error(str(exc))
-        else:
-            _flash("Checklist saved.")
-
-
-def _kdp_form(listing, snapshot) -> None:
-    """The approved details in the order of KDP's paperback form, each in a box with a copy button."""
-    fields = cp.kdp_form_fields(listing, snapshot)
-    if not fields:
-        return
-    st.markdown("**Enter on KDP**")
-    st.caption("Open KDP in another tab (create a new paperback). Then copy each value below and paste it in the "
-               "box of the same name. On a phone, tap a box first: its copy button shows at the top right.")
-    section = None
-    for field in fields:
-        if field.section != section:
-            section = field.section
-            st.markdown(f"*{section}*")
-        st.caption(field.label)
-        st.code(field.value, language=None, wrap_lines=True)
-        if field.hint:
-            st.caption(field.hint)
+def _approved(ctx, book_id, info, snapshot, ticks, signed_in, status, kind=COLORING) -> None:
+    st.markdown(f"**Approved** on {info['at']:%Y-%m-%d %H:%M} UTC. If the pages, cover, details, files or listing "
+                "change, this approval is cancelled automatically.")
+    kdp_upload_panel.render(
+        ctx, book_id, service=cp, approval_id=info["id"], status=status, signed_in=signed_in, ticks=ticks, key="pmc",
+        checklist=cp.checklist_items(kind=kind, bleed=bool((snapshot or {}).get("paperback", {}).get("bleed"))))
+    with st.expander("On a computer: everything in one ZIP"):
+        key = f"pmc_pkg_{info['id']}"
+        st.caption(f"The files, details, KDP steps and file hashes of approval {info['id']} "
+                   f"(fingerprint `{info['fingerprint'][:16]}`).")
+        if st.button("Prepare the approved package (zip)", key="pmc_prepare"):
+            try:
+                with session_scope(ctx.session_factory) as session:
+                    st.session_state[key] = cp.export_package(session, book_id, ctx.settings.resolved_data_dir)
+            except (cp.ColoringKdpError, cs.ColoringError) as exc:
+                st.error(str(exc))
+        if key in st.session_state:
+            name, data = st.session_state[key]
+            st.download_button("Download the approved package", data, file_name=name, mime="application/zip",
+                               key="pmc_download")
 
 
 def _actions(ctx: AppContext, book_id: str, actions: list[str], signed_in: bool) -> None:

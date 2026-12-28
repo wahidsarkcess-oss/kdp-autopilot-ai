@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.24.0.** All eight phases of the build specification are built,
+> **Status: v0.25.0.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -231,10 +231,9 @@ or account is needed, and it works on any computer.
 6. **Approve and publish.** Press **Next: approve it in Publishing Manager**
    under the saved listing (or open **Publishing Manager** and choose
    **Coloring book**) and sign in as the owner. Look at the cover and every
-   printed page, 12 at a time, then re-enter your password to approve. Download
-   the approved package (interior PDF, cover PDF, front cover picture,
-   description, listing details and the KDP steps), tick the checklist and
-   record what happened on KDP: submitted, published with its ASIN, or
+   printed page, 12 at a time, then re-enter your password to approve. Then
+   follow **Put it on KDP** on the same page (see "From your phone to KDP"
+   below) and record what happened: submitted, published with its ASIN, or
    rejected. A coloring book is a paperback only. The steps say to leave KDP's
    low-content box unticked (KDP's help says coloring books are generally not
    low-content, which also keeps the free ISBN) and how to answer KDP's AI
@@ -242,11 +241,7 @@ or account is needed, and it works on any computer.
    image tool, but you give the answer yourself. If you redraw a page, change
    the cover or details, make the files again, save a new listing, or a file
    changes on disk, the approval is cancelled and you approve again. The app
-   never uploads anything to KDP. Once approved, **Enter on KDP** lists every
-   box of KDP's paperback form in KDP's order (title, subtitle, author first
-   and last name, description, each keyword and category, trim size, files,
-   AI answers, price), each with a copy button: copy one, paste it on KDP,
-   take the next. On a phone, tap a box first to show its copy button.
+   never uploads anything to KDP.
 7. **Make the next book.** On the book's page, **Make another like this**
    starts the next book of a series: the same styles, detail level, author,
    paper, cover colors and back text, with every design new. The title is
@@ -647,8 +642,33 @@ positives and misses that were fixed can't quietly return.
    in, re-enter the password and approve. If the book isn't ready yet, the
    page lists what is left, each item with a button that opens the page that
    fixes it, on the same book.
-5. Download the approved package, open KDP yourself and follow the steps, tick
-   the checklist, and record each status change and ASIN here.
+5. Follow **Put it on KDP** on the same page, then record each status change and
+   ASIN here.
+
+### From your phone to KDP
+
+After you approve a book, of any kind, Publishing Manager shows **Put it on
+KDP**. It stays only while the approval holds.
+
+1. **Save the files.** One button for each file KDP needs: the inside pages and
+   the cover as PDF, and for a Kindle eBook the EPUB and its cover. Each name
+   starts with the book's title. Every file is compared with the one you
+   approved before you can save it.
+2. **Copy the details.** Three tabs in the order of KDP's own pages: Details,
+   Content and Pricing. A text box on KDP has a **Copy** button here. A list or
+   tick box on KDP shows what to pick. Lines marked **Your answer** are
+   questions only you can answer, such as publishing rights, AI content,
+   the low-content box and KDP Select: the app shows what it has on record and never
+   tells you what to declare. What you copied stays marked on that phone.
+3. **Tell the app when it's submitted.** Tick the checklist and press **I
+   submitted it on KDP**.
+4. **Pictures for the book's Amazon page.** One wide picture (1940 x 600) and up
+   to three squares (600 x 600) of inside pages, for KDP's A+ Content. The app
+   picks pages that look different, and you can change them. They matter most
+   for a journal without an ISBN, because Amazon shows no sample of it. A+
+   Content can be added once the book is live.
+
+A ZIP with everything is still there for use on a computer.
 
 ### Using Sales Analytics
 
@@ -1036,6 +1056,11 @@ kdp_autopilot/
   services/publishing.py     Approval, invalidation, statuses, checklist, ASINs, export
   owner_cli.py               Set or reset the owner password from the terminal
   ui/kdp_pages.py            KDP Listing Builder, Publishing Manager
+  listing/kdp_sheet.py       What to enter on KDP, box by box, for every kind of book
+  services/kdp_upload.py     The approved files one by one, and "I submitted it"
+  production/listing_pictures.py  Pictures of inside pages for the book's Amazon page
+  ui/kdp_upload_panel.py     "Put it on KDP" in Publishing Manager
+  ui/copy_sheet.py           The list with one-tap copy buttons
   analytics/values.py        Numbers, money in micro-units, dates, marketplaces, ASIN/ISBN
   analytics/kdp_reports.py   KDP report CSV reading, line keys for duplicate detection
   analytics/royalties.py     Royalty recalculation, KENP royalty, known/unknown sums
@@ -1086,7 +1111,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (1,647 tests at v0.24.0).
+v0.13.0 and the online mode of v0.14.0 are built and tested (1,667 tests at v0.25.0).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.

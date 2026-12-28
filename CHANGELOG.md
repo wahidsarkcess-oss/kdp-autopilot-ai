@@ -3,6 +3,28 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.25.0: put a book on KDP from your phone
+
+- **Publishing Manager has one new part after you approve, "Put it on KDP"**, the
+  same for every kind of book. It replaces the ZIP with a technical file (written
+  books) and the boxes that needed two taps on a phone (all other books). The ZIP
+  is still there for a computer.
+- **A button for each file**, with the book's title in its name. Each file is
+  compared with the one you approved before you can save it.
+- **Every detail in the order of KDP's own pages**, compared with KDP's help pages
+  in December 2026, each with a one-tap Copy button. New on the list: publishing
+  rights, the sexually explicit question, publication and release date,
+  territories, Expanded Distribution, cover finish, barcode, and for Kindle
+  eBooks DRM, KDP Select and the royalty plan. What you copied stays marked on
+  your phone after you go to KDP and back.
+- **Questions only you can answer are marked "Your answer".** The app shows what
+  you recorded and what KDP's help says, and no longer tells you what to tick.
+- **Pictures of inside pages for the book's Amazon page** (A+ Content), in the
+  sizes KDP's help gives: one wide and up to three square. You can choose the
+  pages.
+- **"I submitted it on KDP" is one step** with the checklist. The separate "I am
+  starting the upload" button is gone.
+
 ## v0.24.0: look at every page before approving
 
 - **Publishing Manager shows the printed pages before you approve**, for every

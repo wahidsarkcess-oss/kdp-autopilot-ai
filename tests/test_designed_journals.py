@@ -31,6 +31,7 @@ from kdp_autopilot.research.feasibility import feasibility_hints
 from kdp_autopilot.services import coloring as cs
 from kdp_autopilot.services import coloring_publishing as cp
 from kdp_autopilot.services import designed_journals as dj
+from kdp_autopilot.services import kdp_upload as ku
 from tests import kdp_flow as kf
 from tests.test_coloring_ui import env, ok, widget  # noqa: F401  (env is a fixture)
 from tests.test_kdp_ui import LISTING, run, texts
@@ -407,12 +408,11 @@ def test_designed_journal_is_approved_and_packaged_with_bleed(session_factory, s
         cp.approve(s, book_id, token, root, note="Fine.")
         assert cp.status_of(s, book_id) == PublicationStatus.OWNER_APPROVED
         _, package = cp.export_package(s, book_id, root)
-        snapshot = json.loads(cp.latest_listing(s, book_id).snapshot_json)
-        fields = {f.label: f.value for f in cp.kdp_form_fields(data, snapshot)}
+        sheet = ku.sheets(s, book_id)[0]
     with zipfile.ZipFile(io.BytesIO(package)) as zf:
         steps = zf.read("KDP-STEPS.md").decode()
     assert "Bleed (PDF only)" in steps and "No bleed" not in steps and "Claude" in steps
-    assert fields["Bleed"] == "Bleed (PDF only)" and fields["Low-content book"] == "Tick it"
+    assert sheet.line("bleed").value == "Bleed (PDF only)" and "journals" in sheet.line("low-content").value
     assert "with bleed" in dict(cp.checklist_items(kind=JOURNAL, bleed=True))["paper_content"]
     with session_scope(session_factory) as s:  # a changed plan takes the approval away
         dj.set_plan(s, cs.get_book(s, book_id), {**PLAN, "notes": 4})

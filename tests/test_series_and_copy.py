@@ -1,4 +1,4 @@
-""""Make another like this" (the next book of a series) and the copy-ready KDP form fields (synthetic data)."""
+""""Make another like this" (the next book of a series). Synthetic data; the KDP sheet is in test_kdp_upload.py."""
 
 from __future__ import annotations
 
@@ -6,20 +6,16 @@ import random
 
 import pytest
 from sqlalchemy import select
-from streamlit.testing.v1 import AppTest
 
 from kdp_autopilot.db.models import AuditLog, UserSetting
 from kdp_autopilot.db.session import session_scope
-from kdp_autopilot.domain.enums import AIDisclosure, PaperType
-from kdp_autopilot.listing.coloring import ColoringListingData
+from kdp_autopilot.domain.enums import PaperType
 from kdp_autopilot.makers.kinds import JOURNAL, PUZZLE
 from kdp_autopilot.services import coloring as cs
 from kdp_autopilot.services import coloring_publishing as cp
 from tests import coloring_flow as cf
-from tests import kdp_flow as kf
-from tests.test_kdp_ui import MANAGER, env, run, texts  # noqa: F401  (env is a fixture)
+from tests.test_kdp_ui import env, run  # noqa: F401  (env is a fixture)
 from tests.test_quality_ui import widget
-from tests.page_flow import look_through
 
 
 # --- titles -----------------------------------------------------------------------------------------------------
@@ -158,77 +154,6 @@ def test_a_book_without_an_earlier_listing_gets_the_usual_draft(env):
         cs.build_files(s, new, root)
         draft = cp.draft_for(s, new.id, root)
     assert not any("come from" in n for n in draft.notes)
-
-
-# --- the KDP form, ready to copy --------------------------------------------------------------------------------
-
-def _listing(**changes) -> ColoringListingData:
-    base = dict(title="Calm Patterns", subtitle="Relaxing designs", author="Mary Ann Smith",
-                description="<p>30 designs &amp; more.</p><p><b>Inside:</b></p><ul><li>Big shapes</li>"
-                            "<li>One per page</li></ul>",
-                keywords=["calm", "", "mandala"], categories=["Crafts > Coloring"], paperback_price=7.99,
-                sell_kindle=False, ai_text=AIDisclosure.NONE, ai_images=AIDisclosure.NONE)
-    base.update(changes)
-    return ColoringListingData(**base)
-
-
-SNAPSHOT = {"book_kind": "coloring_book", "paperback": {"trim": "8.5x11", "paper": "BW_WHITE", "pages": 64}}
-
-
-def test_kdp_fields_follow_the_form_and_hold_the_approved_values():
-    fields = cp.kdp_form_fields(_listing(), SNAPSHOT)
-    labels = [f.label for f in fields]
-    assert labels[:7] == ["Language", "Book title", "Subtitle", "Author: first name", "Author: last name",
-                          "Description (plain text)", "Description (with formatting tags)"]
-    value = {f.label: f.value for f in fields}
-    assert (value["Author: first name"], value["Author: last name"]) == ("Mary Ann", "Smith")
-    assert value["Description (plain text)"] == "30 designs & more.\nInside:\n• Big shapes\n• One per page"
-    assert value["Keyword 1"] == "calm" and value["Keyword 2"] == "mandala" and "Keyword 3" not in value
-    assert value["Category 1"] == "Crafts > Coloring"
-    assert value["Trim size"] == "8.5 x 11 in" and value["Bleed"] == "No bleed"
-    assert value["Manuscript"] == "paperback-interior.pdf (64 pages)"
-    assert value["Low-content book"] == "Leave unticked" and value["List price (USD)"] == "7.99"
-    sections = list(dict.fromkeys(f.section for f in fields))
-    assert sections == ["1. Paperback details", "2. Paperback content", "3. Rights and pricing"]
-    assert all(f.value for f in fields)  # empty boxes are left out
-
-
-def test_kdp_fields_for_a_journal_and_edge_cases():
-    journal = {**SNAPSHOT, "book_kind": "journal_book"} if "journal_book" in cp.KIND_OF_BOOK_KIND else None
-    if journal:
-        value = {f.label: f.value for f in cp.kdp_form_fields(_listing(), journal)}
-        assert value["Low-content book"] == "Tick it"
-    assert cp.kdp_form_fields(None, SNAPSHOT) == []
-    assert cp.split_author("Prince") == ("Prince", "") and cp.split_author("") == ("", "")
-    value = {f.label: f.value for f in cp.kdp_form_fields(_listing(subtitle=None, paperback_isbn="9780306406157"),
-                                                         SNAPSHOT)}
-    assert "Subtitle" not in value and value["ISBN"] == "9780306406157"
-
-
-def test_publishing_manager_shows_the_fields_to_copy_after_approval(env):
-    root = env.settings.resolved_data_dir
-    book = cf.ready_book(env.session_factory, root)
-    token = kf.owner_token(env.session_factory)
-    look_through(env.session_factory, root, book["book"], token)
-    kf.fresh(env.session_factory, token)
-    with session_scope(env.session_factory) as s:
-        cp.approve(s, book["book"], token, root)
-    at = AppTest.from_string(MANAGER, default_timeout=120)
-    from kdp_autopilot.ui.kdp_pages import TOKEN_KEY
-    at.session_state[TOKEN_KEY] = token
-    at.run()
-    assert not at.exception, at.exception
-    assert "Enter on KDP" in texts(at)
-    boxes = [c.value for c in at.code]
-    assert "Calm Patterns" in boxes and "No bleed" in boxes
-    assert any(b.startswith("4 designs to color") for b in boxes)  # the plain-text description
-
-
-def test_fields_to_copy_are_not_shown_before_approval(env):
-    root = env.settings.resolved_data_dir
-    cf.ready_book(env.session_factory, root)
-    at = run(MANAGER)
-    assert "Enter on KDP" not in texts(at) and not at.code
 
 
 # --- the button on the book pages -------------------------------------------------------------------------------

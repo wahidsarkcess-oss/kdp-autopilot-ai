@@ -35,7 +35,7 @@ from kdp_autopilot.services import publishing as pub
 from kdp_autopilot.services import rules_age as ra
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui import coloring_kdp_pages as ckp
-from kdp_autopilot.ui import open_items, page_look_panel
+from kdp_autopilot.ui import kdp_upload_panel, open_items, page_look_panel
 from kdp_autopilot.ui.pages import STATUS_BADGE
 from kdp_autopilot.ui.research_pages import _flash, _show_flash, _validation_message
 from kdp_autopilot.ui.rules_panel import rules_freshness
@@ -427,7 +427,7 @@ def render_publishing_manager(ctx: AppContext) -> None:
         _approval_form(ctx, project_id, snap, signed_in)
     if approval_info:
         _approved(ctx, project_id, approval_info, listing, ticks, signed_in, status)
-    _actions(ctx, project_id, [a for a in actions if a != "approve"], signed_in)
+    _actions(ctx, project_id, [a for a in actions if a not in ("approve", *kdp_upload_panel.IN_PANEL)], signed_in)
     if status in pub.ASIN_STATUSES:
         _asin_form(ctx, project_id, signed_in)
     if pubs:
@@ -478,42 +478,28 @@ def _approval_form(ctx: AppContext, project_id: str, snap, signed_in: bool) -> N
         st.error(str(exc))
         return
     cloud_sync.save_soon()  # online, the approval is saved within seconds
-    _flash(f"Approved (approval {number}). Download the package and follow the checklist.")
+    _flash(f"Approved (approval {number}). Next, put it on KDP with the steps below.")
 
 
 def _approved(ctx, project_id, info, listing, ticks, signed_in, status) -> None:
-    st.subheader("Approved package")
-    st.markdown(f"Approval {info['id']} at {info['at']:%Y-%m-%d %H:%M} UTC · fingerprint `{info['fingerprint'][:16]}`. "
-                "If any approved file or detail changes, this approval is cancelled automatically.")
-    key = f"pm_pkg_{info['id']}"
-    if st.button("Prepare the approved package (zip)", key="pm_prepare"):
-        try:
-            with session_scope(ctx.session_factory) as session:
-                st.session_state[key] = pub.export_package(session, project_id, ctx.settings.resolved_data_dir)
-        except (pub.PublishingError, pub.prod.ProductionError, lst.ListingError) as exc:
-            st.error(str(exc))
-    if key in st.session_state:
-        name, data = st.session_state[key]
-        st.download_button("Download the approved package", data, file_name=name, mime="application/zip",
-                           key="pm_download")
-    st.markdown("**Guided KDP steps**")
-    st.markdown("\n".join(f"{i}. {s}" for i, s in enumerate(pub.guided_steps(listing), 1)))
-    st.markdown(f"Official KDP website (open it yourself): [{pub.KDP_URL}]({pub.KDP_URL})")
-    if status not in (PublicationStatus.OWNER_APPROVED, PublicationStatus.SUBMISSION_IN_PROGRESS):
-        return
-    st.markdown("**Publishing checklist** (tick each item yourself)")
-    with st.form("pm_checklist"):
-        new = {k: st.checkbox(label, ticks.get(k, False), key=f"pm_ck_{k}") for k, label in
-               pub.checklist_items(listing)}
-        save = st.form_submit_button("Save checklist", disabled=not signed_in)
-    if save:
-        try:
-            with session_scope(ctx.session_factory) as session:
-                pub.save_checklist(session, project_id, new, _token())
-        except (pub.PublishingError, auth.AuthError) as exc:
-            st.error(str(exc))
-        else:
-            _flash("Checklist saved.")
+    st.markdown(f"**Approved** on {info['at']:%Y-%m-%d %H:%M} UTC. If any approved file or detail changes, this "
+                "approval is cancelled automatically.")
+    kdp_upload_panel.render(ctx, project_id, service=pub, approval_id=info["id"], status=status, signed_in=signed_in,
+                            ticks=ticks, key="pm", checklist=pub.checklist_items(listing))
+    with st.expander("On a computer: everything in one ZIP"):
+        key = f"pm_pkg_{info['id']}"
+        st.caption(f"The files, details, reports, KDP steps and file hashes of approval {info['id']} "
+                   f"(fingerprint `{info['fingerprint'][:16]}`).")
+        if st.button("Prepare the approved package (zip)", key="pm_prepare"):
+            try:
+                with session_scope(ctx.session_factory) as session:
+                    st.session_state[key] = pub.export_package(session, project_id, ctx.settings.resolved_data_dir)
+            except (pub.PublishingError, pub.prod.ProductionError, lst.ListingError) as exc:
+                st.error(str(exc))
+        if key in st.session_state:
+            name, data = st.session_state[key]
+            st.download_button("Download the approved package", data, file_name=name, mime="application/zip",
+                               key="pm_download")
 
 
 def _actions(ctx: AppContext, project_id: str, actions: list[str], signed_in: bool) -> None:
