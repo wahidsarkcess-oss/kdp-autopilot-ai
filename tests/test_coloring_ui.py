@@ -54,7 +54,7 @@ def test_owner_makes_a_coloring_book_from_the_page(env):
 
     # A form sends its values together when its button is pressed.
     widget(at.text_input, "Title").input("Calm Patterns")
-    widget(at.text_input, "Author name (as it should show on the cover)").input("Test Author")
+    widget(at.text_input, "Author name (as it should show on the cover)").input("Ama Mensah")
     widget(at.number_input, "Number of designs").set_value(4)
     widget(at.multiselect, "Pattern styles (pick one or more)").select("quilt")
     widget(at.button, "Draw the pages").click().run()

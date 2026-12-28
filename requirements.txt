@@ -15,6 +15,7 @@ python-docx>=1.1,<2        # editable DOCX manuscript (MIT)
 reportlab>=4.1,<6          # interior, cover and report PDFs (BSD)
 EbookLib>=0.18,<1          # Kindle EPUB (AGPL-3.0; free and open source)
 pypdf>=4.2,<8              # reads the generated PDFs back for formatting checks (BSD-3-Clause)
+pypdfium2>=4.30,<6         # pictures of the finished PDF pages, to look at before approving (BSD-3-Clause / Apache-2.0)
 # Phase 7 business analytics charts (offline, no account, no API key).
 plotly>=5.20,<8            # dashboard charts (MIT)
 # Coloring book maker (offline). Both are already installed with scikit-learn; listed because the

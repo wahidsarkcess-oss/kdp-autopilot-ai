@@ -244,12 +244,13 @@ def snapshot_for(session: Session, version: ManuscriptVersion, ctx: ListingConte
     b = ctx.build
     pricing: dict = {}
     if b is not None:
-        pricing["paperback_printing_cost"] = printing_cost(rules, b.paper, b.page_count)
-        pricing["paperback_minimum_price"] = minimum_paperback_price(rules, b.paper, b.page_count)
+        pricing["paperback_printing_cost"] = printing_cost(rules, b.paper, b.page_count, b.trim_key)
+        pricing["paperback_minimum_price"] = minimum_paperback_price(rules, b.paper, b.page_count,
+                                                                    b.trim_key)
         pricing["kindle_delivery_cost"] = kindle_delivery_cost(rules, b.epub_size_bytes)
         if data.paperback_price:
             pricing["paperback_royalty_estimate"] = paperback_royalty(rules, data.paperback_price, b.paper,
-                                                                      b.page_count)
+                                                                      b.page_count, b.trim_key)
         if data.kindle_price:
             pricing["kindle_royalty_estimate"] = kindle_royalty(rules, data.kindle_price,
                                                                 data.kindle_royalty_plan.value == "70",

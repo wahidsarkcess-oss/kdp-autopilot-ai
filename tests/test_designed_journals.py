@@ -35,6 +35,7 @@ from tests import kdp_flow as kf
 from tests.test_coloring_ui import env, ok, widget  # noqa: F401  (env is a fixture)
 from tests.test_kdp_ui import LISTING, run, texts
 from tests.test_maker_ui import JOURNAL_PAGE
+from tests.page_flow import look_through
 
 PLAN = {"months": 1, "weeks": 2, "front": ["welcome", "about_me"], "month_start": ["month_overview", "mood_tracker"],
         "week": ["weekly_reflection", "weekly_checkin"], "daily": "shift_log", "days": 5, "month_end": ["month_review"],
@@ -42,7 +43,7 @@ PLAN = {"months": 1, "weeks": 2, "front": ["welcome", "about_me"], "month_start"
 
 
 def journal(s, **overrides):
-    values = dict(preset="new_nurse", title="Shift by Shift", author="Test Author", plan=PLAN,
+    values = dict(preset="new_nurse", title="Shift by Shift", author="Ama Mensah", plan=PLAN,
                   paper=PaperType.BW_WHITE, rng=random.Random(5))
     values.update(overrides)
     return dj.create(s, **values)
@@ -269,7 +270,7 @@ def test_covers_keep_the_barcode_corner_clear(tmp_path, ground):
     geometry = cover_geometry(spec, trim, 108, PaperType.STANDARD_COLOR_WHITE)
     look = dc.CoverLook(themes.get_theme("bluebell"), "corners", ground, 7)
     design = CoverDesign(title="A Rather Long Title for a Journal About Quiet Days", subtitle="With a subtitle too",
-                         author="Test Author", back_text="One line.\nAnother line.")
+                         author="Ama Mensah", back_text="One line.\nAnother line.")
     result = dc.render_full_cover(tmp_path / "c.pdf", look, design, spec, geometry)
     assert result.back_text_complete and result.dpi >= 300
     page = PdfReader(tmp_path / "c.pdf").pages[0]
@@ -400,6 +401,7 @@ def test_designed_journal_is_approved_and_packaged_with_bleed(session_factory, s
             "ai_checklist": {k: True for k, _ in ai_items(listing.ai_text, listing.ai_images)}})
         cp.save_listing(s, root, book_id, data)
     token = kf.owner_token(session_factory)
+    look_through(session_factory, root, book_id, token)
     kf.fresh(session_factory, token)
     with session_scope(session_factory) as s:
         cp.approve(s, book_id, token, root, note="Fine.")
@@ -440,7 +442,7 @@ def test_owner_makes_a_designed_journal_from_the_page(env):  # noqa: F811
     assert widget(at.text_input, "Journal title").value == "Caring Days"
     widget(at.button, "Make this journal").click().run()
     assert any("author name is required" in e.value for e in at.error)
-    widget(at.text_input, "Author name on the cover").input("Test Author")
+    widget(at.text_input, "Author name on the cover").input("Ama Mensah")
     widget(at.button, "Make this journal").click().run()
     ok(at)
     assert any("114-page journal" in s.value for s in at.success)

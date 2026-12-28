@@ -37,7 +37,7 @@ from kdp_autopilot.db.models import (
     UserSetting,
 )
 from kdp_autopilot.domain.enums import AssetKind, CheckStatus, PaperType, QualityCategory
-from kdp_autopilot.factory.guards import find_placeholders
+from kdp_autopilot.factory.guards import find_placeholders, is_stand_in
 from kdp_autopilot.files import UploadError, sanitize_filename
 from kdp_autopilot.production.book import BookChapter, BookContent, copyright_lines
 from kdp_autopilot.production.cover import CoverDesign, design_warnings, front_cover_files, render_full_cover
@@ -249,6 +249,8 @@ def save_cover_design(session: Session, project_id: str, design: CoverDesign, *,
     _project(session, project_id)
     if design.font_key not in {f.key for f in available_families()}:
         raise ProductionError("That font is not available on this computer.")
+    if is_stand_in(design.author):
+        raise ProductionError(f'"{design.author}" would be printed on the cover. Type your own name or a pen name.')
     if background_asset_id is not None:
         asset = session.get(Asset, background_asset_id)
         if asset is None or asset.project_id != project_id or asset.kind != AssetKind.COVER_IMAGE_UPLOAD:
@@ -332,6 +334,9 @@ def build_production_files(session: Session, files_root: Path, version_id: int, 
     if found := find_placeholders(f"{options.copyright_holder or ''}\n{options.copyright_extra}"):
         raise ProductionError("The copyright page lines still have a placeholder: " + ", ".join(found[:3]) +
                               ". Type the real ISBN, year or name, or leave that line out.")
+    if is_stand_in(options.copyright_holder):
+        raise ProductionError(f'"{options.copyright_holder}" would be printed as the copyright holder. Type the real '
+                              "name, or leave the box empty to use the author's name.")
     design = design_model(design_row)
     background = design_background(session, files_root, design_row)
     content = book_content(session, version, design, options, f"urn:uuid:{uuid.uuid4()}")
@@ -420,6 +425,10 @@ def build_production_files(session: Session, files_root: Path, version_id: int, 
                           "pages": build.page_count, "trim": trim.key, "paper": options.paper.value,
                           "formatting": worst.value,
                           "files": {role.value: stored[role].sha256 for role in BUILD_ROLES}})
+    from kdp_autopilot.services import page_look  # imported here: it reads this module's records
+
+    session.refresh(build)
+    page_look.check_written(session, files_root, build)
     return build
 
 

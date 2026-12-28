@@ -27,6 +27,7 @@ from kdp_autopilot.production.cover import CoverDesign, design_warnings, preview
 from kdp_autopilot.production.fonts import available_families, get_family
 from kdp_autopilot.production.kdp_specs import calculate, spec_from_json
 from kdp_autopilot.services import epubcheck
+from kdp_autopilot.services import page_look
 from kdp_autopilot.services import production as prod
 from kdp_autopilot.services.audit import record_audit
 from kdp_autopilot.services import rules_age as ra
@@ -232,13 +233,15 @@ def _build(ctx: AppContext, project_id: str, version_id: int) -> None:
                 with session_scope(ctx.session_factory) as session:
                     build = prod.build_production_files(session, root, version_id, design_id, options)
                     result = (build.id, build.page_count, build.formatting_status)
+                    found = page_look.written_problems(session, build)
         except ValidationError as exc:
             st.error(f"Not built. {_validation_message(exc)}")
         except prod.ProductionError as exc:
             st.error(f"Not built. {exc}")
         else:
             _flash(f"Build {result[0]} finished: {result[1]} pages, formatting {result[2].value}. See Files and "
-                   f"checks, then run Quality Control again.")
+                   f"checks, then run Quality Control again."
+                   + (" The page check found something to correct first: " + " ".join(found) if found else ""))
 
     st.markdown("##### Cover calculator")
     st.caption("Spine width and cover size for any page count, from the KDP spec profile.")

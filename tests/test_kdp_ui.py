@@ -14,6 +14,7 @@ from kdp_autopilot.domain.enums import PublicationStatus as S
 from kdp_autopilot.services import owner_auth as auth
 from kdp_autopilot.services.bootstrap import bootstrap
 from tests import kdp_flow as kf
+from tests.page_flow import look_on_screen
 from tests.test_quality_ui import saved_version, widget
 
 LISTING = """
@@ -73,7 +74,7 @@ def test_listing_builder_saves_a_checked_listing(env):
     pid, _ = saved_version(env)
     at = run(LISTING)
     assert "Where the draft came from" in [e.label for e in at.expander]
-    widget(at.text_input, "Author or pen name (as on the cover)").set_value("Test Author")
+    widget(at.text_input, "Author or pen name (as on the cover)").set_value("Ama Mensah")
     widget(at.text_input, "Keyword 1").set_value("backyard pond")
     widget(at.text_area, "Categories (one per line, up to 3)").set_value("Nonfiction > Gardening > Ponds")
     submit(at, "Check and save listing")
@@ -121,10 +122,11 @@ def test_publishing_manager_approve_then_record_kdp_steps(env):
     with session_scope(env.session_factory) as s:
         auth.set_password_locally(s, kf.PASSWORD)
     at = run(MANAGER)
-    assert "Ready for your approval" in texts(at)
-    assert "Sign in as the owner above to approve." in texts(at)
+    assert "Look at the printed pages, then approve." in texts(at)
+    assert "Sign in as the owner above to look at the pages and approve." in texts(at)
     widget(at.text_input, "Owner password").set_value(kf.PASSWORD)
     submit(at, "Sign in")
+    look_on_screen(at)
     widget(at.text_input, "Re-enter your owner password to approve").set_value("wrong password here")
     submit(at, "Approve for publication")
     assert any("Wrong password" in e.value for e in at.error)

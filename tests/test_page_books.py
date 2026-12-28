@@ -88,7 +88,7 @@ def env(tmp_path, monkeypatch):
 def make_book(env, kind: str, n: int = 4, *, title: str = "A Quiet Test Title", **kwargs) -> str:
     kwargs.setdefault("paper", PaperType.PREMIUM_COLOR_WHITE)
     with session_scope(env.session_factory) as s:
-        return wbs.create_from_plan(s, json.dumps(plan(kind, n, title=title)), author="Test Author",
+        return wbs.create_from_plan(s, json.dumps(plan(kind, n, title=title)), author="Ama Mensah",
                                     subject="everyday life", fmt=kind, **kwargs).id
 
 
@@ -534,7 +534,7 @@ def test_the_page_makes_each_format_from_a_pasted_plan(env, kind):
     _ok(at.radio(key="wb_format").set_value(kind).run())
     assert any(f'"{fmt.slots[0].plan_key}"' in c.value for c in at.code)  # the prompt changed with the format
     at.text_area(key="wb_answer").set_value(json.dumps(plan(kind, 3, title="Murphy's Law for Kids")))
-    at.text_input(key="wb_author").set_value("Test Author")
+    at.text_input(key="wb_author").set_value("Ama Mensah")
     _ok(at.button(key="wb_create").click().run())
     assert any(f"Your {get_kind(kind).name} has 3 {fmt.many}" in s.value for s in at.success)
     assert any("trademark" in w.value for w in at.warning)
@@ -589,5 +589,12 @@ def test_the_listing_builder_and_publishing_manager_open_each_format(env, kind):
     with session_scope(env.session_factory) as s:
         cp.save_listing(s, env.settings.resolved_data_dir, book_id, ready_listing(env, book_id))
     at = _ok(AppTest.from_string(MANAGER, default_timeout=120).run())
-    assert any("Ready for your approval" in x.value for x in at.success)
+    from tests import kdp_flow as kf
+    from tests.page_flow import look_through
+
+    assert any("Look at the printed pages, then approve." in x.value for x in at.success)
+    look_through(env.session_factory, env.settings.resolved_data_dir, book_id, kf.owner_token(env.session_factory))
+    at = AppTest.from_string(MANAGER, default_timeout=120)
+    at.session_state["owner_session_token"] = kf.owner_token(env.session_factory)
+    at = _ok(at.run())
     assert f"4 {fmt.one} pages" in " ".join(m.value for m in at.markdown)

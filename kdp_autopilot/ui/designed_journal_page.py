@@ -158,7 +158,7 @@ def render_book(ctx: AppContext, book_id: str, trims: dict[str, str]) -> None:
     render_book_header(ctx, JOURNAL, book_id,
                        f"**{plans.PRESET_LABELS[design.preset.key]}** · {trims.get(data['trim'], data['trim'])} · "
                        f"the book will have **{total} pages**{more}", cover_png)
-    st.caption(price_line(rules, data["paper"], total, None))
+    st.caption(price_line(rules, data["paper"], total, None, data["trim"]))
 
     _details(ctx, book_id, data, trims, info)
     _pages(ctx, book_id, data, design, styles, total)

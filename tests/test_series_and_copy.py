@@ -19,6 +19,7 @@ from tests import coloring_flow as cf
 from tests import kdp_flow as kf
 from tests.test_kdp_ui import MANAGER, env, run, texts  # noqa: F401  (env is a fixture)
 from tests.test_quality_ui import widget
+from tests.page_flow import look_through
 
 
 # --- titles -----------------------------------------------------------------------------------------------------
@@ -65,7 +66,7 @@ def test_make_another_keeps_the_settings_and_draws_new_pages(env):
 
 def test_make_another_puzzle_book_keeps_the_word_lists(env):
     with session_scope(env.session_factory) as s:
-        source = cs.create_book(s, kind=PUZZLE, title="Word Fun", author="Test Author", styles=["word_search"],
+        source = cs.create_book(s, kind=PUZZLE, title="Word Fun", author="Ama Mensah", styles=["word_search"],
                                 designs=3, themes=["animals"], custom_words=["MAPLE", "CEDAR", "BIRCH", "ASPEN", "ALDER", "LARCH"],
                                 rng=random.Random(1))
         new = cs.make_another(s, source, title="Word Fun, Volume 2", rng=random.Random(2))
@@ -75,7 +76,7 @@ def test_make_another_puzzle_book_keeps_the_word_lists(env):
 
 def test_make_another_journal_keeps_its_page_types(env):
     with session_scope(env.session_factory) as s:
-        source = cs.create_book(s, kind=JOURNAL, title="Daily Notes", author="Test Author", rng=random.Random(1))
+        source = cs.create_book(s, kind=JOURNAL, title="Daily Notes", author="Ama Mensah", rng=random.Random(1))
         new = cs.make_another(s, source, title="Daily Notes, Volume 2", rng=random.Random(2))
         assert new.kind == JOURNAL and cs.styles_of(new) == cs.styles_of(source)
 
@@ -142,7 +143,7 @@ def test_next_book_price_is_raised_to_the_new_minimum(env):
         facts = cp.facts_for(s, new, root)
         minimum = cp.lst.load_rules(s)
         from kdp_autopilot.listing.rules import minimum_paperback_price
-        minimum = minimum_paperback_price(minimum, facts.paper, facts.page_count)
+        minimum = minimum_paperback_price(minimum, facts.paper, facts.page_count, trim=facts.trim_key)
         draft = cp.draft_for(s, new.id, root)
     assert draft.listing.paperback_price == round(max(earlier, minimum), 2)
     if earlier < minimum:
@@ -208,6 +209,7 @@ def test_publishing_manager_shows_the_fields_to_copy_after_approval(env):
     root = env.settings.resolved_data_dir
     book = cf.ready_book(env.session_factory, root)
     token = kf.owner_token(env.session_factory)
+    look_through(env.session_factory, root, book["book"], token)
     kf.fresh(env.session_factory, token)
     with session_scope(env.session_factory) as s:
         cp.approve(s, book["book"], token, root)
@@ -263,7 +265,7 @@ def test_coloring_page_makes_the_next_book_and_opens_it(env):
 
 def test_puzzle_page_offers_the_next_book_too(env):
     with session_scope(env.session_factory) as s:
-        cs.create_book(s, kind=PUZZLE, title="Word Fun", author="Test Author", designs=2, rng=random.Random(1))
+        cs.create_book(s, kind=PUZZLE, title="Word Fun", author="Ama Mensah", designs=2, rng=random.Random(1))
     at = run(PUZZLES)
     assert widget(at.text_input, "Title of the new book").value == "Word Fun, Volume 2"
     assert any(n.label == "Number of puzzles" for n in at.number_input)

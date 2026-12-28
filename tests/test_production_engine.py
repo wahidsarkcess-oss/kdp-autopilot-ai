@@ -55,15 +55,15 @@ CHAPTER_MD = (
 
 def book(chapters: int = 4) -> BookContent:
     chs = tuple(BookChapter(i, f"Chapter {i}", CHAPTER_MD.format(title=f"Chapter {i}")) for i in range(1, chapters + 1))
-    return BookContent("A Synthetic Pond Book", "For testing only", "Test Author", chs,
-                       copyright_lines("Test Author", 2026), "urn:uuid:00000000-0000-0000-0000-000000000001")
+    return BookContent("A Synthetic Pond Book", "For testing only", "Ama Mensah", chs,
+                       copyright_lines("Ama Mensah", 2026), "urn:uuid:00000000-0000-0000-0000-000000000001")
 
 
 def family():
     return get_family("vera")
 
 
-DESIGN = CoverDesign(title="A Synthetic Pond Book", subtitle="For testing only", author="Test Author",
+DESIGN = CoverDesign(title="A Synthetic Pond Book", subtitle="For testing only", author="Ama Mensah",
                      back_text="A short synthetic description for the back cover.")
 
 

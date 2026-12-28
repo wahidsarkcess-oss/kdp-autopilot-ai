@@ -826,7 +826,7 @@ def draft(facts: ColoringFacts, rules: ListingRules) -> Draft:
                      "write your choices here.")
     price = None
     if facts.page_count:
-        minimum = minimum_paperback_price(rules, facts.paper, facts.page_count)
+        minimum = minimum_paperback_price(rules, facts.paper, facts.page_count, facts.trim_key)
         prices = [c.price_cents for c in competitors if c.price_cents and c.is_paperback is not False]
         mid = median_price(prices, rules.min_competitor_prices)
         if mid is not None:
@@ -841,7 +841,7 @@ def draft(facts: ColoringFacts, rules: ListingRules) -> Draft:
             price = round(max(math.ceil(minimum + 2) - 0.01, floor), 2)
             why = (f"a starting point above KDP's minimum. Record a few {what} in the Market Scanner for a price "
                    "based on real books.")
-        royalty = paperback_royalty(rules, price, facts.paper, facts.page_count)
+        royalty = paperback_royalty(rules, price, facts.paper, facts.page_count, facts.trim_key)
         notes.append(f"Suggested paperback price: ${price:.2f} · KDP minimum about ${minimum:.2f} for "
                      f"{facts.page_count} pages · you earn about ${royalty:.2f} per sale. This is {why}")
     else:

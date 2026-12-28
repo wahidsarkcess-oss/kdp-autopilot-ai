@@ -53,6 +53,7 @@ from kdp_autopilot.services import quotations as quotes_svc
 from kdp_autopilot.services import listing as lst
 from kdp_autopilot.services import manuscripts as ms
 from kdp_autopilot.services import originality as og
+from kdp_autopilot.services import page_look
 from kdp_autopilot.services import production as prod
 from kdp_autopilot.services.audit import record_audit
 
@@ -356,6 +357,8 @@ def readiness(session: Session, project_id: str) -> Readiness:
     if out.quality is None or not any(c["key"] == "content_policy" for c in blockers(out.quality)):
         # Read live, so a report made before a placeholder rule existed can't let one through.
         out.reasons.extend(placeholder_reasons(session, newest))
+    # The check of the printed pages, once it has run on the newest files (publishing.current_items runs it).
+    out.reasons.extend(page_look.written_problems(session, prod.latest_build(session, newest.id)))
     out.ready = not out.reasons
     return out
 

@@ -136,7 +136,7 @@ def test_openrouter_draft_fills_the_form_and_the_owner_still_confirms_and_saves(
         (row,) = orr.history(s)
     assert (row.task, row.status, row.free) == ("Marketing", "ok", True)
 
-    widget(at.text_input, "Author or pen name (as on the cover)").set_value("Test Author")
+    widget(at.text_input, "Author or pen name (as on the cover)").set_value("Ama Mensah")
     widget(at.button, "Check and save listing").click().run()
     assert not at.exception, at.exception
     with session_scope(env.session_factory) as s:

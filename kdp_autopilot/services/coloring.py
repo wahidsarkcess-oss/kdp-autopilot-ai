@@ -53,6 +53,7 @@ from kdp_autopilot.coloring.book import (
 from kdp_autopilot.coloring.patterns import ENGINE_VERSION, LEVELS, STYLE_KEYS, STYLES, draw_design, new_seed
 from kdp_autopilot.coloring.scene import render_image
 from kdp_autopilot.db.models import ColoringBook, MakerIdentifier
+from kdp_autopilot.factory.guards import is_stand_in
 from kdp_autopilot.makers import journal_book as jb
 from kdp_autopilot.makers import puzzle_book as pb
 from kdp_autopilot.makers import wordlists
@@ -132,6 +133,8 @@ def _clean(text: str | None, limit: int, what: str, required: bool) -> str | Non
         raise ColoringError(f"The {what} is required.")
     if len(value) > limit:
         raise ColoringError(f"The {what} can be up to {limit} characters.")
+    if what == "author name" and is_stand_in(value):
+        raise ColoringError(f'"{value}" would be printed on the cover. Type your own name or a pen name.')
     return value or None
 
 
@@ -872,6 +875,11 @@ def build_files(session: Session, book: ColoringBook, files_root: Path, *, actor
     record_audit(session, _act(book, "files_made"), actor=actor, entity_type="coloring_book", entity_id=book.id,
                  details={"pages": summary.page_count, kind_of(book).items: len(pages), "passed": summary.passed,
                           "files": {k: v["sha256"] for k, v in files.items()}})
+    from kdp_autopilot.services import page_look  # imported here: it reads this module's records
+
+    printed = page_look.made_files(files_root, book)
+    if printed is not None:
+        summary.notes.extend(page_look.report_for(session, printed).problems)
     return summary
 
 

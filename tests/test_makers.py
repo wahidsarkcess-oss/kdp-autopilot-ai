@@ -25,6 +25,7 @@ from kdp_autopilot.services import coloring_publishing as cp
 from kdp_autopilot.services import home
 from kdp_autopilot.services import sales as svc
 from tests import kdp_flow as kf
+from tests.page_flow import look_through
 
 # --- the puzzle makers ------------------------------------------------------------------------------
 
@@ -125,7 +126,7 @@ def test_every_journal_page_type_draws_inside_the_page():
 # --- puzzle books through the service ------------------------------------------------------------------
 
 def puzzle_book(s, **overrides):
-    values = dict(kind="puzzle", title="Animal Word Search", author="Test Author",
+    values = dict(kind="puzzle", title="Animal Word Search", author="Ama Mensah",
                   styles=["word_search", "sudoku", "maze"], level="easy", designs=6, trim_key="8.5x11",
                   themes=["animals", "fruit"], rng=random.Random(4))
     values.update(overrides)
@@ -133,7 +134,7 @@ def puzzle_book(s, **overrides):
 
 
 def journal_book(s, **overrides):
-    values = dict(kind="journal", title="My Daily Planner", author="Test Author", styles=["daily", "lined"],
+    values = dict(kind="journal", title="My Daily Planner", author="Ama Mensah", styles=["daily", "lined"],
                   level="college", designs=30, trim_key="6x9", rng=random.Random(5))
     values.update(overrides)
     return cs.create_book(s, **values)
@@ -262,6 +263,7 @@ def test_journal_listing_says_low_content_and_package_names_the_kind(session_fac
         row = cp.save_listing(s, root, book_id, data)
         assert not [c for c in cp.listing_checks(row) if c.status == CheckStatus.FAIL]
     token = kf.owner_token(session_factory)
+    look_through(session_factory, root, book_id, token)
     kf.fresh(session_factory, token)
     with session_scope(session_factory) as s:
         cp.approve(s, book_id, token, root, note="Fine.")

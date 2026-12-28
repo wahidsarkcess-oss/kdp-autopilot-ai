@@ -46,14 +46,18 @@ from kdp_autopilot.domain.enums import (
     PublicationFormat,
     PublicationStatus,
 )
+from kdp_autopilot.db.session import session_scope
+from kdp_autopilot.logging_setup import get_logger
 from kdp_autopilot.research.amazon_urls import KDP_URL, AmazonUrlError, canonical_url, normalize_asin
 from kdp_autopilot.services import listing as lst
 from kdp_autopilot.services import manuscripts as ms
 from kdp_autopilot.services import owner_auth as auth
+from kdp_autopilot.services import page_look as pl
 from kdp_autopilot.services import production as prod
 from kdp_autopilot.services import quality as qc
 from kdp_autopilot.services.audit import record_audit
 
+log = get_logger("services.publishing")
 OWNER = "owner"
 CHECKLIST_KEY = "publishing.checklist."
 S = PublicationStatus
@@ -111,6 +115,8 @@ def _canonical(data) -> str:
 class Snapshot:
     items: dict = field(default_factory=dict)
     problems: list[str] = field(default_factory=list)
+    print_files: pl.PrintFiles | None = None  # the PDFs to look through (not part of what an approval records)
+    page_report: pl.PageReport | None = None
 
     @property
     def fingerprint(self) -> str:
@@ -120,6 +126,7 @@ class Snapshot:
 def current_items(session: Session, project_id: str, files_root: Path) -> Snapshot:
     """Every id and file hash an approval would cover now, and anything that stops approval."""
     out = Snapshot()
+    _check_pages(session, project_id, files_root, out)  # first: the gate reads its kept result
     gate = qc.readiness(session, project_id)
     version = gate.version
     if version is None or version.locked_at is None:
@@ -164,6 +171,18 @@ def current_items(session: Session, project_id: str, files_root: Path) -> Snapsh
     return out
 
 
+def _check_pages(session: Session, project_id: str, files_root: Path, out: Snapshot) -> None:
+    """Run the page check on the newest build's PDFs (or take its kept result), when those files can be trusted."""
+    manuscript = _project(session, project_id).manuscript
+    version = ms.latest_version(session, manuscript.id) if manuscript is not None else None
+    build = prod.latest_build(session, version.id) if version is not None else None
+    if build is None or prod.integrity_problems(files_root, build):
+        return
+    out.print_files = pl.written_files(session, files_root, build)
+    if out.print_files is not None:
+        out.page_report = pl.report_for(session, out.print_files)
+
+
 _ITEM_REASONS = {
     "manuscript": "The manuscript changed (a new version, or chapters edited after approval).",
     "build": "The production build or one of its files changed.",
@@ -189,7 +208,8 @@ def approval_problems(session: Session, approval: PublicationApproval, files_roo
     reasons = [_ITEM_REASONS.get(key, f"{key} changed.") for key in sorted(set(then) | set(now.items))
                if then.get(key) != now.items.get(key)]
     # Files that changed on disk without any database change.
-    reasons.extend(p for p in now.problems if "changed on disk" in p or "missing" in p)
+    reasons.extend(p for p in now.problems if "changed on disk" in p or "missing" in p
+                   or p.startswith(pl.PROBLEM))  # an approval from before a page rule existed must meet it too
     if hashlib.sha256(_canonical(then).encode()).hexdigest() != approval.fingerprint:
         reasons.append("The stored approval record does not match its fingerprint.")
     return list(dict.fromkeys(reasons))
@@ -251,12 +271,63 @@ def sync(session: Session, project_id: str, files_root: Path) -> SyncResult:
                note="Approval invalidated: " + " ".join(problems))
         qc.refresh_project_status(session, project)
     elif project.status in (S.SUBMITTED, S.PUBLISHED):
-        warning = ("Files or details changed after you approved this book. What you submitted on KDP is not "
-                   "affected, but approve again before you upload anything new.")
+        warning = submitted_warning(problems)
     return SyncResult(None, problems, warning)
 
 
+def submitted_warning(problems: list[str]) -> str:
+    """For a book already sent to KDP: what the cancelled approval means for it."""
+    if any(p.startswith(pl.PROBLEM) for p in problems):
+        return ("The page check found problems in the files of this book, which you already submitted on KDP. Look at "
+                "its pages below. If they are in the book on KDP too, upload corrected files there.")
+    return ("Files or details changed after you approved this book. What you submitted on KDP is not affected, but "
+            "approve again before you upload anything new.")
+
+
+def cancelled_approval(session: Session, project_id: str) -> PublicationApproval | None:
+    """The newest approval when the app cancelled it and the book has not been approved again."""
+    newest = next(iter(project_approvals(session, project_id)), None)
+    return newest if _cancelled_by_app(newest) else None
+
+
+def _cancelled_by_app(approval) -> bool:
+    reason = getattr(approval, "invalidation_reason", None) or ""
+    return bool(reason) and not reason.startswith(("Withdrawn by the owner", "Reopened by the owner"))
+
+
+def recheck_approvals(session_factory, files_root: Path) -> list[str]:
+    """Check every approval in force against the rules of this version of the app. Run when the app starts, so a
+    book approved before a rule existed doesn't stay approved until someone opens it. Returns what was cancelled."""
+    from kdp_autopilot.db.models import ColoringApproval
+    from kdp_autopilot.services import coloring_publishing as cp
+
+    with session_factory() as session:
+        jobs = [(sync, pid) for pid in session.scalars(select(PublicationApproval.project_id).where(
+            PublicationApproval.invalidated_at.is_(None)).distinct())]
+        jobs += [(cp.sync, bid) for bid in session.scalars(select(ColoringApproval.book_id).where(
+            ColoringApproval.invalidated_at.is_(None)).distinct())]
+    cancelled = []
+    for check, book_id in jobs:
+        try:
+            with session_scope(session_factory) as session:
+                if check(session, book_id, files_root).invalidated_now:
+                    cancelled.append(book_id)
+        except Exception:  # noqa: BLE001 - one unreadable book must not stop the app from starting
+            log.exception("Could not re-check the approval of %s", book_id)
+    return cancelled
+
+
 # --- approval ------------------------------------------------------------------------------
+
+def require_look(session: Session, snap: Snapshot, error: type[ValueError]) -> int:
+    """Refuse an approval until the owner has looked at every printed page and the cover. Returns the page count."""
+    if snap.print_files is None or snap.page_report is None:
+        raise error("The printed pages could not be opened. Make the files again.")
+    look = pl.look_at(session, snap.print_files, snap.page_report.page_count)
+    if reason := pl.not_looked(look):
+        raise error(reason)
+    return look.page_count
+
 
 def approve(session: Session, project_id: str, token: str | None, files_root: Path, *,
             note: str | None = None) -> PublicationApproval:
@@ -272,6 +343,7 @@ def approve(session: Session, project_id: str, token: str | None, files_root: Pa
     snap = current_items(session, project_id, files_root)
     if snap.problems:
         raise PublishingError("Not ready for approval: " + " ".join(dict.fromkeys(snap.problems)))
+    looked = require_look(session, snap, PublishingError)
     gate = qc.readiness(session, project_id)
     approval = PublicationApproval(
         project_id=project_id, manuscript_version_id=gate.version.id, manuscript_hash=gate.version.content_hash,
@@ -285,7 +357,7 @@ def approve(session: Session, project_id: str, token: str | None, files_root: Pa
     owner_session.reauth_at = None  # one password confirmation, one approval
     session.flush()
     record_audit(session, "publication_approved", actor=OWNER, entity_type="project", entity_id=project_id,
-                 details={"approval": approval.id, "fingerprint": approval.fingerprint,
+                 details={"approval": approval.id, "fingerprint": approval.fingerprint, "pages_looked_at": looked,
                           "manuscript_version": approval.manuscript_version_id,
                           "build": approval.production_build_id, "listing": approval.listing_version_id})
     _event(session, project, S.OWNER_APPROVED, actor=OWNER, approval_id=approval.id, note=note)

@@ -35,7 +35,7 @@ from kdp_autopilot.services import publishing as pub
 from kdp_autopilot.services import rules_age as ra
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui import coloring_kdp_pages as ckp
-from kdp_autopilot.ui import open_items
+from kdp_autopilot.ui import open_items, page_look_panel
 from kdp_autopilot.ui.pages import STATUS_BADGE
 from kdp_autopilot.ui.research_pages import _flash, _show_flash, _validation_message
 from kdp_autopilot.ui.rules_panel import rules_freshness
@@ -197,8 +197,8 @@ def _listing_form(ctx: AppContext, project_id: str, start: ListingData, context,
             from kdp_autopilot.listing.rules import minimum_paperback_price, printing_cost
             b = context.build
             f2.caption(f"{b.page_count} pages on {b.paper.value.replace('_', ' ').lower()}: printing about "
-                       f"${printing_cost(rules, b.paper, b.page_count):.2f}, minimum price about "
-                       f"${minimum_paperback_price(rules, b.paper, b.page_count):.2f} (your rules; KDP shows the "
+                       f"${printing_cost(rules, b.paper, b.page_count, b.trim_key):.2f}, minimum price about "
+                       f"${minimum_paperback_price(rules, b.paper, b.page_count, b.trim_key):.2f} (your rules; KDP shows the "
                        "real figures).")
         st.markdown("**Rights declaration checklist** (only you can tick these)")
         rights = {key: st.checkbox(label, start.rights_checklist.get(key, False), key=f"lb_r_{key}_{seed}")
@@ -390,14 +390,13 @@ def render_publishing_manager(ctx: AppContext) -> None:
     root = ctx.settings.resolved_data_dir
     with session_scope(ctx.session_factory) as session:
         result = pub.sync(session, project_id, root)
-    if result.invalidated_now:
-        st.error("Your approval was cancelled because something approved changed: " + " ".join(result.invalidated_now))
     if result.warning:
         st.warning(result.warning)
     with session_scope(ctx.session_factory) as session:
         project = session.get(Project, project_id)
         status = project.status
         approval = pub.current_approval(session, project_id)
+        page_look_panel.cancelled_note(pub.cancelled_approval(session, project_id))
         approval_info = None if approval is None else {
             "id": approval.id, "at": approval.approved_at, "fingerprint": approval.fingerprint,
             "items": pub.approved_items(approval)}
@@ -423,6 +422,7 @@ def render_publishing_manager(ctx: AppContext) -> None:
             open_items.render(snap.problems, kind=ckp.WRITTEN, book_id=project_id, key="pm_fix",
                               version_id=snap.items.get("manuscript", {}).get("version_id"),
                               here="publishing-manager")
+            page_look_panel.show_problem_pages(snap.print_files, snap.page_report)
     if status == PublicationStatus.READY_FOR_APPROVAL:
         _approval_form(ctx, project_id, snap, signed_in)
     if approval_info:
@@ -443,7 +443,11 @@ def _ai(value: str) -> str:
 
 
 def _approval_form(ctx: AppContext, project_id: str, snap, signed_in: bool) -> None:
-    st.success("Ready for your approval. Approving does not publish anything.")
+    st.success("Everything is made and checked. Look at the printed pages, then approve.")
+    if not page_look_panel.render(ctx, snap.print_files, snap.page_report, kind=ckp.WRITTEN, signed_in=signed_in):
+        return
+    st.subheader("Approve")
+    st.caption("Approving does not publish anything.")
     items = snap.items
     st.markdown("**You are approving exactly:**")
     st.markdown(
@@ -455,9 +459,6 @@ def _approval_form(ctx: AppContext, project_id: str, snap, signed_in: bool) -> N
         f"images {_ai(items['declaration']['ai_images'])}, translation {_ai(items['declaration']['ai_translation'])}\n"
         f"- Quality report {items['quality_report']['id']} and originality report "
         f"{items['originality_report']['id']}")
-    if not signed_in:
-        st.info("Sign in as the owner above to approve.")
-        return
     with st.form("pm_approve"):
         password = st.text_input("Re-enter your owner password to approve", type="password")
         note = st.text_input("Note (optional)")

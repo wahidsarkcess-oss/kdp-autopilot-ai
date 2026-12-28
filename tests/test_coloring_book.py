@@ -29,9 +29,9 @@ STYLES = ("mandala", "geometric", "doodle", "quilt")
 
 
 def content(designs: int, level: str = "medium") -> ColoringContent:
-    return ColoringContent(title="Calm Patterns Coloring Book", subtitle="Relaxing designs", author="Test Author",
+    return ColoringContent(title="Calm Patterns Coloring Book", subtitle="Relaxing designs", author="Ama Mensah",
                            level=level, pages=tuple(PageDesign(STYLES[i % 4], 100 + i) for i in range(designs)),
-                           copyright_holder="Test Author", year=2026)
+                           copyright_holder="Ama Mensah", year=2026)
 
 
 def test_page_count_has_front_pages_blank_backs_and_reaches_the_paper_minimum():
@@ -61,7 +61,7 @@ def test_interior_and_cover_pass_every_check(tmp_path, trim_key):
     geometry = cover_geometry(spec, trim, interior.page_count, paper)
     art = colored_art("mandala", 7, "easy", trim.width_in + spec.bleed_in, trim.height_in + 2 * spec.bleed_in,
                       spec.min_image_dpi, "pastel")
-    design = CoverDesign(title="Calm Patterns", author="Test Author", back_text="Designs to color.")
+    design = CoverDesign(title="Calm Patterns", author="Ama Mensah", back_text="Designs to color.")
     render_full_cover(tmp_path / "cover.pdf", design, family, spec, geometry, art)
     (tmp_path / "front.png").write_bytes(front_cover_files(design, family, spec, trim.width_in, trim.height_in,
                                                            art).png)
@@ -82,7 +82,7 @@ def test_the_checks_catch_a_printed_back_page_and_a_wrong_cover(tmp_path):
     interior = render_interior(tmp_path / "interior.pdf", content(12), spec, trim=trim, paper=paper, family=family)
     interior.design_pages = [p + 1 for p in interior.design_pages]  # claim the designs are on the backs
     other = cover_geometry(spec, spec.trim("6x9"), interior.page_count, paper)
-    design = CoverDesign(title="Calm Patterns", author="Test Author")
+    design = CoverDesign(title="Calm Patterns", author="Ama Mensah")
     render_full_cover(tmp_path / "cover.pdf", design, family, spec, other)
     Image.new("RGB", (900, 900), "white").save(tmp_path / "front.png")
     failed = {c.name for c in check_files(spec, trim, paper, interior, tmp_path / "cover.pdf",
@@ -96,7 +96,7 @@ def test_front_matter_and_blank_backs(tmp_path):
                     family=get_family("vera"))
     reader = PdfReader(str(tmp_path / "i.pdf"))
     assert "Calm Patterns Coloring Book" in " ".join(reader.pages[0].extract_text().split())
-    assert "Test Author" in reader.pages[1].extract_text() and "2026" in reader.pages[1].extract_text()
+    assert "Ama Mensah" in reader.pages[1].extract_text() and "2026" in reader.pages[1].extract_text()
     assert "belongs to" in reader.pages[2].extract_text().lower()
     assert reader.pages[5].extract_text().strip() == ""
 

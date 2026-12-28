@@ -26,8 +26,8 @@ START = (
      "Originality Guard and Quality Control check the text, the files and the KDP rules. Claims that need a "
      "source stay open until you verify them; nothing is verified for you."),
     ("List and approve it", "kdp-listing-builder",
-     "Write the description, keywords, categories and price, then approve the exact files with your password in "
-     "the Publishing Manager. You upload them to KDP yourself."),
+     "Write the description, keywords, categories and price, then look at every printed page in the "
+     "Publishing Manager and approve the exact files with your password. You upload them to KDP yourself."),
     ("Find, download or delete a book", "my-books",
      "My books lists every book with Open, Download (one ZIP) and Delete."),
 )

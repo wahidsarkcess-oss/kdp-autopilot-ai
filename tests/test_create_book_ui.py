@@ -83,7 +83,7 @@ def test_new_owner_walks_from_topic_to_book_files(env):
 
     # Step 5: author name and one click.
     assert "Make the book files" in at.get("progress")[0].proto.text
-    widget(at.text_input, "Author name on the cover").input("Test Author").run()
+    widget(at.text_input, "Author name on the cover").input("Ama Mensah").run()
     widget(at.button, "Make the book files").click().run()
     ok(at)
     assert any("Book files ready" in s.value for s in at.success)

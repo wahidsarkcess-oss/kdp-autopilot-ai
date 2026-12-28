@@ -37,7 +37,13 @@ def _rule(pattern: str, page: str, label: str, here: str = "") -> tuple[re.Patte
 
 
 # First match wins, so the narrow wordings come before the wide ones.
+PAGE_CHECK_COVER = r"^Page check, .*(The cover's font|The interior PDF )"
 _WRITTEN_RULES = (
+    # What the check of the printed pages stopped. First, because it can quote words from the book.
+    _rule(r"^Page check, no real author name", "cover-studio", "Type the author name in Cover Studio"),
+    _rule(r"^Page check, no real title", "book-factory", "Choose the title in Book Factory"),
+    _rule(PAGE_CHECK_COVER, "cover-studio", "Correct it in Cover Studio"),
+    _rule(r"^Page check, ", "manuscript-editor", "Correct the text in the Manuscript Editor"),
     # Placeholder text left in a chapter (from the gate, or the report's content policy check). First, because a
     # chapter title quoted in it can contain any words.
     _rule(r"Placeholder text in '", "manuscript-editor", "Delete it in the Manuscript Editor"),
@@ -71,6 +77,7 @@ _WRITTEN_RULES = (
 def _made_rules(kind: str) -> tuple[tuple[re.Pattern[str], Fix], ...]:
     make = f"Make the book files on the {maker_page(kind)} page"
     return (  # a listing check can quote any words ("money making"), so it goes first
+        _rule(r"^Page check, ", get_kind(kind).page_key, f"Correct it on the {maker_page(kind)} page"),
         _rule(r"^Listing check ", "kdp-listing-builder", "Fix it in the KDP Listing Builder"),
         _rule(r"^Save the book's listing", "kdp-listing-builder", "Save it in the KDP Listing Builder"),
         _rule(r"[Mm]ake the (book )?files|making|been made yet|outside the book's folder|changed after it was made",
@@ -83,6 +90,13 @@ def fix_for(problem: str, kind: str = WRITTEN) -> Fix | None:
     """The page that fixes this item, or None for an item this list doesn't know."""
     rules = _WRITTEN_RULES if kind == WRITTEN else _made_rules(kind)
     return next((fix for pattern, fix in rules if pattern.search(problem)), None)
+
+
+def page_problem_fix(kind: str) -> Fix:
+    """Where the owner corrects something they saw on a printed page."""
+    if kind == WRITTEN:
+        return Fix("manuscript-editor", "Correct the text in the Manuscript Editor")
+    return Fix(get_kind(kind).page_key, f"Correct it on the {maker_page(kind)} page")
 
 
 # --- opening a page on the same book ------------------------------------------------------------------------

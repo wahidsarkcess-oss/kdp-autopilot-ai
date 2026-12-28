@@ -53,7 +53,7 @@ def test_design_build_and_files(env):
     at = page().run()
     assert not at.exception, at.exception
     assert any("Save a cover design first" in i.value for i in at.info)
-    widget(at.text_input, "Author name as it appears on the cover").set_value("Test Author")
+    widget(at.text_input, "Author name as it appears on the cover").set_value("Ama Mensah")
     widget(at.button, "Save cover design").click().run()
     assert not at.exception, at.exception
     with session_scope(env.session_factory) as s:
