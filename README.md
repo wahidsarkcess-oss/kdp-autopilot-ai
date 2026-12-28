@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.25.1.** All eight phases of the build specification are built,
+> **Status: v0.26.0.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -445,12 +445,20 @@ Amazon: you open the page in your own browser and copy the text.
 
 ### Copying a list
 
-- **PC:** open the category's Best Sellers page, select from just above #1 to
-  the last book (or Ctrl+A), Ctrl+C, then paste into **Market Scanner > Paste
+The buttons above the paste box (**Nursing**, **Journals**, **Adult coloring**
+and more) open Amazon's Best Sellers page for that category in a new tab. They
+follow the store you pick: categories for Amazon.com and Amazon.co.uk, and the
+whole Books list for the other stores. They are plain links that your own
+browser opens. The app still never visits Amazon.
+
+- **iPhone (Safari):** tap a button, scroll down past the books you want so they
+  all load, go back up and press and hold **#1**, drag the lower handle down to
+  the last book, tap **Copy**, then press and hold in the paste box and tap
+  **Paste**. Safari has no Select All for a web page. If the Amazon app opens
+  instead, press and hold the button and choose **Open in New Tab**.
+- **PC:** click a button, scroll to the bottom once, select from just above #1
+  to the last book (or Ctrl+A), Ctrl+C, then paste into **Market Scanner > Paste
   best-seller list**.
-- **iPhone (Safari):** open the page, press and hold on #1, tap **Select
-  All** (or drag the handles), tap **Copy**, then press and hold in the paste
-  box and tap **Paste**.
 
 ### Sorting competitors (direct, related, indirect, unrelated)
 
@@ -1111,7 +1119,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (1,669 tests at v0.25.1).
+v0.13.0 and the online mode of v0.14.0 are built and tested (1,682 tests at v0.26.0).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.

@@ -3,6 +3,16 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.26.0: buttons to Amazon's best-seller lists
+
+- **One tap opens the best-seller list you want** on Amazon, from beside the paste
+  box in Market Scanner and Research a niche: nursing, journals, puzzles, word
+  search, adult coloring, children's books, activity books, self-help and all
+  books. The buttons follow the store you pick. They are plain links that open in
+  your own browser; the app still never visits Amazon.
+- **The iPhone steps for copying a list are corrected.** They told you to tap
+  Select All, which Safari does not offer on a web page.
+
 ## v0.25.1: no light and dark button on Home
 
 - The **Light / Dark** button is gone from the top of Home. The switch stays in

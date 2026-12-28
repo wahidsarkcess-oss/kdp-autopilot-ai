@@ -27,6 +27,7 @@ from kdp_autopilot.domain.enums import (
 )
 from kdp_autopilot.files import UploadError
 from kdp_autopilot.research import bestseller_paste as paste
+from kdp_autopilot.research.amazon_urls import bestseller_pages
 from kdp_autopilot.research.csv_import import COLUMN_ALIASES, CsvImportError, parse_competitor_csv
 from kdp_autopilot.research.marketplaces import DEFAULT_MARKETPLACE, MARKETPLACES, format_money, get_marketplace
 from kdp_autopilot.production.report_pdf import render_report_pdf
@@ -256,32 +257,56 @@ def _niche_profile_form(ctx: AppContext, niche_id: int | None, *, expanded: bool
                     _flash(f"Saved your planned book. Competitors: {line}.")
 
 
+COPY_ON_IPHONE = """
+1. Tap a button. Amazon opens in a new tab.
+2. Scroll down past the books you want, so they all load, then go back up to **#1**.
+3. Press and hold **#1** until it highlights. If it won't, start on the words just above it.
+4. Drag the lower handle down to the last book you want and tap **Copy**. The first 10 to 20 books are enough to start.
+5. Come back here, press and hold in the box below and tap **Paste**.
+
+If the Amazon app opens instead, come back, press and hold the button and choose **Open in New Tab**.
+"""
+
 PASTE_HOW_TO = """
 **On a PC or laptop**
-1. Open an Amazon **Best Sellers** page (on the store this niche is researched on) for a category (for example Books > Medical Books > Nursing) in your browser.
+1. Click a button above. The page opens in a new tab. Scroll to the bottom once, so all 50 books load.
 2. Click just above **#1** and drag down to the last book you want (or press Ctrl+A to select the whole page).
 3. Press **Ctrl+C** to copy, come back here, click the box below and press **Ctrl+V**.
 
-**On an iPhone (Safari)**
-1. Open the Amazon Best Sellers page for the category in Safari.
-2. Press and hold on the **#1** line until it highlights, tap **Select All** (or drag the handles down the list), then tap **Copy**.
-3. Come back here, press and hold in the box below and tap **Paste**.
+**Another category:** on the Amazon page, pick it from the list of categories, then copy that page.
 
 A search results page works too, but its order is not a sales rank. Paste one page at a time (up to 50 books).
 Only titles, authors, star ratings, numbers of ratings, formats and prices are read. The pasted text is not saved,
-and the app never visits Amazon.
+and the app never visits Amazon: the buttons are plain links that open in your own browser.
 """
 
 
+def _bestseller_buttons(store: str) -> None:
+    """Plain links to the store's Best Sellers pages. The owner's browser opens them; the app never does."""
+    pages = bestseller_pages(store)
+    with st.container(horizontal=True, key="bestseller_buttons"):
+        for page in pages:
+            st.link_button(page.label, page.url, icon=":material/open_in_new:")
+    name = get_marketplace(store).label
+    if len(pages) > 1:
+        st.caption(f"These open {name} in a new tab.")
+    else:
+        st.caption(f"This opens the whole Books list on {name} in a new tab. Pick your category there.")
+
+
 def _bestseller_paste(ctx: AppContext, niche_id: int | None) -> None:
-    with st.expander("How to copy a best-seller list", icon=":material/help:"):
-        st.markdown(PASTE_HOW_TO)
-    text = st.text_area("Paste the list here", height=200, key="paste_text",
-                        placeholder="#1\nBook title\nAuthor\n4.7 out of 5 stars\n1,234\nPaperback\n$14.99\n#2 ...")
     niche_store = _niche_store(ctx, niche_id)
     store = st.selectbox("Amazon store the list is from", MARKETPLACE_OPTIONS,
                          index=MARKETPLACE_OPTIONS.index(niche_store), format_func=_store_label,
                          key=f"paste_store_{niche_id}")
+    st.markdown("**Open a best-seller list**")
+    _bestseller_buttons(store)
+    st.markdown("**Copy it on your iPhone**")
+    st.markdown(COPY_ON_IPHONE)
+    with st.expander("On a computer, and what the app reads", icon=":material/help:"):
+        st.markdown(PASTE_HOW_TO)
+    text = st.text_area("Paste the list here", height=200, key="paste_text",
+                        placeholder="#1\nBook title\nAuthor\n4.7 out of 5 stars\n1,234\nPaperback\n$14.99\n#2 ...")
     if not text or not text.strip():
         return
     market = get_marketplace(store)

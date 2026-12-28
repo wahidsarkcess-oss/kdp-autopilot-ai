@@ -26,6 +26,59 @@ MAX_URL_LENGTH = 2000
 KDP_URL = "https://kdp.amazon.com/"
 
 
+@dataclass(frozen=True)
+class BestsellerPage:
+    """One Best Sellers page the owner can open in their own browser. The app never requests it."""
+
+    label: str  # what the button says
+    path: str  # the page's address after the store's own domain, without tracking parts
+    marketplace: str = DEFAULT_MARKETPLACE
+
+    @property
+    def url(self) -> str:
+        return f"https://www.{get_marketplace(self.marketplace).domain}{self.path}"
+
+
+# Each address is copied from a web search result for that store (December 2026). None is guessed: a category
+# with no address found for a store is left out, and a store with none has only its whole Books list.
+ALL_BOOKS = "All books"
+_BESTSELLER_PATHS: dict[str, tuple[tuple[str, str], ...]] = {
+    "amazon.com": (
+        ("Nursing", "/Best-Sellers-Nursing/zgbs/books/227640"),
+        ("Journals", "/Best-Sellers-Journal-Writing-Self-Help/zgbs/books/4742"),
+        ("Puzzles and games", "/gp/bestsellers/books/4402"),
+        ("Word search", "/Best-Sellers-Word-Search-Games/zgbs/books/4455"),
+        ("Adult coloring", "/Best-Sellers-Coloring-Books-for-Grown-Ups/zgbs/books/11357541011"),
+        ("Children's books", "/Best-Sellers-Children's-Books/zgbs/books/4"),
+        ("Kids' activity books", "/Best-Sellers-Children's-Activity-Books/zgbs/books/3373"),
+        ("Self-help", "/Best-Sellers-Self-Help/zgbs/books/4736"),
+        (ALL_BOOKS, "/Best-Sellers-Books/zgbs/books"),
+    ),
+    "amazon.co.uk": (
+        ("Nursing", "/Best-Sellers-Nursing/zgbs/books/922778"),
+        ("Puzzles and quizzes", "/Best-Sellers-Puzzles-Quizzes/zgbs/books/270496"),
+        ("Word games", "/Best-Sellers-Word-Games/zgbs/books/270521"),
+        ("Adult coloring", "/Best-Sellers-Colouring-Books-for-Grown-Ups/zgbs/books/266870"),
+        ("Children's books", "/Best-Sellers-Children's-Books/zgbs/books/69"),
+        ("Kids' activity books", "/Best-Sellers-Activity-Books-for-Children/zgbs/books/492672"),
+        ("Self-help", "/Best-Sellers-Health,-Family-Lifestyle-Self-Help/zgbs/books/532458"),
+        (ALL_BOOKS, "/Best-Sellers-Books/zgbs/books"),
+    ),
+    "amazon.ca": ((ALL_BOOKS, "/Best-Sellers-Books/zgbs/books"),),
+    "amazon.com.au": ((ALL_BOOKS, "/gp/bestsellers/books"),),
+    "amazon.de": ((ALL_BOOKS, "/gp/bestsellers/books"),),
+    "amazon.fr": ((ALL_BOOKS, "/gp/bestsellers/books"),),
+    "amazon.es": ((ALL_BOOKS, "/gp/bestsellers/books"),),
+    "amazon.it": ((ALL_BOOKS, "/gp/bestsellers/books"),),
+}
+
+
+def bestseller_pages(marketplace: str | None = DEFAULT_MARKETPLACE) -> tuple[BestsellerPage, ...]:
+    """The Best Sellers pages offered as buttons for a store, the whole Books list last."""
+    domain = get_marketplace(marketplace).domain
+    return tuple(BestsellerPage(label, path, domain) for label, path in _BESTSELLER_PATHS[domain])
+
+
 class AmazonUrlError(ValueError):
     """The text is not a usable Amazon.com book URL."""
 
