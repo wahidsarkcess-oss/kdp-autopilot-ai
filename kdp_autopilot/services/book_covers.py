@@ -50,6 +50,8 @@ _LETTERING: dict[str, FontFamily] = {"serif": FIRA_SERIF, "slab": FIRA_SLAB, "ro
 
 def family_of(book: ColoringBook) -> FontFamily:
     """The lettering of the book's pages: the older one, or Fira Sans with titles that match the cover."""
+    if _large_print(book):  # large print is set in a plain letter without serifs, titles too
+        return FIRA
     if not is_new(book):
         return get_family(OLD_FONT)
     from kdp_autopilot.quality.page_check import missing_characters
@@ -63,6 +65,12 @@ def family_of(book: ColoringBook) -> FontFamily:
     return FIRA if family.display and missing_characters(words, family.display) else family
 
 
+def _large_print(book: ColoringBook) -> bool:
+    from kdp_autopilot.services import coloring as cs  # imported here: it builds on this module
+
+    return cs.is_large_print(book)
+
+
 # ------------------------------------------------------------------------------------------ the cover
 
 def _job(book: ColoringBook, back_text: str, *, layout: str | None = None, colors: str | None = None,
@@ -74,7 +82,8 @@ def _job(book: ColoringBook, back_text: str, *, layout: str | None = None, color
         layout=layout or book.cover_style, colors=get_set(colors or book.cover_palette), seed=book.cover_seed,
         styles=tuple(json.loads(book.styles_json)), level=book.level,
         pages=tuple((p["style"], int(p["seed"]), p.get("theme")) for p in pages),
-        custom_words=tuple(options.get("custom_words") or ()), pictures=tuple(pictures), own_picture=own_picture)
+        custom_words=tuple(options.get("custom_words") or ()), pictures=tuple(pictures), own_picture=own_picture,
+        large_print=_large_print(book))
 
 
 def _pictures(files_root: Path | None, book: ColoringBook) -> tuple[list[bytes], bool]:

@@ -168,6 +168,8 @@ def book_state(book: ColoringBook) -> dict:
     build = cs.last_build(book) or {}
     # Only for designed journals, so the state of every other book (and its approval) stays the same.
     design = {"design": json.loads(book.options_json)["design"]} if cs.is_designed(book) else {}
+    if cs.is_large_print(book):
+        design["large_print"] = True
     return {
         **design,
         "id": book.id, "title": book.title, "subtitle": book.subtitle, "author": book.author,
@@ -214,6 +216,7 @@ def facts_for(session: Session, book: ColoringBook, files_root: Path | None) -> 
         kind=kind_key(book), type_counts=tuple((s, counts.get(s, 0)) for s in cs.styles_of(book)),
         topics=tuple(dict.fromkeys(p.theme for p in pages if p.theme)) if kind_key(book) in PAGE_KINDS else (),
         pictures=_picture_count(book), **_design_facts(book, build),
+        large_print=float((build or {}).get("large_print_pt") or 0) if built and cs.is_large_print(book) else 0.0,
     )
 
 
@@ -305,7 +308,8 @@ def _snapshot(book: ColoringBook, facts: ColoringFacts, data: ColoringListingDat
                  "level": facts.level_label, "state_hash": book_state_hash(book)},
         "paperback": {"trim": facts.trim_key, "paper": facts.paper.value, "bleed": facts.bleed,
                       "pages": facts.page_count, "spine_width_in": facts.spine_width_in,
-                      "files": book_state(book)["files"]},
+                      "files": book_state(book)["files"],
+                      **({"large_print_pt": facts.large_print} if facts.large_print else {})},
         "pricing_estimates": pricing,
         "notice": "Royalties are estimates from your listing rules. Nothing here predicts or guarantees sales "
                   "or ranking.",
@@ -454,6 +458,8 @@ def current_items(session: Session, book_id: str, files_root: Path) -> Snapshot:
         failed = [c["name"] for c in build.get("checks", []) if c.get("status") == CheckStatus.FAIL.value]
         if failed:
             out.problems.append("The file checks after making failed: " + ", ".join(failed) + ".")
+        if cs.old_maze_answers(book):  # stops a new approval; one given before stays, with a warning on the book's page
+            out.problems.append(cs.OLD_MAZE_ANSWERS)
         if not problems and (files := pl.made_files(files_root, book)) is not None:
             out.print_files, out.page_report = files, pl.report_for(session, files)
             out.problems.extend(out.page_report.problems)
@@ -693,7 +699,9 @@ def guided_steps(listing: ColoringListingData | None, snapshot: dict | None = No
         "for, stores or uses that password, and never opens KDP for you.",
         f"Choose to create a new Paperback. {a_book} is not made as a Kindle eBook here.",
         "Paperback details: copy the title, subtitle, author, description (description.txt), keywords, categories "
-        "and reading age from listing-metadata.json. " + low_content_note(kind),
+        "and reading age from listing-metadata.json. " + low_content_note(kind)
+        + (" Tick KDP's large-print box: this book's text is large enough for it." if paperback.get("large_print_pt")
+           else ""),
         f"Paperback content: {isbn} Choose {paper}, trim size {trim} in, and "
         f"{_bleed_choice(paperback)} "
         f"for the interior. Upload paperback-interior.pdf as the manuscript"

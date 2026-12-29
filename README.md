@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.29.0.** All eight phases of the build specification are built,
+> **Status: v0.30.0.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -290,6 +290,13 @@ made by the app's own code on your computer: no AI, no account, no cost.
   at the end when the book needs more pages for KDP's 24-page minimum or an even
   page count. Look through the puzzles (with or without answers), make any one
   again, then make the print PDF, the full cover PDF and a front cover picture.
+* **Puzzle book in large print.** Choose *Large print* under *Print size* (8.5 x 11
+  or 8 x 10 in). Every letter and number in the book, the answers too, is then 18
+  point or bigger, black and without serifs, the squares and paths are bigger, and
+  the cover says LARGE PRINT. KDP's own large-print box asks for 16 point. The app
+  measures the finished pages, and only then lets the cover and listing say "large
+  print" and tells you to tick KDP's box. The answers take 2 word searches or 4
+  sudoku or mazes to a page.
 * **Journal and planner, Simple pages.** Pick page types (lined, dot grid, graph paper, daily
   planner, weekly planner, gratitude journal) in the order you want the
   sections, the line spacing (wide, college or narrow), how many pages (22 to
@@ -1143,6 +1150,7 @@ kdp_autopilot/
   makers/puzzles.py          Word search, sudoku and maze makers, each checked as it is made
   makers/wordlists.py        Built-in word lists for word searches
   makers/puzzle_book.py      Puzzle book interior: puzzles, answers, notes pages
+  makers/large_print.py      What counts as large print, and which words claim it
   makers/journal_book.py     Journal and planner interior pages
   makers/designed/           Designed journals: plants, painting and ink, looks, page plans, pages, book, cover
   services/designed_journals.py  Designed journals: ready-made plans, look, questions, cover, previews
@@ -1177,7 +1185,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (1,829 tests at v0.29.0).
+v0.13.0 and the online mode of v0.14.0 are built and tested (1,886 tests at v0.30.0).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.

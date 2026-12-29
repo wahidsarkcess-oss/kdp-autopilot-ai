@@ -26,6 +26,7 @@ from kdp_autopilot.domain.enums import (
     PublicationFormat,
     RightsBasis,
 )
+from kdp_autopilot.makers import large_print as lp
 
 COPY, CHOOSE, FILE, YOURS = "copy", "choose", "file", "yours"
 KINDLE, PAPERBACK = PublicationFormat.KINDLE, PublicationFormat.PAPERBACK
@@ -105,6 +106,7 @@ class BookFacts:
     ai_note: str = ""
     rights_basis: RightsBasis | None = None
     pictures: int = 0  # pictures from an AI picture tool that the app counted in the book
+    large_print: float = 0.0  # smallest text in points of a book whose pages are large print, else 0
 
     @property
     def low_content(self) -> bool:
@@ -202,8 +204,11 @@ def _details(listing, facts: BookFacts, paperback: bool) -> Page:
     if paperback:
         lines.append(Line("low-content", "Low-content box", LOW_CONTENT.get(facts.kind, LOW_CONTENT["written"]), YOURS, "The box is under the categories, and it can't be changed after you "
                                                 "publish."))
-        lines.append(Line("large-print", "Large-print box", "Leave unticked", CHOOSE,
-                          "The app doesn't set its books in large print."))
+        lines.append(Line("large-print", "Large-print box", "Tick it", CHOOSE,
+                          f"KDP asks for {lp.KDP_POINTS} point text or bigger. The smallest text in this book is "
+                          f"{facts.large_print:g} point.") if facts.large_print else
+                     Line("large-print", "Large-print box", "Leave unticked", CHOOSE,
+                          "This book isn't set in large print."))
     for i, keyword in enumerate([k for k in listing.keywords if k.strip()], 1):
         lines.append(Line(f"keyword-{i}", f"Keyword {i}", keyword,
                           hint="Each keyword goes in its own box." if i == 1 else ""))
@@ -392,4 +397,5 @@ def facts_from_made(listing, snapshot: dict, *, kind: str, ai_note: str, picture
         file_slug=slug(listing.title), trim=str(paperback.get("trim") or ""),
         paper=paperback.get("paper") or PaperType.BW_WHITE.value, bleed=bool(paperback.get("bleed")),
         pages=int(paperback.get("pages") or 0), kind=kind,
-        ai_text=listing.ai_text, ai_images=listing.ai_images, ai_note=ai_note, pictures=pictures)
+        ai_text=listing.ai_text, ai_images=listing.ai_images, ai_note=ai_note, pictures=pictures,
+        large_print=float(paperback.get("large_print_pt") or 0))
