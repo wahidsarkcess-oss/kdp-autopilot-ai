@@ -372,7 +372,7 @@ def test_a_page_too_full_for_its_picture_says_the_picture_can_go(env):
     with session_scope(env.session_factory) as s:
         book = wbs.get(s, book_id)
         page = wbs.pages(book)[0]
-        wbs.update_page(s, book, 0, topic="", question=page.question, answer="Many words go on here. " * 45,
+        wbs.update_page(s, book, 0, topic="", question=page.question, answer="Many words go on here. " * 51,
                         fact=page.fact, myth=page.myth, truth=page.truth, picture_idea="", facts=[])
         wbs.set_picture(s, book, 0, "p.png", picture(), root)
         problems = wbs.page_problems(spec_from_json(None), book, 0, root)

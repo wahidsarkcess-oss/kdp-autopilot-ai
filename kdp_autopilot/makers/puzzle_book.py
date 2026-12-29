@@ -218,7 +218,7 @@ def _draw_puzzle(page: PuzzlePage, level: str, w: float, h: float, family: FontF
 
 def puzzle_page(number: int, page: PuzzlePage, level: str, family: FontFamily, custom: tuple[str, ...]) -> PageFn:
     def draw(w: float, h: float) -> list[Item]:
-        items: list[Item] = [Text(w / 2, 22, f"Puzzle {number}", 20, "bold", "center"),
+        items: list[Item] = [Text(w / 2, 22, f"Puzzle {number}", 20, "display", "center"),
                              Text(w / 2, 40, subtitle_for(page, level), 11, "italic", "center")]
         top = 56
         items += [_move(i, 0, top) for i in draw_puzzle(page, level, w, h - top, family, custom=custom)]
@@ -233,7 +233,7 @@ def answers_page(first: int, pages: list[PuzzlePage], level: str, family: FontFa
         items: list[Item] = []
         top = 34 if heading else 0
         if heading:
-            items.append(Text(w / 2, 22, "Answers", 20, "bold", "center"))
+            items.append(Text(w / 2, 22, "Answers", 20, "display", "center"))
         cols = 2 if per_page == 4 else 1
         rows = 2
         gap = 16

@@ -112,10 +112,12 @@ def bounds(items: Iterable[Item]) -> tuple[float, float, float, float] | None:
 
 # ------------------------------------------------------------------------------------ PDF output
 
-def draw_pdf(canvas, scene: Scene, x: float, y: float, line_width: float) -> None:
+def draw_pdf(canvas, scene: Scene, x: float, y: float, line_width: float,
+             colour: tuple[float, float, float] = (0, 0, 0)) -> None:
     """Draw ``scene`` on a ReportLab canvas with the design's top-left corner at PDF point (x, y_top).
 
-    ``y`` is the PDF y of the design's bottom edge (PDF measures from the bottom).
+    ``y`` is the PDF y of the design's bottom edge (PDF measures from the bottom). ``colour`` is the lines' red, green
+    and blue, 0 to 1: black on the pages, the cover's own dark color on a cover.
     """
     top = y + scene.height
 
@@ -151,7 +153,7 @@ def draw_pdf(canvas, scene: Scene, x: float, y: float, line_width: float) -> Non
             canvas.drawPath(path, stroke=1, fill=0)
 
     canvas.saveState()
-    canvas.setStrokeColorRGB(0, 0, 0)
+    canvas.setStrokeColorRGB(*colour)
     canvas.setLineJoin(1)  # round joins and caps keep thick lines clean at corners
     canvas.setLineCap(1)
     draw(scene.items)

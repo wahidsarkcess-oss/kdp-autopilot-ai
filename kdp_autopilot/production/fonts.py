@@ -7,13 +7,14 @@ fonts that are never embedded (Times, Helvetica, Courier) are not used at all.
 Bitstream Vera Sans ships inside the ReportLab package, so it is always
 available on Windows, macOS and Linux. Its licence allows embedding. DejaVu
 Serif and Liberation Serif (both free, embeddable) are offered when they are
-installed on the computer.
+installed on the computer. Lora and Fira Sans come with the app (SIL Open Font
+License, in ``assets/fonts``).
 """
 
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 
@@ -26,6 +27,7 @@ class FontFamily:
     bold: Path
     italic: Path
     bold_italic: Path
+    display: Path | None = None  # the lettering of titles and big headings; the bold style when there is none
 
     @property
     def files(self) -> tuple[Path, Path, Path, Path]:
@@ -33,13 +35,34 @@ class FontFamily:
 
     def rl_name(self, style: str = "regular") -> str:
         """Name the font is registered under in ReportLab."""
+        if style == "display":
+            return f"KDP-{self.key}-Display" if self.display else self.rl_name("bold")
         return {"regular": f"KDP-{self.key}", "bold": f"KDP-{self.key}-Bold", "italic": f"KDP-{self.key}-Italic",
                 "bold_italic": f"KDP-{self.key}-BoldItalic"}[style]
+
+    def path(self, style: str) -> Path:
+        """The font file of a style."""
+        return {"bold": self.bold, "italic": self.italic, "bold_italic": self.bold_italic,
+                "display": self.display or self.bold}.get(style, self.regular)
 
     @property
     def docx_name(self) -> str:
         return {"vera": "Bitstream Vera Sans", "dejavu_serif": "DejaVu Serif",
-                "liberation_serif": "Liberation Serif"}.get(self.key, self.label)
+                "liberation_serif": "Liberation Serif", "lora": "Lora", "fira": "Fira Sans"}.get(self.key, self.label)
+
+
+FONT_DIR = Path(__file__).resolve().parents[1] / "assets" / "fonts"
+LORA = FontFamily("lora", "Lora", FONT_DIR / "Lora-Regular.ttf", FONT_DIR / "Lora-Bold.ttf",
+                  FONT_DIR / "Lora-Italic.ttf", FONT_DIR / "Lora-BoldItalic.ttf",
+                  FONT_DIR / "DMSerifDisplay-Regular.ttf")
+# Fira Sans also has the letters of Twi, Ewe and other African languages that Bitstream Vera lacks.
+FIRA = FontFamily("fira", "Fira Sans", FONT_DIR / "FiraSans-Regular.ttf", FONT_DIR / "FiraSans-Bold.ttf",
+                  FONT_DIR / "FiraSans-Italic.ttf", FONT_DIR / "FiraSans-BoldItalic.ttf")
+# The same with a lettering for titles that matches the covers: calm, strong or playful.
+FIRA_SERIF = replace(FIRA, key="fira_serif", display=FONT_DIR / "DMSerifDisplay-Regular.ttf")
+FIRA_SLAB = replace(FIRA, key="fira_slab", display=FONT_DIR / "AlfaSlabOne-Regular.ttf")
+FIRA_ROUND = replace(FIRA, key="fira_round", display=FONT_DIR / "LilitaOne-Regular.ttf")
+STYLES = ("bold", "italic", "display")  # what a drawing can ask for besides the regular style
 
 
 def _reportlab_font_dir() -> Path:
@@ -79,6 +102,7 @@ def available_families() -> tuple[FontFamily, ...]:
         paths = [_find(n) for n in names]
         if all(paths):
             families.append(FontFamily(key, label, *paths))  # type: ignore[arg-type]
+    families += [LORA, FIRA]
     return tuple(f for f in families if all(p.is_file() for p in f.files))
 
 
@@ -100,6 +124,8 @@ def register_reportlab(family: FontFamily) -> None:
         name = family.rl_name(style)
         if name not in registered:
             pdfmetrics.registerFont(TTFont(name, str(path)))
+    if family.display and family.rl_name("display") not in registered:
+        pdfmetrics.registerFont(TTFont(family.rl_name("display"), str(family.display)))
     base = family.rl_name()
     addMapping(base, 0, 0, family.rl_name("regular"))
     addMapping(base, 1, 0, family.rl_name("bold"))

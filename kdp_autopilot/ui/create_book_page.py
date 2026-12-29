@@ -12,6 +12,10 @@ import streamlit as st
 from kdp_autopilot.ai.base import ProviderError, ProviderKind
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.domain.enums import ASSET_KIND_LABELS, BOOK_TYPE_LABELS, PAPER_TYPE_LABELS, BookType, PaperType
+from kdp_autopilot.makers.covers.colors import SETS
+from kdp_autopilot.production.cover import CoverDesign, preview_png
+from kdp_autopilot.production.fonts import get_family
+from kdp_autopilot.production.kdp_specs import DEFAULT_SPEC
 from kdp_autopilot.quality import picture_books
 from kdp_autopilot.quality.reference_lists import check_first_note
 from kdp_autopilot.services import book_factory as bf
@@ -593,7 +597,11 @@ def _step_files(ctx: AppContext, project_id: str) -> None:
     author = st.text_input("Author name on the cover", key="cb_author", max_chars=120,
                            help="Your name or a pen name.")
     styles = {s.key: s.label for s in qb.COVER_STYLES}
-    style = st.radio("Cover style", list(styles), format_func=styles.get, key="cb_style")
+    colors = st.selectbox("Cover colors", list(SETS), index=list(SETS).index("ocean"), format_func=lambda k: SETS[k].label,
+                          key="cb_colors")
+    _cover_pictures(ctx, project_id, colors, author)
+    style = st.radio("Cover design", list(styles), format_func=styles.get, key="cb_style",
+                     help="The plain designs have colors of their own.")
     cols = st.columns(2)
     trim = cols[0].selectbox("Paperback size", trims, format_func=trim_labels.get, key="cb_trim",
                              index=trims.index("6x9") if "6x9" in trims else 0)
@@ -605,12 +613,32 @@ def _step_files(ctx: AppContext, project_id: str) -> None:
             with st.spinner("Laying out the book, cover and eBook…"):
                 with session_scope(ctx.session_factory) as session:
                     build = qb.make_files(session, ctx.settings.resolved_data_dir, project_id, author=author,
-                                          style_key=style, back_text=back_text, trim_key=trim, paper=paper)
+                                          style_key=style, colors=colors, back_text=back_text, trim_key=trim, paper=paper)
                     pages = build.page_count
         except qb.QuickBookError as exc:
             st.error(str(exc))
         else:
             _flash(f"Book files ready: {pages} pages.")
+
+
+@st.cache_data(max_entries=60, show_spinner=False)
+def _cover_png(title: str, subtitle: str | None, author: str, art: str, colors: str) -> bytes:
+    design = CoverDesign(title=title, subtitle=subtitle, author=author, art=art, color_set=colors,
+                         art_seed=qb.cover_seed(title))
+    return preview_png(design, get_family("vera"), DEFAULT_SPEC, 6, 9, width_px=320)
+
+
+def _cover_pictures(ctx: AppContext, project_id: str, colors: str, author: str) -> None:
+    """The drawn cover designs with this book's own title on them."""
+    with session_scope(ctx.session_factory) as session:
+        version = ms.latest_version(session, bf.get_project(session, project_id).manuscript.id)
+        title, subtitle = version.title, version.subtitle
+    drawn = [s for s in qb.COVER_STYLES if s.art]
+    with st.container(key="kdp_grid_cb_covers"):  # two per row on a phone (theme.CSS)
+        for start in range(0, len(drawn), 3):
+            for column, style in zip(st.columns(3), drawn[start:start + 3]):
+                column.image(_cover_png(title, subtitle, " ".join(author.split()) or "Author name", style.art, colors),
+                             caption=style.label, width="stretch")
 
 
 def _downloads(ctx: AppContext, project_id: str) -> None:

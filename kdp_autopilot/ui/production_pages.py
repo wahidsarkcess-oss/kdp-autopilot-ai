@@ -23,6 +23,8 @@ from kdp_autopilot.domain.enums import (
     CoverTemplate,
     PaperType,
 )
+from kdp_autopilot.makers.covers.colors import SETS
+from kdp_autopilot.makers.covers.fronts import layouts_for
 from kdp_autopilot.production.cover import CoverDesign, design_warnings, preview_png
 from kdp_autopilot.production.fonts import available_families, get_family
 from kdp_autopilot.production.kdp_specs import calculate, spec_from_json
@@ -30,6 +32,7 @@ from kdp_autopilot.services import epubcheck
 from kdp_autopilot.services import page_look
 from kdp_autopilot.services import production as prod
 from kdp_autopilot.services.audit import record_audit
+from kdp_autopilot.services.quick_book import cover_seed
 from kdp_autopilot.services import rules_age as ra
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui.pages import STATUS_BADGE
@@ -138,7 +141,14 @@ def _cover_design(ctx: AppContext, project_id: str, version_id: int) -> None:
                                max_chars=120, key="cs_author")
         back_text = st.text_area("Back cover text (paperback)", value=base.back_text, max_chars=2000,
                                  key="cs_back")
-        template = st.selectbox("Layout", templates, index=templates.index(base.template),
+        arts = {"": "Plain layout, or my own picture", **layouts_for("written")}
+        art = st.selectbox("Cover design", list(arts), index=list(arts).index(base.art if current else "horizon"),
+                           format_func=arts.get, key="cs_art",
+                           help="The drawn designs don't use an uploaded picture or the layout below.")
+        sets = {**{k: s.label for k, s in SETS.items()}, "": "The three colours below"}
+        color_set = st.selectbox("Colours of a drawn design", list(sets), format_func=sets.get, key="cs_color_set",
+                                 index=list(sets).index(base.color_set if current else "ocean"))
+        template = st.selectbox("Layout (plain covers)", templates, index=templates.index(base.template),
                                 format_func=COVER_TEMPLATE_LABELS.get, key="cs_template")
         cols = st.columns(3)
         bg_color = cols[0].color_picker("Background", base.background_color, key="cs_bg")
@@ -154,7 +164,9 @@ def _cover_design(ctx: AppContext, project_id: str, version_id: int) -> None:
             try:
                 design = CoverDesign(title=new_title, subtitle=new_subtitle or None, author=author,
                                      back_text=back_text, template=template, background_color=bg_color,
-                                     text_color=text_color, accent_color=accent, font_key=font_key)
+                                     text_color=text_color, accent_color=accent, font_key=font_key,
+                                     art="" if picture else art, color_set=color_set if art and not picture else "",
+                                     art_seed=current.art_seed if current else cover_seed(new_title))
                 with session_scope(ctx.session_factory) as session:
                     saved = prod.save_cover_design(session, project_id, design, background_asset_id=picture,
                                                    image_rights_confirmed=rights)

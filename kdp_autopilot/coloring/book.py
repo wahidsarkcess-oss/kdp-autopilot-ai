@@ -31,6 +31,7 @@ from PIL import Image
 from pypdf import PdfReader
 from pypdf.generic import ContentStream
 from reportlab.lib.utils import simpleSplit
+from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen.canvas import Canvas
 from scipy import ndimage
 
@@ -132,17 +133,37 @@ def _fit_lines(text: str, font: str, size: float, minimum: float, width: float, 
         size -= 1
 
 
+def balanced(text: str, font: str, size: float, lines: list[str], width: float) -> list[str]:
+    """The same number of lines, but of even length, so a title never ends in one lonely word."""
+    if len(lines) < 2:
+        return lines
+    low, high = 0.0, width
+    for _ in range(12):
+        middle = (low + high) / 2
+        tried = simpleSplit(text, font, size, middle)
+        if len(tried) == len(lines) and all(stringWidth(t, font, size) <= middle for t in tried):
+            high, lines = middle, tried
+        else:
+            low = middle
+    return lines
+
+
 def _title_page(c: Canvas, content: ColoringContent, family: FontFamily, box: tuple[float, float, float, float]):
     x, y, w, h = box
-    bold, regular, italic = family.rl_name("bold"), family.rl_name("regular"), family.rl_name("italic")
+    regular, italic = family.rl_name("regular"), family.rl_name("italic")
+    title = family.rl_name("display")
+    if family.display:
+        _frame(c, box)
     cy = y + h * 0.78
-    lines, size = _fit_lines(content.title, bold, 34, 16, w, 3)
-    c.setFont(bold, size)
+    lines, size = _fit_lines(content.title, title, 40 if family.display else 34, 16, w * (0.86 if family.display else 1), 3)
+    if family.display:
+        lines = balanced(content.title, title, size, lines, w * 0.86)
+    c.setFont(title, size)
     for i, text in enumerate(lines):
         c.drawCentredString(x + w / 2, cy - i * size * 1.2, text)
     cy -= len(lines) * size * 1.2 + 6
     if content.subtitle:
-        sub, s2 = _fit_lines(content.subtitle, italic, 16, 10, w, 3)
+        sub, s2 = _fit_lines(content.subtitle, italic, 16, 10, w * (0.86 if family.display else 1), 3)
         c.setFont(italic, s2)
         for i, text in enumerate(sub):
             c.drawCentredString(x + w / 2, cy - i * s2 * 1.3, text)
@@ -154,6 +175,14 @@ def _title_page(c: Canvas, content: ColoringContent, family: FontFamily, box: tu
     draw_pdf(c, scene, x + (w - size_pt) / 2, y + h * 0.14, 1.4)
     c.setFont(regular, 14)
     c.drawCentredString(x + w / 2, y + h * 0.06, content.author)
+
+
+def _frame(c: Canvas, box: tuple[float, float, float, float]) -> None:
+    """A fine double line around a page."""
+    x, y, w, h = box
+    for inset, width in ((1.5, 1.4), (7, 0.5)):
+        c.setLineWidth(width)
+        c.rect(x + inset, y + inset, w - 2 * inset, h - 2 * inset, stroke=1, fill=0)
 
 
 def _copyright_page(c: Canvas, content: ColoringContent, family: FontFamily, box):
@@ -180,8 +209,10 @@ def _copyright_page(c: Canvas, content: ColoringContent, family: FontFamily, box
 
 def _belongs_page(c: Canvas, family: FontFamily, box):
     x, y, w, h = box
-    bold, regular = family.rl_name("bold"), family.rl_name("regular")
-    c.setFont(bold, 22)
+    regular = family.rl_name("regular")
+    if family.display:
+        _frame(c, box)
+    c.setFont(family.rl_name("display"), 28 if family.display else 22)
     c.drawCentredString(x + w / 2, y + h * 0.78, "This book belongs to")
     c.setLineWidth(1.2)
     c.line(x + w * 0.12, y + h * 0.66, x + w * 0.88, y + h * 0.66)
@@ -189,6 +220,8 @@ def _belongs_page(c: Canvas, family: FontFamily, box):
     c.drawCentredString(x + w / 2, y + h * 0.46, "Test your colors here")
     cols, rows = 5, 2
     r = min(w / cols, h * 0.12) * 0.36
+    if family.display:  # clear of the line around the page
+        x, w = x + w * 0.06, w * 0.88
     for j in range(rows):
         for i in range(cols):
             c.circle(x + w * (i + 0.5) / cols, y + h * (0.34 - j * 0.14), r, stroke=1, fill=0)

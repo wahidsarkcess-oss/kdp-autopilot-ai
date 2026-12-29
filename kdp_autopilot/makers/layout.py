@@ -15,10 +15,10 @@ from typing import Callable
 from reportlab.lib.utils import simpleSplit
 from reportlab.pdfgen.canvas import Canvas
 
-from kdp_autopilot.coloring.book import InteriorResult, margins_for
+from kdp_autopilot.coloring.book import InteriorResult, balanced, margins_for
 from kdp_autopilot.domain.enums import PaperType
-from kdp_autopilot.makers.drawing import Item, Line, Text, bounds, draw_pdf, fit_size
-from kdp_autopilot.production.fonts import FontFamily, register_reportlab
+from kdp_autopilot.makers.drawing import Dot, Item, Line, Rect, Text, bounds, draw_pdf, fit_size
+from kdp_autopilot.production.fonts import STYLES, FontFamily, register_reportlab
 from kdp_autopilot.production.kdp_specs import POINTS_PER_INCH, KdpSpec, TrimSize
 
 PT = POINTS_PER_INCH
@@ -51,7 +51,7 @@ def paragraph(text: str, x: float, y: float, width: float, size: float, family: 
               style: str = "regular", leading: float = 1.4, align: str = "left") -> tuple[list[Item], float]:
     """Wrapped text from the baseline ``y`` down. Returns the items and the y of the next free line."""
     register_reportlab(family)
-    font = family.rl_name(style if style in ("bold", "italic") else "regular")
+    font = family.rl_name(style if style in STYLES else "regular")
     items: list[Item] = []
     ax = {"left": x, "center": x + width / 2, "right": x + width}[align]
     for line in simpleSplit(text, font, size, width):
@@ -74,28 +74,45 @@ def title_lines(text: str, width: float, size: float, minimum: float, max_lines:
 def title_page(book: BookText, family: FontFamily, decoration: Callable[[float, float], list[Item]] | None = None,
                ) -> PageFn:
     def draw(w: float, h: float) -> list[Item]:
-        items: list[Item] = []
-        lines, size = title_lines(book.title, w, 32, 16, 3, "bold", family)
+        items: list[Item] = frame(w, h) if family.display else []
+        lines, size = title_lines(book.title, w * (0.86 if family.display else 1), 38 if family.display else 32, 16,
+                                  3, "display", family)
+        if family.display:
+            lines = balanced(book.title, family.rl_name("display"), size, lines, w * 0.86)
         y = h * 0.2
         for line in lines:
-            items.append(Text(w / 2, y, line, size, "bold", "center"))
+            items.append(Text(w / 2, y, line, size, "display", "center"))
             y += size * 1.2
         if book.subtitle:
-            sub, s2 = title_lines(book.subtitle, w * 0.9, 15, 10, 3, "italic", family)
+            sub, s2 = title_lines(book.subtitle, w * (0.8 if family.display else 0.9), 15, 10, 3, "italic", family)
             y += 4
             for line in sub:
                 items.append(Text(w / 2, y, line, s2, "italic", "center"))
                 y += s2 * 1.3
+        if family.display:
+            items += ornament(w / 2, y + 8)
+            y += 14
         if decoration is not None:
             top = y + 24
-            size_pt = min(w * 0.7, h * 0.86 - top - 30)
+            size_pt = min(w * 0.7, h * 0.86 - top - (34 if family.display else 30))
             if size_pt > 60:
                 items += [_shift(i, (w - size_pt) / 2, top) for i in decoration(size_pt, size_pt)]
-        author = fit_size(book.author, 14, 9, w, "regular", family)
-        items.append(Text(w / 2, h * 0.94, book.author, author, "regular", "center"))
+        author = fit_size(book.author, 14, 9, w * (0.86 if family.display else 1), "regular", family)
+        items.append(Text(w / 2, h * (0.93 if family.display else 0.94), book.author, author, "regular", "center"))
         return items
 
     return draw
+
+
+def frame(w: float, h: float) -> list[Item]:
+    """A fine double line around the page, for title pages."""
+    return [Rect(1.5, 1.5, w - 3, h - 3, 1.4, 0.15), Rect(7, 7, w - 14, h - 14, 0.5, 0.35)]
+
+
+def ornament(cx: float, y: float, gray: float = 0.25) -> list[Item]:
+    """Two short lines with three dots between them."""
+    return [Line(cx - 62, y, cx - 14, y, 0.9, gray), Line(cx + 14, y, cx + 62, y, 0.9, gray),
+            Dot(cx - 7, y, 1.4, gray), Dot(cx, y, 2.4, gray), Dot(cx + 7, y, 1.4, gray)]
 
 
 def _shift(item: Item, dx: float, dy: float) -> Item:
@@ -133,7 +150,7 @@ def ruled_lines(x: float, y: float, w: float, bottom: float, spacing: float, *, 
 
 def notes_page(family: FontFamily, spacing: float = 0.3125 * PT, heading: str = "Notes") -> PageFn:
     def draw(w: float, h: float) -> list[Item]:
-        return [Text(0, 18, heading, 16, "bold")] + ruled_lines(0, 30, w, h, spacing)
+        return [Text(0, 18, heading, 16, "display")] + ruled_lines(0, 30, w, h, spacing)
 
     return draw
 

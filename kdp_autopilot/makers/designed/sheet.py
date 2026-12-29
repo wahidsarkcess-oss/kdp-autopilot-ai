@@ -17,13 +17,10 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 
 from kdp_autopilot.makers.designed.themes import Theme
-from kdp_autopilot.production.fonts import FontFamily, register_reportlab
+from kdp_autopilot.production.fonts import FONT_DIR, LORA, register_reportlab
 
-FONT_DIR = Path(__file__).resolve().parents[2] / "assets" / "fonts"
 # Lora and Nothing You Could Do are free fonts under the SIL Open Font License (their licenses sit next to them);
 # it allows printing and selling books that use them.
-LORA = FontFamily("lora", "Lora", FONT_DIR / "Lora-Regular.ttf", FONT_DIR / "Lora-Bold.ttf",
-                  FONT_DIR / "Lora-Italic.ttf", FONT_DIR / "Lora-BoldItalic.ttf")
 SCRIPT_FILE = FONT_DIR / "NothingYouCouldDo-Regular.ttf"
 SCRIPT = "KDP-script"
 

@@ -34,10 +34,11 @@ from kdp_autopilot.files import UploadError
 from kdp_autopilot.makers import why_book as wb
 from kdp_autopilot.makers.kinds import PAGE_KINDS, WHY, get_kind
 from kdp_autopilot.production.cover import preview_png
-from kdp_autopilot.production.fonts import get_family
 from kdp_autopilot.production.images import check_image_upload
 from kdp_autopilot.production.kdp_specs import KdpSpec
 from kdp_autopilot.quality.text import normalize
+from kdp_autopilot.makers.covers.fronts import BIG_PRINT
+from kdp_autopilot.services import book_covers as bc
 from kdp_autopilot.services import coloring as cs
 from kdp_autopilot.services.audit import record_audit
 from kdp_autopilot.services.production import load_spec
@@ -203,7 +204,7 @@ def create_from_plan(session: Session, answer: str, *, author: str, subject: str
         title=cs._clean(plan.title, 200, "title", True), subtitle=cs._clean(plan.subtitle, 250, "subtitle", False),
         author=cs._clean(author, 120, "author name", True), level=ages_key, trim_key=trim_key, paper=paper,
         styles_json=json.dumps(list(info.default_styles)), pages_json="[]", engine_version=wb.ENGINE_VERSION,
-        cover_style=info.default_cover_style, cover_seed=new_seed(rng), cover_palette=palette, kind=spec.key,
+        cover_style=bc.DEFAULT_LAYOUT[spec.key], cover_seed=new_seed(rng), cover_palette=palette, kind=spec.key,
         back_text=cs._clean(plan.back_text, 1500, "back cover text", False),
         options_json=json.dumps({"subject": cs._clean(subject, 200, "subject", False) or "",
                                  "picture_style": plan.picture_style or wb.DEFAULT_STYLE}))
@@ -498,7 +499,7 @@ def _layout(spec: KdpSpec, book: ColoringBook, index: int) -> tuple[wb.PageLayou
     w, h = live_size(spec, book)
     colors = wb.topic_colors(book_pages, palette_for(book))
     layout = wb.layout_page(book_pages[index], w, h, ages=ages(book), color=colors[index],
-                            family=get_family(cs.FONT_KEY), fmt=book.kind)
+                            family=bc.family_of(book), fmt=book.kind)
     return layout, w, h
 
 
@@ -506,7 +507,7 @@ def page_preview_png(files_root: Path, spec: KdpSpec, book: ColoringBook, index:
     book_pages = pages(book)
     _index(book, book_pages, index)
     layout, w, h = _layout(spec, book, index)
-    image = wb.render_png(layout.ops, w, h, get_family(cs.FONT_KEY),
+    image = wb.render_png(layout.ops, w, h, bc.family_of(book),
                           picture_data(files_root, book, book_pages[index].picture), width_px, grey=grey(book))
     out = io.BytesIO()
     image.save(out, format="PNG", optimize=True)
@@ -537,7 +538,7 @@ def page_problems(spec: KdpSpec, book: ColoringBook, index: int, files_root: Pat
     return out
 
 
-def _cover_pictures(files_root: Path, book: ColoringBook) -> list[bytes]:
+def cover_pictures(files_root: Path, book: ColoringBook) -> list[bytes]:
     """What the front cover shows: the cover picture, or else up to six of the pages' pictures."""
     own = picture_data(files_root, book, cover_picture(book))
     if own is not None:
@@ -549,7 +550,7 @@ def _cover_pictures(files_root: Path, book: ColoringBook) -> list[bytes]:
 def cover_art(files_root: Path, spec: KdpSpec, book: ColoringBook, width_in: float, height_in: float,
               dpi: int) -> bytes:
     """The front cover's art: the book's pictures in tiles, or a colored pattern until there are pictures."""
-    chosen = _cover_pictures(files_root, book)
+    chosen = cover_pictures(files_root, book)
     if not chosen:
         return colored_art("mandala", book.cover_seed, "medium", width_in, height_in, dpi, book.cover_palette)
     width_px, height_px = int(round(width_in * dpi)), int(round(height_in * dpi))
@@ -557,9 +558,11 @@ def cover_art(files_root: Path, spec: KdpSpec, book: ColoringBook, width_in: flo
 
 
 def cover_preview_png(files_root: Path, spec: KdpSpec, book: ColoringBook, width_px: int = 360) -> bytes:
+    if bc.is_new(book):
+        return bc.preview_png(spec, book, files_root=files_root, width_px=width_px)
     trim = spec.trim(book.trim_key)
     art = cover_art(files_root, spec, book, trim.width_in, trim.height_in, 72)
-    return preview_png(cs.cover_design(book), get_family(cs.FONT_KEY), spec, trim.width_in, trim.height_in,
+    return preview_png(cs.cover_design(book), bc.family_of(book), spec, trim.width_in, trim.height_in,
                        background=art, width_px=width_px)
 
 
@@ -608,7 +611,7 @@ def render_interior(path: Path, book: ColoringBook, spec: KdpSpec, files_root: P
         found = {**found, cover.name: cover_bytes}
     try:
         interior = wb.render_interior(path, content(book, year=year), spec, trim=trim, paper=book.paper,
-                                      family=get_family(cs.FONT_KEY), pictures=found)
+                                      family=bc.family_of(book), pictures=found)
     except ValueError as exc:
         raise WhyError(str(exc)) from None
     return interior, checks(book, interior, broken, spec, files_root)
@@ -706,7 +709,8 @@ def _cover_check(book: ColoringBook, spec: KdpSpec, files_root: Path | None) -> 
             return FileCheck(name, CheckStatus.FAIL, "The cover picture is missing from the data folder or was "
                                                      "changed: upload it again.")
         trim = spec.trim(book.trim_key)
-        dpi = own.width / wb.collage_tile_width(trim.width_in + spec.bleed_in, 1)
+        dpi = own.width / (trim.width_in * BIG_PRINT if bc.is_new(book) else
+                           wb.collage_tile_width(trim.width_in + spec.bleed_in, 1))
         if dpi < wb.SOFT_DPI:
             return FileCheck(name, CheckStatus.FAIL, f"The cover picture ({own.width} x {own.height} pixels) is "
                                                      f"{dpi:.0f} pixels per inch on the cover and will print blurry. "
@@ -717,6 +721,7 @@ def _cover_check(book: ColoringBook, spec: KdpSpec, files_root: Path | None) -> 
         return FileCheck(name, CheckStatus.PASS, f"The cover picture is {dpi:.0f} pixels per inch on the cover.")
     if picture_summary(book)[0]:
         return FileCheck(name, CheckStatus.PASS, "The front cover shows the book's own pictures.")
-    return FileCheck(name, CheckStatus.WARNING, "The book has no pictures, so the front cover shows a colored "
-                                                "pattern. Add a cover picture (step 4, Cover) for a cover that "
+    return FileCheck(name, CheckStatus.WARNING, "The book has no pictures, so the front cover shows "
+                                                + ("the app's own small drawings" if bc.is_new(book) else
+                                                   "a colored pattern") + ". Add a cover picture (step 4, Cover) for a cover that "
                                                 "shows what the book is about.")

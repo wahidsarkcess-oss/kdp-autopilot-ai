@@ -64,6 +64,7 @@ from kdp_autopilot.domain.enums import CheckStatus, CoverTemplate, PaperType
 from kdp_autopilot.production.cover import CoverDesign, front_cover_files, preview_png, render_full_cover
 from kdp_autopilot.production.fonts import get_family
 from kdp_autopilot.production.kdp_specs import KdpSpec, TrimSize, cover_geometry
+from kdp_autopilot.services import book_covers as bc
 from kdp_autopilot.services.audit import record_audit
 from kdp_autopilot.services.production import load_spec
 
@@ -71,7 +72,7 @@ OWNER = "owner"
 FILES_DIR = "coloring"
 DEFAULT_DESIGNS = 30
 DEFAULT_LEVEL = "medium"
-FONT_KEY = "vera"
+FONT_KEY = "vera"  # the older lettering; see services.book_covers for the newer one
 # Trim sizes that suit coloring books, largest first. Only those in the KDP size data are offered.
 COLORING_TRIMS = KINDS[COLORING].trims
 # Coloring books are black ink on white paper. Cream paper is offered too; color paper would only cost more.
@@ -254,14 +255,12 @@ def create_book(session: Session, *, title: str, author: str, subtitle: str | No
         picked_themes, words = _check_options(themes or [wordlists.THEME_KEYS[0]], custom_words)
         options = json.dumps({"themes": picked_themes, "custom_words": words})
     rng = rng or random.SystemRandom()
-    cover_style = info.default_cover_style
-    if info.key == COLORING:
-        cover_style = styles[0] if styles[0] != "quilt" else "mandala"
     book = ColoringBook(
         title=_clean(title, 200, "title", True), subtitle=_clean(subtitle, 250, "subtitle", False),
         author=_clean(author, 120, "author name", True), level=level, trim_key=trim_key, paper=paper,
         styles_json=json.dumps(list(styles)), pages_json="[]", engine_version=ENGINE_VERSION,
-        cover_style=cover_style, cover_seed=new_seed(rng), cover_palette="bright", kind=info.key,
+        cover_style=bc.DEFAULT_LAYOUT[info.key], cover_seed=new_seed(rng), cover_palette=bc.DEFAULT_COLORS[info.key],
+        kind=info.key,
         options_json=options,
     )
     _set_pages(book, _fresh_pages(styles, count, rng, kind=info.key, themes=picked_themes))
@@ -314,7 +313,8 @@ def make_another(session: Session, source: ColoringBook, *, title: str, subtitle
                            designs=designs if designs is not None else len(pages_of(source)),
                            trim_key=trim_key or source.trim_key, paper=source.paper, actor=actor, rng=rng,
                            themes=options.get("themes"), custom_words=options.get("custom_words"))
-    book.cover_style = source.cover_style
+    if designed is not None or bc.is_new(source):  # a book from before the newer covers gets one in the same colors
+        book.cover_style = source.cover_style
     book.cover_palette = source.cover_palette
     book.back_text = source.back_text
     from kdp_autopilot.db.models import UserSetting
@@ -590,11 +590,12 @@ def set_cover(session: Session, book: ColoringBook, *, style: str | None = None,
         return tracing.set_cover(session, book, look=palette or book.cover_palette, actor=actor)
     style = style or book.cover_style
     palette = palette or book.cover_palette
+    newer = style in bc.layouts(book.kind)
     if book.kind in PAGE_KINDS and style == book.cover_style:
         pass  # a page book's cover shows its own pictures; only the colors change here
-    elif style not in STYLE_KEYS:
-        raise ColoringError(f"Unknown pattern style '{style}'.")
-    if palette not in PALETTES:
+    elif not newer and style not in STYLE_KEYS:
+        raise ColoringError(f"Unknown cover design '{style}'.")
+    if palette not in (bc.color_sets(book.kind) if newer else PALETTES):
         raise ColoringError(f"Unknown color set '{palette}'.")
     seed = book.cover_seed
     if new_design:
@@ -685,7 +686,7 @@ def page_preview_png(spec: KdpSpec, book: ColoringBook, index: int, *, solved: b
     w, h = page_size_pt(spec, book)
     if book.kind == COLORING:
         return design_preview_png(page.style, page.seed, book.level, w, h, width_px)
-    family = get_family(FONT_KEY)
+    family = bc.family_of(book)
     if book.kind == PUZZLE:
         content = puzzle_content(book)
         if solved:
@@ -741,6 +742,11 @@ def cover_design(book: ColoringBook) -> CoverDesign:
         return designed.cover_words(book)
     if (tracing := _tracing(book)) is not None:
         return tracing.cover_words(book)
+    if bc.is_new(book):  # drawn by makers.covers; the words, and the colors for whoever needs them
+        colors = bc.get_set(book.cover_palette)
+        return CoverDesign(title=book.title, subtitle=book.subtitle, author=book.author,
+                           back_text=book.back_text or default_back_text(book), background_color=colors.ground,
+                           text_color=colors.title, accent_color=colors.accent, font_key="fira")
     band = BAND_COLORS[book.cover_palette]
     return CoverDesign(title=book.title, subtitle=book.subtitle, author=book.author,
                        back_text=book.back_text or default_back_text(book), template=CoverTemplate.TOP_BAND,
@@ -757,6 +763,8 @@ def cover_preview_png(spec: KdpSpec, book: ColoringBook, width_px: int = 360) ->
         return designed.cover_png(spec, book, width_px)
     if (tracing := _tracing(book)) is not None:
         return tracing.cover_png(spec, book, width_px)
+    if bc.is_new(book):
+        return bc.preview_png(spec, book, width_px=width_px)
     trim = spec.trim(book.trim_key)
     art = colored_art(book.cover_style, book.cover_seed, cover_level(book), trim.width_in, trim.height_in,
                       150, book.cover_palette, max_pixels=width_px * 2)
@@ -806,7 +814,8 @@ def build_files(session: Session, book: ColoringBook, files_root: Path, *, actor
     _check_choices(spec, styles=styles_of(book), level=book.level, trim_key=book.trim_key, paper=book.paper,
                    kind=book.kind, designed=designed is not None)
     trim = spec.trim(book.trim_key)
-    family = get_family(FONT_KEY)
+    newer = designed is None and tracing is None and bc.is_new(book)
+    family = bc.family_of(book)
     pages = pages_of(book)
     folder = _book_dir(files_root, book.id)
     folder.parent.mkdir(parents=True, exist_ok=True)
@@ -843,8 +852,8 @@ def build_files(session: Session, book: ColoringBook, files_root: Path, *, actor
             interior = render_interior(work / names["interior"], content, spec, trim=trim, paper=book.paper,
                                        family=family)
         geometry = cover_geometry(spec, trim, interior.page_count, book.paper)
-        if designed is not None or tracing is not None:
-            art = None  # its cover is drawn with the same plants or pictures as its pages
+        if designed is not None or tracing is not None or newer:
+            art = None  # its cover is drawn as a whole, with its own pages, plants or pictures
         elif book.kind in PAGE_KINDS:
             art = why_books.cover_art(files_root, spec, book, trim.width_in + spec.bleed_in,
                                       trim.height_in + 2 * spec.bleed_in, spec.min_image_dpi)
@@ -859,6 +868,9 @@ def build_files(session: Session, book: ColoringBook, files_root: Path, *, actor
         elif tracing is not None:
             cover = tracing.render_cover(work / names["cover"], book, spec, geometry)
             front_png = tracing.front_png(spec, book)
+        elif newer:
+            cover = bc.render_cover(work / names["cover"], book, design, spec, geometry, files_root)
+            front_png = bc.front_png(spec, book, files_root)
         else:
             cover = render_full_cover(work / names["cover"], design, family, spec, geometry, art)
             front_png = front_cover_files(design, family, spec, trim.width_in, trim.height_in, art).png

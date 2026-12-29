@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from kdp_autopilot.db.models import ColoringBook, ListingVersion, ProductionBuild, UserSetting
 from kdp_autopilot.domain.enums import AssetKind
-from kdp_autopilot.production.fonts import FontFamily, get_family
+from kdp_autopilot.production.fonts import FIRA, FontFamily, get_family
 from kdp_autopilot.quality import page_check as pc
 from kdp_autopilot.quality.page_check import PageReport
 from kdp_autopilot.services import owner_auth as auth
@@ -94,7 +94,7 @@ def written_files(session: Session, files_root: Path, build: ProductionBuild) ->
         source="\n".join([version.title, version.subtitle or "",
                           *(rev.content for _, rev in ms.version_chapters(session, version) if rev is not None)]),
         font=family.regular if family else None, cover_words=_cover_words(design),
-        cover_font=family.regular if family else None,
+        cover_font=FIRA.regular if design.art else family.regular if family else None,
         authors=(design.author, json.loads(build.settings_json).get("copyright_holder")))
 
 
@@ -117,14 +117,19 @@ def made_files(files_root: Path, book: ColoringBook) -> PrintFiles | None:
 
 
 def _made_font(book: ColoringBook) -> Path | None:
+    from kdp_autopilot.makers.kinds import TRACING
     from kdp_autopilot.services import coloring as cs
 
     if cs.is_designed(book):
         from kdp_autopilot.makers.designed.sheet import LORA
 
         return LORA.regular
-    family = _family(cs.FONT_KEY)
-    return family.regular if family else None
+    if book.kind == TRACING:
+        family = _family(cs.FONT_KEY)
+        return family.regular if family else None
+    from kdp_autopilot.services import book_covers
+
+    return book_covers.family_of(book).regular
 
 
 def _cover_words(design) -> str:

@@ -46,6 +46,29 @@ class CoverDesign(BaseModel):
     text_color: str = "#ffffff"
     accent_color: str = "#8c2f39"
     font_key: str = "vera"
+    # A drawn cover (v0.28, makers.covers): which design, which color set ("" for the three colors above) and which
+    # variation of the drawing. Without ``art`` the cover is a plain template, as every cover was before.
+    art: str = ""
+    color_set: str = ""
+    art_seed: int = Field(default=1, ge=1, le=2_000_000_000)
+
+    @field_validator("art")
+    @classmethod
+    def _known_art(cls, value: str) -> str:
+        from kdp_autopilot.makers.covers.fronts import layouts_for
+
+        if value and value not in layouts_for("written"):
+            raise ValueError(f"unknown cover design '{value}'")
+        return value
+
+    @field_validator("color_set")
+    @classmethod
+    def _known_colors(cls, value: str) -> str:
+        from kdp_autopilot.makers.covers.colors import SETS
+
+        if value and value not in SETS:
+            raise ValueError(f"unknown color set '{value}'")
+        return value
 
     @field_validator("title", "author")
     @classmethod
@@ -98,6 +121,8 @@ def contrast_ratio(a: str, b: str) -> float:
 
 def design_warnings(design: CoverDesign, *, background_image: bool) -> list[str]:
     """Readability notes for the owner (contrast follows the WCAG 4.5:1 guideline for text)."""
+    if design.art and not background_image:
+        return []  # drawn covers pick readable letter colors themselves
     behind = design.background_color if design.template == CoverTemplate.CENTERED else design.accent_color
     ratio = contrast_ratio(design.text_color, behind)
     notes = []
@@ -315,9 +340,27 @@ def _picture(background: bytes | None) -> Image.Image | None:
         return image.convert("RGB")
 
 
+def _drawn(design: CoverDesign, background: bytes | None):
+    """What a drawn cover is made from, or None for a plain template (always used with an uploaded picture)."""
+    if not design.art or background:
+        return None
+    from kdp_autopilot.makers.covers.colors import custom, get_set
+    from kdp_autopilot.makers.covers.fronts import Job
+
+    colors = (get_set(design.color_set) if design.color_set else
+              custom(design.background_color, design.text_color, design.accent_color))
+    return Job(design.title, design.subtitle, design.author, design.back_text, "written", design.art, colors,
+               design.art_seed)
+
+
 def render_front(design: CoverDesign, family: FontFamily, width_px: int, height_px: int,
                  trim_width_in: float, safe_margin_in: float, background: bytes | None = None) -> Image.Image:
     """Front cover as an image of the given size (no bleed)."""
+    if (job := _drawn(design, background)) is not None:
+        from kdp_autopilot.makers.covers.book import front_image
+
+        return front_image(job, trim_width_in, trim_width_in * height_px / width_px, width_px).resize(
+            (width_px, height_px), Image.Resampling.LANCZOS)
     canvas = Image.new("RGB", (width_px, height_px), _rgb(design.background_color))
     picture = _picture(background)
     if picture is not None:
@@ -365,6 +408,10 @@ class CoverResult:
 
 def render_full_cover(path: Path, design: CoverDesign, family: FontFamily, spec: KdpSpec, geometry: CoverGeometry,
                       background: bytes | None = None) -> CoverResult:
+    if (job := _drawn(design, background)) is not None:
+        from kdp_autopilot.makers.covers.book import render_full_cover as render_drawn
+
+        return render_drawn(path, job, (), spec, geometry)
     dpi = spec.min_image_dpi
     width_px = int(math.ceil(geometry.width * dpi))
     height_px = int(math.ceil(geometry.height * dpi))

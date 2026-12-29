@@ -36,12 +36,12 @@ from reportlab.lib.utils import ImageReader, simpleSplit
 from reportlab.pdfgen.canvas import Canvas
 
 from kdp_autopilot.ai.base import GenerationRequest
-from kdp_autopilot.coloring.book import BAND_COLORS, PALETTES, InteriorResult, margins_for
+from kdp_autopilot.coloring.book import BAND_COLORS, PALETTES, InteriorResult, balanced, margins_for
 from kdp_autopilot.domain.enums import PaperType
 from kdp_autopilot.factory import prompts
 from kdp_autopilot.factory.parsing import ParseError, describe_validation_error, extract_json
 from kdp_autopilot.makers.kinds import FACTS, LESSONS, WHY, WYR, get_kind
-from kdp_autopilot.production.fonts import FontFamily, register_reportlab
+from kdp_autopilot.production.fonts import STYLES, FontFamily, register_reportlab
 from kdp_autopilot.production.kdp_specs import POINTS_PER_INCH, KdpSpec, TrimSize
 
 PT = POINTS_PER_INCH
@@ -753,7 +753,7 @@ class PageLayout:
 
 
 def _font(family: FontFamily, style: str) -> str:
-    return family.rl_name(style if style in ("bold", "italic") else "regular")
+    return family.rl_name(style if style in STYLES else "regular")
 
 
 def _fit(text: str, family: FontFamily, style: str, width: float, height: float, size: float, minimum: float,
@@ -808,10 +808,10 @@ def _band(ops: list[Op], out: PageLayout, title: str, topic: str, mark: str, w: 
     badge_r = 17.0
     q_width = w - 2 * pad - 2 * badge_r - 10
     size0 = ages.question_size * scale
-    lines, q_size, fits = _fit(title or "-", family, "bold", q_width, size0 * (lines_max + 0.5), size0, 16.0,
+    lines, q_size, fits = _fit(title or "-", family, "display", q_width, size0 * (lines_max + 0.5), size0, 16.0,
                                leading=1.12)
     if len(lines) > lines_max:
-        lines, q_size, fits = _fit(title or "-", family, "bold", q_width, 16.0 * lines_max * 1.12, 16.0, 16.0, 1.12)
+        lines, q_size, fits = _fit(title or "-", family, "display", q_width, 16.0 * lines_max * 1.12, 16.0, 16.0, 1.12)
     topic_size = 9.5
     band_h = pad * 2 + (topic_size * 1.6 if topic else 0) + len(lines) * q_size * 1.12
     ops.append(Box(0, 0, w, band_h, color, radius=radius))
@@ -819,7 +819,7 @@ def _band(ops: list[Op], out: PageLayout, title: str, topic: str, mark: str, w: 
     if topic:
         ops.append(Words(pad, y + topic_size, topic.upper(), topic_size, "bold", ink))
         y += topic_size * 1.6
-    _text_block(ops, lines, pad, y, q_size, "bold", ink, leading=1.12)
+    _text_block(ops, lines, pad, y, q_size, "display", ink, leading=1.12)
     ops.append(Badge(w - pad - badge_r, band_h / 2, badge_r, tint(color, 0.85) if ink == "#ffffff" else INK,
                      mark, color if ink == "#ffffff" else "#ffffff"))
     if not fits:
@@ -1052,7 +1052,7 @@ def _choice_layout(page: WhyPage, w: float, h: float, ages: Ages, color: str, fa
     pill_w = 66.0
     pill_top = area_top + choice_h - 3
     ops.append(Box((w - pill_w) / 2, pill_top, pill_w, pill_h + 6, color, radius=(pill_h + 6) / 2))
-    ops.append(Words(w / 2, pill_top + (pill_h + 6) / 2 + 6, "OR", 17, "bold", text_on(color), "center"))
+    ops.append(Words(w / 2, pill_top + (pill_h + 6) / 2 + 6, "OR", 17, "display", text_on(color), "center"))
     if page_no is not None:
         ops.append(Words(w / 2, h - 2, str(page_no), 9, "regular", "#6b6b70", "center"))
     return out
@@ -1067,7 +1067,7 @@ def your_turn_layout(w: float, h: float, *, color: str, family: FontFamily, page
     pad, radius = max(9.0, w * 0.03), 12.0
     ink = text_on(color)
     ops.append(Box(0, 0, w, 74, color, radius=radius))
-    ops.append(Words(pad, 46, "Your turn!", 28, "bold", ink))
+    ops.append(Words(pad, 46, "Your turn!", 28, "display", ink))
     y = 104
     for label in (first, second):
         ops.append(Words(0, y, label, 15, "bold", shade(color, 0.3)))
@@ -1165,8 +1165,7 @@ def draw_pdf(c: Canvas, ops: list[Op], left: float, top: float, page_height: flo
 
 
 def _pil_font(family: FontFamily, style: str, size_px: float) -> ImageFont.FreeTypeFont:
-    path = {"bold": family.bold, "italic": family.italic}.get(style, family.regular)
-    return ImageFont.truetype(str(path), max(int(round(size_px)), 4))
+    return ImageFont.truetype(str(family.path(style)), max(int(round(size_px)), 4))
 
 
 def render_png(ops: list[Op], w: float, h: float, family: FontFamily, picture: bytes | None, width_px: int = 420,
@@ -1313,9 +1312,11 @@ def _title_ops(content: WhyContent, w: float, h: float, family: FontFamily,
     color = header_color(content.palette, 0)
     ops: list[Op] = [Box(0, h * 0.12, w, h * 0.3, color, radius=16)]
     ink = text_on(color)
-    lines, size, _ = _fit(content.title, family, "bold", w * 0.86, h * 0.2, 36, 18, 1.12)
+    lines, size, _ = _fit(content.title, family, "display", w * 0.86, h * 0.2, 36, 18, 1.12)
+    if family.display:
+        lines = balanced(content.title, _font(family, "display"), size, lines, w * 0.86)
     block = len(lines) * size * 1.12
-    _text_block(ops, lines, w * 0.07, h * 0.12 + (h * 0.3 - block) / 2, size, "bold", ink, 1.12, "center", w * 0.86)
+    _text_block(ops, lines, w * 0.07, h * 0.12 + (h * 0.3 - block) / 2, size, "display", ink, 1.12, "center", w * 0.86)
     y = h * 0.47
     if content.subtitle:
         lines, size, _ = _fit(content.subtitle, family, "italic", w * 0.86, h * 0.14, 17, 10)
@@ -1345,7 +1346,7 @@ def _contents_ops(rows: list[tuple[str, str, int | None]], w: float, family: Fon
     ops: list[Op] = []
     y = 0.0
     if first:
-        ops.append(Words(0, 26, "What's inside", 24, "bold", shade(color, 0.2)))
+        ops.append(Words(0, 26, "What's inside", 24, "display", shade(color, 0.2)))
         y = 44
     register_reportlab(family)
     from reportlab.pdfbase.pdfmetrics import stringWidth

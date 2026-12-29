@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import streamlit as st
 
-from kdp_autopilot.coloring.book import MAX_DESIGNS, PALETTES
+from kdp_autopilot.coloring.book import MAX_DESIGNS
 from kdp_autopilot.coloring.patterns import LEVELS, STYLE_KEYS
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.domain.enums import PAPER_TYPE_LABELS, CheckStatus, PaperType
@@ -19,6 +19,7 @@ from kdp_autopilot.services.production import load_spec
 from kdp_autopilot.ui import theme
 from kdp_autopilot.ui.book_header import render_book_header
 from kdp_autopilot.ui.coloring_kdp_pages import open_book_button
+from kdp_autopilot.ui.cover_panel import render_cover_panel
 from kdp_autopilot.ui.series import render_make_another
 
 NEW_BOOK = "__new__"
@@ -133,8 +134,7 @@ def _book_view(ctx: AppContext, book_id: str, trims: dict[str, str]) -> None:
         total, padded = cs.page_count_preview(session, book)
         info = dict(title=book.title, subtitle=book.subtitle or "", author=book.author, level=book.level,
                     trim=book.trim_key, paper=book.paper, back_text=book.back_text or "",
-                    default_back=cs.default_back_text(book), cover_style=book.cover_style,
-                    cover_palette=book.cover_palette, built=book.built_at is not None, build=cs.last_build(book))
+                    default_back=cs.default_back_text(book), built=book.built_at is not None, build=cs.last_build(book))
         try:
             cover_png = cs.cover_preview_png(spec, book)
         except Exception:  # noqa: BLE001 - a preview problem must not hide the rest of the page
@@ -148,7 +148,7 @@ def _book_view(ctx: AppContext, book_id: str, trims: dict[str, str]) -> None:
 
     _details(ctx, book_id, info, styles, len(pages), trims)
     _designs(ctx, book_id, pages, info["level"], width_pt, height_pt)
-    _cover(ctx, book_id, info, cover_png)
+    _cover(ctx, book_id, cover_png)
     _files(ctx, book_id, info)
     render_make_another(ctx, "coloring", book_id, trims)
 
@@ -228,25 +228,9 @@ def _designs(ctx: AppContext, book_id: str, pages, level: str, width_pt: float, 
                         _act(ctx, book_id, lambda s, b, i=index, st_=other: cs.redraw_page(s, b, i, style=st_))
 
 
-def _cover(ctx: AppContext, book_id: str, info: dict, cover_png: bytes | None) -> None:
+def _cover(ctx: AppContext, book_id: str, cover_png: bytes | None) -> None:
     theme.section(3, "Cover")
-    left, right = st.columns([1, 1])
-    with left:
-        if cover_png:
-            st.image(cover_png, caption="Front cover", width=320)
-        else:
-            st.info("The cover preview could not be drawn.")
-    with right:
-        st.caption("The cover uses one of the app's designs, filled with colors.")
-        palettes = list(PALETTES)
-        palette = st.selectbox("Colors", palettes, index=palettes.index(info["cover_palette"]),
-                               format_func=lambda k: PALETTES[k][0], key=f"cl_pal_{book_id}")
-        style = st.selectbox("Cover design style", STYLE_KEYS, index=STYLE_KEYS.index(info["cover_style"]),
-                             format_func=lambda k: STYLE_NAMES[k], key=f"cl_cstyle_{book_id}")
-        if (palette, style) != (info["cover_palette"], info["cover_style"]):
-            _act(ctx, book_id, lambda s, b: cs.set_cover(s, b, style=style, palette=palette))
-        if st.button("New cover design", key=f"cl_cnew_{book_id}"):
-            _act(ctx, book_id, lambda s, b: cs.set_cover(s, b, new_design=True))
+    render_cover_panel(ctx, "cl", book_id, cover_png, lambda change, done: _act(ctx, book_id, change, done))
 
 
 def _files(ctx: AppContext, book_id: str, info: dict) -> None:

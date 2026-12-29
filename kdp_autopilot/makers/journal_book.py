@@ -13,12 +13,13 @@ never lower than KDP's 24-page minimum, so no blank padding is needed.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from pathlib import Path
 
 from kdp_autopilot.domain.enums import PaperType
 from kdp_autopilot.makers.drawing import Dot, Item, Line, Rect, Ring, Text, fit_size
-from kdp_autopilot.makers.layout import BookText, PageFn, paragraph, render_pages, ruled_lines, title_page
+from kdp_autopilot.makers.layout import BookText, PageFn, frame, ornament, paragraph, render_pages, ruled_lines, title_page
 from kdp_autopilot.production.fonts import FontFamily
 from kdp_autopilot.production.kdp_specs import POINTS_PER_INCH, KdpSpec, TrimSize
 
@@ -213,13 +214,28 @@ def title_decoration(w: float, h: float) -> list[Item]:
     return items
 
 
+def sun(w: float, h: float) -> list[Item]:
+    """A sun with long and short rays, the ornament on the title pages that match the newer covers."""
+    cx, cy, r = w / 2, h / 2, min(w, h) * 0.17
+    items: list[Item] = [Ring(cx, cy, r, 1.4, 0.2), Ring(cx, cy, r * 0.8, 0.5, 0.4)]
+    for k in range(32):
+        a = 2 * math.pi * k / 32
+        near, far = r * 1.22, r * (2.15 if k % 4 == 0 else 1.75 if k % 2 == 0 else 1.48)
+        items.append(Line(cx + near * math.cos(a), cy + near * math.sin(a), cx + far * math.cos(a), cy + far * math.sin(a),
+                          1.3 if k % 2 == 0 else 0.7, 0.25, None, True))
+    return items
+
+
 def belongs_page(book: BookText, family: FontFamily) -> PageFn:
     def draw(w: float, h: float) -> list[Item]:
-        items: list[Item] = [Text(w / 2, h * 0.3, "This journal belongs to", 20, "bold", "center"),
+        items: list[Item] = [*(frame(w, h) + ornament(w / 2, h * 0.47) if family.display else []),
+                             Text(w / 2, h * 0.3, "This journal belongs to", 24 if family.display else 20, "display",
+                                  "center"),
                              Line(w * 0.12, h * 0.42, w * 0.88, h * 0.42, 1.0, 0.3)]
         notice = (f"Copyright (c) {book.year} {book.copyright_holder}. All rights reserved. No part of this book "
                   f"may be copied or shared in any form without written permission from the copyright holder.")
-        para, _ = paragraph(notice, 0, h - 40, w, 8.5, family, align="center")
+        para, _ = paragraph(notice, *((w * 0.08, h - 58, w * 0.84) if family.display else (0, h - 40, w)), 8.5, family,
+                            align="center")
         return items + para
 
     return draw
@@ -234,7 +250,7 @@ def build_pages(content: JournalContent, family: FontFamily) -> tuple[list[PageF
     def make(style: str) -> PageFn:
         return lambda w, h: draw_page(style, content.spacing, w, h)
 
-    pages = [title_page(content.book, family, title_decoration), belongs_page(content.book, family)]
+    pages = [title_page(content.book, family, sun if family.display else title_decoration), belongs_page(content.book, family)]
     pages += [make(style) for style in styles]
     assert len(pages) == total
     return pages, added

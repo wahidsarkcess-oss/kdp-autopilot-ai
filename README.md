@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.27.0.** All eight phases of the build specification are built,
+> **Status: v0.28.0.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -171,8 +171,9 @@ finished book files in six steps, with one thing to do in each step:
    what is left with Claude, or tick that you keep those sentences on
    purpose and will verify each with a source in Quality Control. Tick the
    box and approve.
-5. **Make the book files.** Type the author name, pick one of four cover
-   styles, the paperback size and paper, and check the back cover text.
+5. **Make the book files.** Type the author name, pick the cover colors
+   and one of the cover designs (the pictures show them with your own title), the
+   paperback size and paper, and check the back cover text.
    One click makes the interior PDF, the full cover PDF, the Kindle EPUB, the
    Kindle cover picture and a Word file.
 6. **Get it ready for KDP.** Download the files. The page lists what is
@@ -212,9 +213,12 @@ or account is needed, and it works on any computer.
    page you don't like, or pick another style for that page. **Draw all pages
    again** replaces them all. Each design is kept as a style and a number, so
    it is drawn exactly the same way every time.
-3. **Cover.** The cover is one of the app's designs filled with colors, with
-   the title in a band at the top. Pick the colors and the design style, or
-   press **New cover design**.
+3. **Cover.** Pick the colors, then one of the three designs; each is shown
+   with your own title: **Half colored, with pencils**, **Full pattern with a
+   label** or **Light, with an arched window**. **New picture** draws the art
+   again. The back shows your back cover text and three pages of the book. The
+   titles inside the book match the cover. A book made before v0.28 keeps its
+   older cover until you press **Use this design** under one of the new ones.
 4. **Make the book files.** One click makes the print interior PDF, the full
    paperback cover PDF (back, spine and front, with bleed) and a front cover
    picture, then checks them: page size, page count, designs inside the
@@ -405,7 +409,7 @@ when the book has no pictures).
 
 **A cover picture.** Under *Cover* you can add one picture for the front cover,
 with its own prompt to copy. Without it the cover shows up to six of the book's
-pictures, or a colored pattern when there are none.
+pictures, or small drawings of the app's own when there are none.
 
 **Titles that may be trademarks.** When a title uses a phrase such as "Murphy's
 Law" or "Would You Rather", the page says to search it in the official US
@@ -650,8 +654,8 @@ positives and misses that were fixed can't quietly return.
 ### Using Cover Studio
 
 1. Save (and ideally approve) a manuscript version.
-2. Cover Studio, **Cover design**: enter the author name, pick a layout,
-   colours and font, optionally upload a picture and confirm your rights to it,
+2. Cover Studio, **Cover design**: enter the author name, pick a cover design and
+   its colours (or a plain layout, colours and font), optionally upload a picture and confirm your rights to it,
    and save. The preview shows the front cover.
 3. **Print settings and build**: pick trim size, paper, bleed, font size,
    spacing and margins, then press "Build production files". The cover
@@ -1087,6 +1091,8 @@ kdp_autopilot/
   production/images.py       Cover picture upload checks
   production/page_images.py  Pictures and text of the finished PDF pages
   production/cover.py        Front, Kindle and paperback full covers
+  makers/covers/             The drawn covers: lettering, color sets, pictures, layouts, back and spine
+  services/book_covers.py    Which cover and lettering a coloring book, puzzle book, journal or page book has
   production/validate.py     Ten formatting checks on the files
   production/report_pdf.py   PDF versions of the reports
   services/production.py     Spec profile, stored files, cover designs, builds
@@ -1159,7 +1165,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (1,730 tests at v0.27.0).
+v0.13.0 and the online mode of v0.14.0 are built and tested (1,775 tests at v0.28.0).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.

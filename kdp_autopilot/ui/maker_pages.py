@@ -8,11 +8,10 @@ from __future__ import annotations
 
 import streamlit as st
 
-from kdp_autopilot.coloring.book import PALETTES
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.domain.enums import PAPER_TYPE_LABELS, CheckStatus, PaperType
 from kdp_autopilot.makers import wordlists
-from kdp_autopilot.makers.kinds import COVER_STYLES, JOURNAL, PUZZLE, TRACING, get_kind
+from kdp_autopilot.makers.kinds import JOURNAL, PUZZLE, TRACING, get_kind
 from kdp_autopilot.services import coloring as cs
 from kdp_autopilot.services import designed_journals
 from kdp_autopilot.services import library as lib
@@ -21,6 +20,7 @@ from kdp_autopilot.services.production import load_spec
 from kdp_autopilot.ui import designed_journal_page, theme
 from kdp_autopilot.ui.book_header import render_book_header
 from kdp_autopilot.ui.coloring_kdp_pages import open_book_button
+from kdp_autopilot.ui.cover_panel import render_cover_panel
 from kdp_autopilot.ui.series import render_make_another
 
 NEW_BOOK = "__new__"
@@ -28,7 +28,6 @@ PER_SCREEN = 12
 COLUMNS = 4
 STATUS_ICONS = {CheckStatus.PASS.value: "✅", CheckStatus.WARNING.value: "⚠️", CheckStatus.FAIL.value: "❌",
                 CheckStatus.NOT_EVALUABLE.value: "➖"}
-COVER_NAMES = dict(COVER_STYLES)
 INTRO = {
     PUZZLE: ("The app makes the puzzles itself: word searches, sudoku and mazes, each one new and checked to have "
              "exactly one answer. No AI and no internet are used. Pick the puzzle types, the difficulty and how "
@@ -53,7 +52,7 @@ def _p(kind: str) -> str:
 
 @st.cache_data(max_entries=400, show_spinner=False)
 def _page_png(_ctx: AppContext, book_id: str, pages_json: str, level: str, trim: str, options: str | None,
-              index: int, solved: bool) -> bytes:
+              index: int, solved: bool, look: str) -> bytes:
     # The arguments after book_id are only here so the cache forgets a picture when the page changes.
     with session_scope(_ctx.session_factory) as session:
         book = cs.get_book(session, book_id)
@@ -201,8 +200,8 @@ def _book_view(ctx: AppContext, kind: str, book_id: str, trims: dict[str, str]) 
         total, padded = cs.page_count_preview(session, book)
         data = dict(title=book.title, subtitle=book.subtitle or "", author=book.author, level=book.level,
                     trim=book.trim_key, paper=book.paper, back_text=book.back_text or "",
-                    default_back=cs.default_back_text(book), cover_style=book.cover_style,
-                    cover_palette=book.cover_palette, built=book.built_at is not None, build=cs.last_build(book),
+                    default_back=cs.default_back_text(book), look=book.cover_style,
+                    built=book.built_at is not None, build=cs.last_build(book),
                     styles=cs.styles_of(book), options=cs.options_of(book), pages_json=book.pages_json,
                     options_json=book.options_json)
         try:
@@ -224,7 +223,7 @@ def _book_view(ctx: AppContext, kind: str, book_id: str, trims: dict[str, str]) 
         _puzzles(ctx, book_id, pages, data)
     else:
         _journal_pages(ctx, book_id, pages, data)
-    _cover(ctx, kind, book_id, data, cover_png)
+    _cover(ctx, kind, book_id, cover_png)
     _files(ctx, kind, book_id, data)
     render_make_another(ctx, kind, book_id, trims)
     _delete(ctx, kind, book_id)
@@ -323,7 +322,7 @@ def _puzzles(ctx: AppContext, book_id: str, pages, data: dict) -> None:
                 page = pages[index]
                 with column:
                     picture = _page_png(ctx, book_id, data["pages_json"], data["level"], data["trim"], data["options_json"],
-                                        index, solved)
+                                        index, solved, data["look"])
                     st.image(picture, caption=f"Puzzle {index + 1} · {info.style_labels[page.style]}"
                                               + (f" · {wordlists.theme_label(page.theme)}" if page.theme else ""),
                              width="stretch")
@@ -345,31 +344,14 @@ def _journal_pages(ctx: AppContext, book_id: str, pages, data: dict) -> None:
         for k, (style, number) in enumerate(counts.items()):
             with columns[k % len(columns)]:
                 picture = _page_png(ctx, book_id, data["pages_json"], data["level"], data["trim"], None, firsts[style],
-                                    False)
+                                    False, data["look"])
                 st.image(picture, caption=f"{info.style_labels[style]} · {number} pages", width="stretch")
 
 
-def _cover(ctx: AppContext, kind: str, book_id: str, data: dict, cover_png: bytes | None) -> None:
-    p = _p(kind)
+def _cover(ctx: AppContext, kind: str, book_id: str, cover_png: bytes | None) -> None:
     theme.section(3, "Cover")
-    left, right = st.columns([1, 1])
-    with left:
-        if cover_png:
-            st.image(cover_png, caption="Front cover", width=320)
-        else:
-            st.info("The cover preview could not be drawn.")
-    with right:
-        st.caption("The cover uses a colorful pattern drawn by the app, with your title on a band at the top.")
-        palettes = list(PALETTES)
-        palette = st.selectbox("Colors", palettes, index=palettes.index(data["cover_palette"]),
-                               format_func=lambda k: PALETTES[k][0], key=f"{p}_pal_{book_id}")
-        styles = list(COVER_NAMES)
-        style = st.selectbox("Cover pattern", styles, index=styles.index(data["cover_style"]),
-                             format_func=lambda k: COVER_NAMES[k], key=f"{p}_cstyle_{book_id}")
-        if (palette, style) != (data["cover_palette"], data["cover_style"]):
-            _act(ctx, kind, book_id, lambda s, b: cs.set_cover(s, b, style=style, palette=palette))
-        if st.button("New cover pattern", key=f"{p}_cnew_{book_id}"):
-            _act(ctx, kind, book_id, lambda s, b: cs.set_cover(s, b, new_design=True))
+    render_cover_panel(ctx, _p(kind), book_id, cover_png,
+                       lambda change, done: _act(ctx, kind, book_id, change, done))
 
 
 def _files(ctx: AppContext, kind: str, book_id: str, data: dict) -> None:

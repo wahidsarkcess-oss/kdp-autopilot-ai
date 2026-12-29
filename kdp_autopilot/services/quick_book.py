@@ -52,7 +52,10 @@ from kdp_autopilot.factory import prompts
 from kdp_autopilot.factory.guards import check_text, check_titles, is_stand_in
 from kdp_autopilot.factory.parsing import ParseError, describe_validation_error, extract_json
 from kdp_autopilot.factory.schemas import Concept, Outline, ReaderProfile, TitleCandidate
+from kdp_autopilot.makers.covers.fronts import layouts_for
 from kdp_autopilot.production.cover import CoverDesign
+from kdp_autopilot.production.fonts import FIRA, LORA, FontFamily
+from kdp_autopilot.quality.page_check import missing_characters
 from kdp_autopilot.services import book_factory as bf
 from kdp_autopilot.services import manuscripts as ms
 from kdp_autopilot.services import production as prod
@@ -788,14 +791,17 @@ class CoverStyle:
     background: str
     text: str
     accent: str
+    art: str = ""  # a drawn cover (makers.covers)
 
 
 COVER_STYLES: tuple[CoverStyle, ...] = (
-    CoverStyle("navy", "Navy and white, title in the middle", CoverTemplate.CENTERED, "#1f3a5f", "#ffffff", "#8c2f39"),
-    CoverStyle("forest", "Forest green, title on a top band", CoverTemplate.TOP_BAND, "#24452f", "#ffffff", "#c9a227"),
-    CoverStyle("sunrise", "Warm cream, title on a bottom band", CoverTemplate.BOTTOM_BAND, "#f4ead5", "#2b2b2b",
+    *(CoverStyle(key, label, CoverTemplate.CENTERED, "#1f3a5f", "#ffffff", "#c9a227", key)
+      for key, label in layouts_for("written").items()),
+    CoverStyle("navy", "Plain: navy and white, title in the middle", CoverTemplate.CENTERED, "#1f3a5f", "#ffffff", "#8c2f39"),
+    CoverStyle("forest", "Plain: forest green, title on a top band", CoverTemplate.TOP_BAND, "#24452f", "#ffffff", "#c9a227"),
+    CoverStyle("sunrise", "Plain: warm cream, title on a bottom band", CoverTemplate.BOTTOM_BAND, "#f4ead5", "#2b2b2b",
                "#c4572a"),
-    CoverStyle("charcoal", "Charcoal and gold, title in the middle", CoverTemplate.CENTERED, "#2b2b2b", "#f5d76e",
+    CoverStyle("charcoal", "Plain: charcoal and gold, title in the middle", CoverTemplate.CENTERED, "#2b2b2b", "#f5d76e",
                "#f5d76e"),
 )
 
@@ -805,6 +811,11 @@ def cover_style(key: str) -> CoverStyle:
         if style.key == key:
             return style
     raise QuickBookError(f"Unknown cover style '{key}'.")
+
+
+def cover_seed(title: str) -> int:
+    """One drawing for each title, so that two books with the same design don't look the same."""
+    return sum((i + 1) * ord(ch) for i, ch in enumerate(title)) % 9973 + 1
 
 
 def default_back_text(session: Session, project_id: str) -> str:
@@ -838,8 +849,16 @@ def _as_skill(outcome: str) -> str:
     return text[:1].lower() + text[1:] if text[:2] != text[:2].upper() else text
 
 
-def make_files(session: Session, files_root: Path, project_id: str, *, author: str, style_key: str = "navy",
-               back_text: str = "", trim_key: str = "6x9", paper: PaperType = PaperType.BW_WHITE,
+def book_font(text: str) -> str:
+    """The font a new written book is set in: a book serif, or one that has every letter of the text."""
+    def lacks(family: FontFamily) -> int:
+        return len({*missing_characters(text, family.regular), *missing_characters(text, family.path("display"))})
+
+    return min((LORA, FIRA), key=lacks).key
+
+
+def make_files(session: Session, files_root: Path, project_id: str, *, author: str, style_key: str = "horizon",
+               colors: str = "ocean", back_text: str = "", trim_key: str = "6x9", paper: PaperType = PaperType.BW_WHITE,
                actor: str = OWNER):
     """Make the cover and every book file for the approved text. Returns the production build."""
     project = bf.get_project(session, project_id)
@@ -857,8 +876,13 @@ def make_files(session: Session, files_root: Path, project_id: str, *, author: s
     try:
         design = CoverDesign(title=version.title, subtitle=version.subtitle, author=author,
                              back_text=(back_text or "").strip()[:2000], template=style.template,
-                             background_color=style.background, text_color=style.text, accent_color=style.accent)
-        options = prod.PrintOptions(trim_key=trim_key, paper=paper, copyright_holder=author)
+                             background_color=style.background, text_color=style.text, accent_color=style.accent,
+                             art=style.art, color_set=colors if style.art else "", art_seed=cover_seed(version.title))
+        last = next(iter(prod.project_builds(session, project.id)), None)  # made again: the pages keep their font
+        font = (prod.PrintOptions.model_validate_json(last.settings_json).font_key if last else
+                book_font("\n".join([ms.assemble_markdown(session, version.id), version.title, version.subtitle or "",
+                                     author])))
+        options = prod.PrintOptions(trim_key=trim_key, paper=paper, copyright_holder=author, font_key=font)
     except ValidationError as exc:
         raise QuickBookError(describe_validation_error(exc)) from None
     try:

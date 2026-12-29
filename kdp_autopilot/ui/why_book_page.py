@@ -28,6 +28,7 @@ from kdp_autopilot.ui import openrouter_panel as orp
 from kdp_autopilot.ui import theme
 from kdp_autopilot.ui.book_header import render_book_header
 from kdp_autopilot.ui.coloring_kdp_pages import open_book_button
+from kdp_autopilot.ui.cover_panel import render_cover_panel
 from kdp_autopilot.ui.drafts import draft_text_area, forget
 
 NEW_BOOK = "__new__"
@@ -113,7 +114,7 @@ def _act(ctx: AppContext, book_id: str, action, done: str | None = None) -> None
 
 @st.cache_data(max_entries=300, show_spinner=False)
 def _page_png(_ctx: AppContext, book_id: str, page_json: str, palette: str, level: str, trim: str, paper: str,
-              count: int, index: int) -> bytes:
+              count: int, index: int, look: str) -> bytes:
     # The arguments after book_id are only here so the cache forgets a preview when the page changes.
     with session_scope(_ctx.session_factory) as session:
         book = wbs.get(session, book_id)
@@ -230,7 +231,7 @@ def _book_view(ctx: AppContext, book_id: str) -> None:
         total, padded = cs.page_count_preview(session, book)
         data = dict(title=book.title, subtitle=book.subtitle or "", author=book.author, level=book.level,
                     trim=book.trim_key, paper=book.paper, back_text=book.back_text or "",
-                    default_back=cs.default_back_text(book), palette=book.cover_palette,
+                    default_back=cs.default_back_text(book), palette=book.cover_palette, look=book.cover_style,
                     built=book.built_at is not None, build=cs.last_build(book), options=wbs.options(book),
                     kind=kind)
         checked, _ = wbs.fact_summary(book)
@@ -350,7 +351,7 @@ def _pages(ctx: AppContext, book_id: str, pages: list[wb.WhyPage], data: dict) -
     with preview:
         page_json = str(wb.page_to_dict(page))
         st.image(_page_png(ctx, book_id, page_json, data["palette"], data["level"], data["trim"],
-                           data["paper"].value, len(pages), index), width="stretch")
+                           data["paper"].value, len(pages), index, data["look"]), width="stretch")
     with side:
         if problems:
             for problem in problems:
@@ -462,14 +463,10 @@ def _more(ctx: AppContext, book_id: str, data: dict, count: int) -> None:
 
 def _cover(ctx: AppContext, book_id: str, data: dict, cover_png: bytes | None) -> None:
     theme.section(4, "Cover")
-    left, right = st.columns([1, 1])
-    with left:
-        if cover_png:
-            st.image(cover_png, caption="Front cover", width=300)
-    with right:
-        st.caption("The front cover shows up to six of the book's pictures under its title, or one big cover "
-                   "picture if you add one below. Change the colors in Book details. The back cover shows the back "
-                   "cover text, with the barcode area left clear.")
+    render_cover_panel(ctx, P, book_id, cover_png, lambda change, done: _act(ctx, book_id, change, done))
+    st.caption("The front cover shows up to six of the book's pictures under its title, or one big cover picture if you "
+               "add one below. Change the colors in Book details. The back cover shows the back cover text, with the "
+               "barcode area left clear.")
     fmt, root = wb.get_format(data["kind"]), ctx.settings.resolved_data_dir
     own = wb.picture_from_dict(data["options"]["cover_picture"])
     with st.expander("Change the cover picture" if own else "Add a cover picture (optional)",

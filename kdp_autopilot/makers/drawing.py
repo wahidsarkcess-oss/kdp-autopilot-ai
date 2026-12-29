@@ -21,7 +21,7 @@ from typing import Union
 
 from PIL import Image, ImageDraw, ImageFont
 
-from kdp_autopilot.production.fonts import FontFamily, register_reportlab
+from kdp_autopilot.production.fonts import STYLES, FontFamily, register_reportlab
 
 
 @dataclass(frozen=True)
@@ -71,7 +71,7 @@ class Text:
     y: float  # baseline
     text: str
     size: float
-    style: str = "regular"  # regular / bold / italic
+    style: str = "regular"  # regular / bold / italic / display
     align: str = "left"  # left / center / right
     gray: float = 0.0
 
@@ -158,7 +158,7 @@ def text_width(text: str, size: float, style: str, family: FontFamily) -> float:
     from reportlab.pdfbase.pdfmetrics import stringWidth
 
     register_reportlab(family)
-    return stringWidth(text, family.rl_name(style if style in ("bold", "italic") else "regular"), size)
+    return stringWidth(text, family.rl_name(style if style in STYLES else "regular"), size)
 
 
 def fit_size(text: str, size: float, minimum: float, width: float, style: str, family: FontFamily) -> float:
@@ -204,7 +204,7 @@ def draw_pdf(canvas, items: list[Item], page_height: float, family: FontFamily, 
             canvas.circle(i.x + dx, py(i.y), i.r, stroke=1, fill=0)
         else:
             canvas.setFillGray(i.gray)
-            canvas.setFont(family.rl_name(i.style if i.style in ("bold", "italic") else "regular"), i.size)
+            canvas.setFont(family.rl_name(i.style if i.style in STYLES else "regular"), i.size)
             x, y = i.x + dx, py(i.y)
             if i.align == "center":
                 canvas.drawCentredString(x, y, i.text)
@@ -255,8 +255,7 @@ def render_png(items: list[Item], width: float, height: float, family: FontFamil
             draw.ellipse([i.x * scale - r, i.y * scale - r, i.x * scale + r, i.y * scale + r], outline=g(i.gray),
                          width=w(i.width))
         else:
-            path = {"bold": family.bold, "italic": family.italic}.get(i.style, family.regular)
-            font = _font(str(path), int(round(i.size * scale)))
+            font = _font(str(family.path(i.style)), int(round(i.size * scale)))
             anchor = {"left": "ls", "center": "ms", "right": "rs"}[i.align]
             draw.text((i.x * scale, i.y * scale), i.text, fill=g(i.gray), font=font, anchor=anchor)
     if supersample > 1:

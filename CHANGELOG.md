@@ -3,6 +3,33 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.28.0: better covers and lettering for the plainer books
+
+- **New covers for coloring books, puzzle books and simple journals.** Coloring books
+  show their own design half colored in, with pencils; puzzle books show their own
+  puzzles, started with a pencil, and how many there are; journals have hills at
+  sunset, waves with a label, painted flowers, colorful tiles or a rainbow. Three
+  designs for coloring and puzzle books, five for journals, seven color sets.
+- **You pick from pictures.** The Cover step shows every design with your own title.
+- **Titles are large and set on even lines**, so they can be read on the small cover in
+  a list of search results. A long title or subtitle is made to fit, never cut.
+- **The back cover** has the title, larger text and three pages of the book. The
+  barcode corner stays clear and the spine shows title and author.
+- **Matching titles inside:** title page, "belongs to" page, puzzle numbers, answers
+  and headings.
+- **Why, life lessons, fun facts and Would you rather books** get playful lettering, and
+  your pictures lie on the cover as prints. Without pictures the app puts small
+  drawings of its own there.
+- **Written books** have five drawn cover designs next to the four plain ones, also for
+  the Kindle cover, and new ones are set in a book font (Lora).
+- **Twi letters print.** Titles and pages with letters such as ɛ and ɔ use a font that
+  has them, instead of empty boxes.
+- **Your saved books are not changed.** A book from before keeps its cover, its pages
+  and its approval until you press "Use this design" for it.
+- New free fonts, all under the SIL Open Font License (in `kdp_autopilot/assets/fonts/`):
+  DM Serif Display, Alfa Slab One, Lilita One, Fira Sans. No new package, no database
+  change, no cost.
+
 ## v0.27.0: real tracing books
 
 - **New page: Tracing book.** Pick one of five ready-made workbooks for children of
