@@ -271,6 +271,7 @@ _LABELS = {
     "puzzle.cover_changed": "Changed a puzzle book cover",
     "puzzle.all_redrawn": "Made new puzzles for a book",
     "puzzle.design_redrawn": "Made a new puzzle",
+    "puzzle.print_size_changed": "Changed a puzzle book's print size",
     "puzzle.word_lists_changed": "Changed a puzzle book's word lists",
     "puzzle.book_deleted": "Deleted a puzzle book",
     "journal.book_created": "Started a journal",

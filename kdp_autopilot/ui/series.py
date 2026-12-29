@@ -11,6 +11,7 @@ import streamlit as st
 
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.makers.kinds import get_kind
+from kdp_autopilot.makers.large_print import TRIMS as LARGE_TRIMS
 from kdp_autopilot.services import coloring as cs
 from kdp_autopilot.services.bootstrap import AppContext
 
@@ -25,6 +26,8 @@ def render_make_another(ctx: AppContext, kind: str, book_id: str, trims: dict[st
         designed = cs.is_designed(book)
         start = {"title": cs.next_volume_title(book.title), "subtitle": book.subtitle or "", "trim": book.trim_key,
                  "level": book.level, "count": len(cs.pages_of(book))}
+        if cs.is_large_print(book):
+            trims = {k: v for k, v in trims.items() if k in LARGE_TRIMS}
     with st.expander("Make another like this", icon=":material/library_add:"):
         st.caption(f"Starts the next book of a series: the same {info.level_word.lower()} and styles, author, "
                    f"paper, cover colors and back text, with every one of the {info.items} new. Its KDP listing "

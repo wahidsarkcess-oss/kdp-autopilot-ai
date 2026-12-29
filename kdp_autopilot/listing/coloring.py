@@ -45,6 +45,7 @@ from kdp_autopilot.listing.validate import (
     check_reading_age,
     description_text,
 )
+from kdp_autopilot.makers import large_print as lp
 from kdp_autopilot.makers.kinds import PAGE_KINDS
 from kdp_autopilot.quality.reference_lists import check_first_note
 from kdp_autopilot.quality.text import normalize
@@ -217,6 +218,7 @@ class ColoringFacts:
     look: str = ""  # designed journals: the plants and colors
     bleed: bool = False  # the pages are printed to the edge
     ready_made: str = ""  # tracing books: the ready-made book it started from
+    large_print: float = 0.0  # puzzle books: the smallest text in points when the made pages are large print, else 0
 
     @property
     def style_words(self) -> list[str]:
@@ -264,9 +266,11 @@ def _vocabulary(facts: ColoringFacts) -> str:
 
 def _puzzle_vocabulary(facts: ColoringFacts) -> str:
     words = ["puzzle book", "puzzles", "puzzle", "brain games", "brain", "activity book", "activity", "games",
-             "answers", "solutions", "large print", "large", "print", "fun", "relaxing", "gift", "adults", "adult",
+             "answers", "solutions", "fun", "relaxing", "gift", "adults", "adult",
              "seniors", "teens", "kids", "children", "paperback", "pages", "travel", "mind", "challenge",
              facts.level, facts.level_label]
+    if facts.large_print:
+        words += ["large print", "large", "print", "low vision", "easy to read", "easy to see"]
     counts = facts.counts
     if counts.get("word_search"):
         words += ["word search", "word searches", "wordsearch", "word find", "word puzzles", "words", "themes"]
@@ -403,6 +407,28 @@ def check_rights(data: ColoringListingData, facts: ColoringFacts, rules: Listing
         return _m("rights_checklist", name, CheckStatus.NOT_EVALUABLE,
                   f"Tick every item yourself ({len(missing)} left).", missing)
     return _m("rights_checklist", name, CheckStatus.PASS, "You ticked every rights item.")
+
+
+def check_large_print(data: ColoringListingData, facts: ColoringFacts) -> list[ListingCheck]:
+    """Puzzle books: "large print" may be said only of pages that were measured to be large print."""
+    name = "Large print"
+    places = (("title", data.title), ("subtitle", data.subtitle), ("description", description_text(data.description)),
+              *((f"keyword '{k}'", k) for k in data.keywords))
+    said = [f"The {where} says '{word}'" for where, text in places for word in lp.claims(text)]
+    if facts.kind != "puzzle" or not (said or facts.large_print):
+        return []
+    if not facts.large_print:
+        return [_m("large_print", name, CheckStatus.FAIL,
+                   "The listing promises large print, but the made pages are not in large print. Choose large print on "
+                   "the Puzzle book page and make the files again, or take these words out.", said)]
+    giant = [f"The {where} says '{word}'" for where, text in places for word in lp.giant_claims(text)]
+    if giant and facts.large_print < lp.GIANT_POINTS:
+        return [_m("large_print", name, CheckStatus.WARNING,
+                   f"Giant or extra large print usually means {lp.GIANT_POINTS} point or more; the smallest text in this "
+                   f"book is {facts.large_print:g} point. 'Large print' is right.", giant)]
+    return [_m("large_print", name, CheckStatus.PASS,
+               f"Every letter and number inside is {facts.large_print:g} point or bigger, so you can tick KDP's "
+               f"large-print box (it asks for {lp.KDP_POINTS} point).")]
 
 
 def check_ai(data: ColoringListingData, facts: ColoringFacts, rules: ListingRules) -> ListingCheck:
@@ -586,6 +612,7 @@ def validate_coloring_listing(data: ColoringListingData, facts: ColoringFacts,
         check_ai(data, facts, rules),
         _shared(check_description_rules, data, ctx, rules),
         check_description_accuracy(data, facts, rules),
+        *check_large_print(data, facts),
     ]
 
 
@@ -616,10 +643,13 @@ def _puzzle_description(facts: ColoringFacts) -> str:
     items = [f"{facts.designs} puzzles: {_join(parts)}", "One puzzle on every page, numbered"]
     if facts.counts.get("word_search"):
         items.append("Word searches with themed word lists")
+    if facts.large_print:
+        items.insert(0, f"Large print: every letter, number and answer is {facts.large_print:g} point or bigger")
     items += ["All the answers at the back of the book",
               f"{facts.level_label.split(' - ')[0]} difficulty", f"{_trim_words(facts)} inch pages"]
     lis = "".join(f"<li>{html.escape(i)}</li>" for i in items)
-    return (f"<p>{html.escape(f'{facts.designs} puzzles to solve, from {facts.author}.')}</p>"
+    what = "large-print puzzles" if facts.large_print else "puzzles"
+    return (f"<p>{html.escape(f'{facts.designs} {what} to solve, from {facts.author}.')}</p>"
             f"<p>{html.escape(PUZZLE_LEVEL_PHRASES.get(facts.level, ''))}</p>"
             f"<p><b>Inside this puzzle book:</b></p><ul>{lis}</ul>")
 
@@ -706,6 +736,11 @@ def _keywords_for_kind(facts: ColoringFacts) -> list[str]:
         return pbk.keywords(facts)
     if facts.kind == "puzzle":
         level = {"easy": "easy ", "medium": "", "hard": "hard "}.get(facts.level, "")
+        if facts.large_print:
+            for key, words in (("word_search", "word search"), ("sudoku", "sudoku"), ("maze", "maze")):
+                if counts.get(key):
+                    out.append(f"large print {words} book" if key == "maze" else f"large print {words} for adults")
+            out.append("large print puzzle book for seniors")
         if len([n for n in counts.values() if n]) > 1:
             out.append("puzzle book for adults")
         if counts.get("word_search"):

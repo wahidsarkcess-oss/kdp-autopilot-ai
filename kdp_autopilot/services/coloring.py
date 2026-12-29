@@ -55,7 +55,9 @@ from kdp_autopilot.coloring.scene import render_image
 from kdp_autopilot.db.models import ColoringBook, MakerIdentifier
 from kdp_autopilot.factory.guards import is_stand_in
 from kdp_autopilot.makers import journal_book as jb
+from kdp_autopilot.makers import large_print as lp
 from kdp_autopilot.makers import puzzle_book as pb
+from kdp_autopilot.makers import puzzles as pz
 from kdp_autopilot.makers import wordlists
 from kdp_autopilot.makers.drawing import render_png
 from kdp_autopilot.makers.kinds import COLORING, JOURNAL, KINDS, PAGE_KINDS, PUZZLE, TRACING, KindInfo, get_kind
@@ -77,7 +79,8 @@ FONT_KEY = "vera"  # the older lettering; see services.book_covers for the newer
 COLORING_TRIMS = KINDS[COLORING].trims
 # Coloring books are black ink on white paper. Cream paper is offered too; color paper would only cost more.
 COLORING_PAPERS = KINDS[COLORING].papers
-MAX_CUSTOM_WORDS = 300
+MIN_CUSTOM_WORDS, MAX_CUSTOM_WORDS = 6, 300
+MAZE_ANSWERS = 2  # in build_json: 2 since the answers show the very mazes of the book (v0.30)
 FILE_KINDS = {
     "interior": ("interior.pdf", "application/pdf", "Print interior (PDF)"),
     "cover": ("cover.pdf", "application/pdf", "Full paperback cover (PDF)"),
@@ -160,6 +163,37 @@ def level_label(book: ColoringBook) -> str:
 
 # --------------------------------------------------------------------------------- word search options
 
+def is_large_print(book: ColoringBook) -> bool:
+    """A puzzle book set in large print (v0.30). Kept with the word lists, so the database stays as it was."""
+    if book.kind != PUZZLE or not getattr(book, "options_json", None):
+        return False
+    return json.loads(book.options_json).get("print") == "large"
+
+
+def _puzzle_options(themes: list[str], words: list[str], large: bool) -> str:
+    return json.dumps({"themes": themes, "custom_words": words, **({"print": "large"} if large else {})})
+
+
+def _check_large_print(kind: str, large: bool, trim_key: str) -> None:
+    if large and kind != PUZZLE:
+        raise ColoringError("Only puzzle books can be set in large print.")
+    if large and trim_key not in lp.TRIMS:
+        sizes = " or ".join(t.replace("x", " x ") for t in lp.TRIMS)
+        raise ColoringError(f"Large print needs a bigger page. Choose {sizes} in, or normal print.")
+
+
+def _check_words_fit(themes: list[str], words: list[str], styles, level: str, large: bool) -> None:
+    """Own words longer than the grid is wide can't be hidden in it."""
+    if wordlists.CUSTOM not in themes or "word_search" not in styles:
+        return
+    size = pz.word_search_level(level, large).size
+    fit = [w for w in words if len(w) <= size]
+    if len(fit) < MIN_CUSTOM_WORDS:
+        raise ColoringError(f"This grid takes words of up to {size} letters, and only {len(fit)} of your own words fit. "
+                            f"Add shorter words, so that at least {MIN_CUSTOM_WORDS} fit"
+                            + (", or choose normal print." if large else ", or choose a harder level."))
+
+
 def options_of(book: ColoringBook) -> dict:
     data = json.loads(book.options_json) if getattr(book, "options_json", None) else {}
     return {"themes": list(data.get("themes") or [wordlists.THEME_KEYS[0]]),
@@ -176,8 +210,8 @@ def _check_options(themes, custom_words) -> tuple[list[str], list[str]]:
         raise ColoringError(f"You can add up to {MAX_CUSTOM_WORDS} of your own words.")
     if words and wordlists.CUSTOM not in themes:
         themes.append(wordlists.CUSTOM)
-    if wordlists.CUSTOM in themes and len(words) < 6:
-        raise ColoringError("Add at least 6 of your own words, or untick 'Your own words'.")
+    if wordlists.CUSTOM in themes and len(words) < MIN_CUSTOM_WORDS:
+        raise ColoringError(f"Add at least {MIN_CUSTOM_WORDS} of your own words, or untick 'Your own words'.")
     unknown = [t for t in themes if t != wordlists.CUSTOM and t not in wordlists.THEMES]
     if unknown:
         raise ColoringError("Unknown word list: " + ", ".join(unknown))
@@ -237,7 +271,7 @@ def create_book(session: Session, *, title: str, author: str, subtitle: str | No
                 styles=None, level: str | None = None, designs: int | None = None,
                 trim_key: str | None = None, paper: PaperType = PaperType.BW_WHITE, actor: str = OWNER,
                 rng: random.Random | None = None, kind: str = COLORING, themes=None,
-                custom_words=None) -> ColoringBook:
+                custom_words=None, large_print: bool = False) -> ColoringBook:
     info = get_kind(kind)
     if info.key in PAGE_KINDS:
         raise ColoringError(f"A {info.name} starts from its plan: open the Why book page.")
@@ -248,12 +282,14 @@ def create_book(session: Session, *, title: str, author: str, subtitle: str | No
     trim_key = trim_key or info.trims[0]
     spec = load_spec(session)
     styles = _check_choices(spec, styles=styles, level=level, trim_key=trim_key, paper=paper, kind=info.key)
+    _check_large_print(info.key, large_print, trim_key)
     count = _check_count(info.default_count if designs is None else designs, info.key)
     options = None
     picked_themes = None
     if info.key == PUZZLE:
         picked_themes, words = _check_options(themes or [wordlists.THEME_KEYS[0]], custom_words)
-        options = json.dumps({"themes": picked_themes, "custom_words": words})
+        _check_words_fit(picked_themes, words, styles, level, large_print)
+        options = _puzzle_options(picked_themes, words, large_print)
     rng = rng or random.SystemRandom()
     book = ColoringBook(
         title=_clean(title, 200, "title", True), subtitle=_clean(subtitle, 250, "subtitle", False),
@@ -269,6 +305,8 @@ def create_book(session: Session, *, title: str, author: str, subtitle: str | No
     details = {"designs": count, "styles": list(styles), "level": level, "trim": trim_key}
     if info.key != COLORING:
         details = {info.items: count, "types": list(styles), "level": level, "trim": trim_key}
+    if large_print:
+        details["large_print"] = True
     record_audit(session, _act(book, "book_created"), actor=actor, entity_type="coloring_book",
                  entity_id=book.id, details=details)
     return book
@@ -312,7 +350,8 @@ def make_another(session: Session, source: ColoringBook, *, title: str, subtitle
                            styles=list(styles_of(source)), level=level or source.level,
                            designs=designs if designs is not None else len(pages_of(source)),
                            trim_key=trim_key or source.trim_key, paper=source.paper, actor=actor, rng=rng,
-                           themes=options.get("themes"), custom_words=options.get("custom_words"))
+                           themes=options.get("themes"), custom_words=options.get("custom_words"),
+                           large_print=is_large_print(source))
     if designed is not None or bc.is_new(source):  # a book from before the newer covers gets one in the same colors
         book.cover_style = source.cover_style
     book.cover_palette = source.cover_palette
@@ -414,8 +453,12 @@ def _changed(book: ColoringBook) -> None:
 
 def update_details(session: Session, book: ColoringBook, *, title: str, author: str, subtitle: str | None,
                    level: str, trim_key: str, paper: PaperType, back_text: str | None = None,
-                   actor: str = OWNER) -> ColoringBook:
+                   large_print: bool | None = None, actor: str = OWNER) -> ColoringBook:
+    """``large_print`` is for puzzle books; None leaves the print size as it is."""
     spec = load_spec(session)
+    was_large = is_large_print(book)
+    large = was_large if large_print is None else large_print
+    _check_large_print(book.kind, large, trim_key)
     _check_choices(spec, styles=styles_of(book), level=level, trim_key=trim_key, paper=paper, kind=book.kind,
                    designed=_designed(book) is not None)
     values = dict(title=_clean(title, 200, "title", True), subtitle=_clean(subtitle, 250, "subtitle", False),
@@ -427,6 +470,12 @@ def update_details(session: Session, book: ColoringBook, *, title: str, author: 
         _changed(book)
         record_audit(session, _act(book, "details_changed"), actor=actor, entity_type="coloring_book",
                      entity_id=book.id, details={"level": level, "trim": trim_key, "paper": paper.value})
+    if large != was_large:
+        options = options_of(book)
+        book.options_json = _puzzle_options(options["themes"], options["custom_words"], large)
+        _changed(book)
+        record_audit(session, _act(book, "print_size_changed"), actor=actor, entity_type="coloring_book",
+                     entity_id=book.id, details={"large_print": large})
     return book
 
 
@@ -561,9 +610,11 @@ def set_word_lists(session: Session, book: ColoringBook, themes, custom_words, *
     if book.kind != PUZZLE:
         raise ColoringError("Only puzzle books have word lists.")
     themes, words = _check_options(themes, custom_words)
+    large = is_large_print(book)
+    _check_words_fit(themes, words, styles_of(book), book.level, large)
     if {"themes": themes, "custom_words": words} == options_of(book):
         return book
-    book.options_json = json.dumps({"themes": themes, "custom_words": words})
+    book.options_json = _puzzle_options(themes, words, large)
     rng = rng or random.SystemRandom()
     order = list(themes)
     rng.shuffle(order)
@@ -663,7 +714,8 @@ def _book_text(book: ColoringBook) -> BookText:
 
 def puzzle_content(book: ColoringBook) -> pb.PuzzleContent:
     pages = tuple(pb.PuzzlePage(p.style, p.seed, p.theme) for p in pages_of(book))
-    return pb.PuzzleContent(_book_text(book), book.level, pages, tuple(options_of(book)["custom_words"]))
+    return pb.PuzzleContent(_book_text(book), book.level, pages, tuple(options_of(book)["custom_words"]),
+                            is_large_print(book))
 
 
 def journal_content(book: ColoringBook) -> jb.JournalContent:
@@ -691,9 +743,11 @@ def page_preview_png(spec: KdpSpec, book: ColoringBook, index: int, *, solved: b
         content = puzzle_content(book)
         if solved:
             items = pb.draw_puzzle(content.pages[index], book.level, w, h, family, solved=True,
-                                   custom=content.custom_words, compact=True)
+                                   custom=content.custom_words, compact=True, large=content.large,
+                                   maze=pb.page_maze_shape(book.level, w, h, content.large))
         else:
-            items = pb.puzzle_page(index + 1, content.pages[index], book.level, family, content.custom_words)(w, h)
+            items = pb.puzzle_page(index + 1, content.pages[index], book.level, family, content.custom_words,
+                                   content.large)(w, h)
     else:
         items = jb.draw_page(page.style, book.level, w, h)
     image = render_png(items, w, h, family, width_px)
@@ -722,8 +776,9 @@ def default_back_text(book: ColoringBook) -> str:
         level = {"easy": "Easy puzzles, good for beginners and children.",
                  "medium": "Medium puzzles that give a good challenge.",
                  "hard": "Hard puzzles for real puzzle fans."}[book.level]
-        return (f"{count} puzzles to solve: {kinds}. One puzzle on every page, with all the answers at the "
-                f"back of the book. {level}")
+        size = f" Every letter and number inside is {lp.POINTS:g} point or bigger." if is_large_print(book) else ""
+        return (f"{count} {'large-print ' if size else ''}puzzles to solve: {kinds}. One puzzle on every page, with all "
+                f"the answers at the back of the book. {level}{size}")
     if book.kind == JOURNAL:
         kinds = _join([style_label(book, s).lower() for s in styles_of(book)])
         return (f"{count} pages to fill: {kinds}. A simple, uncluttered layout with room to write, plan and "
@@ -877,6 +932,8 @@ def build_files(session: Session, book: ColoringBook, files_root: Path, *, actor
         (work / names["front"]).write_bytes(front_png)
         checks = check_files(spec, trim, book.paper, interior, work / names["cover"], work / names["front"],
                              layout="designs" if book.kind == COLORING else "pages") + extra_checks
+        if book.kind == PUZZLE:
+            checks += _print_checks(book, design, interior)
 
         # Swap the new files in only once they are all written.
         old = folder.with_name(f".old-{book.id}")
@@ -914,6 +971,8 @@ def build_files(session: Session, book: ColoringBook, files_root: Path, *, actor
         "engine_version": engine, "trim": book.trim_key, "paper": book.paper.value,
         "spine_in": round(geometry.spine, 4), "checks": [c.to_dict() for c in checks], "notes": notes,
         "files": files, "bleed": interior.bleed,
+        **({"maze_answers": MAZE_ANSWERS} if book.kind == PUZZLE else {}),
+        **({"large_print_pt": round(interior.text.smallest, 2)} if is_large_print(book) and interior.text.ok else {}),
     })
     book.engine_version = engine
     book.built_at = _now()
@@ -926,6 +985,34 @@ def build_files(session: Session, book: ColoringBook, files_root: Path, *, actor
     if printed is not None:
         summary.notes.extend(page_look.report_for(session, printed).problems)
     return summary
+
+
+def _print_checks(book: ColoringBook, design: CoverDesign, interior) -> list[FileCheck]:
+    """The words "large print" belong on a cover only when the pages were measured to be large print."""
+    if is_large_print(book):
+        text = interior.text
+        return [FileCheck("Large print", CheckStatus.PASS if text.ok else CheckStatus.FAIL,
+                          f"The smallest text inside is {text.smallest:g} point"
+                          + (", all of it black. " if text.all_black else ", and some of it is gray. ")
+                          + f"KDP's large-print box asks for {lp.KDP_POINTS} point or more; this app uses at least "
+                            f"{lp.POINTS:g}.")]
+    said = lp.claims(design.title, design.subtitle, design.back_text)
+    if not said:
+        return []
+    return [FileCheck("Large print", CheckStatus.FAIL,
+                      f"The cover says “{said[0]}”, but this book is in normal print. Choose large print under Book "
+                      "details, or take these words out of the title, subtitle and back cover text.")]
+
+
+def old_maze_answers(book: ColoringBook) -> bool:
+    """Files made before v0.30 of a puzzle book with mazes: some answers at the back show another maze."""
+    build = last_build(book)
+    return bool(book.kind == PUZZLE and book.built_at is not None and build and build.get("maze_answers") != MAZE_ANSWERS
+                and any(p.style == "maze" for p in pages_of(book)))
+
+
+OLD_MAZE_ANSWERS = ("The maze answers in these files are wrong: some show another maze than the one in the book. The mazes "
+                    "themselves are fine. Press 'Make the book files' again for the right answers.")
 
 
 def last_build(book: ColoringBook) -> dict | None:
@@ -960,7 +1047,8 @@ def page_count_preview_for(spec: KdpSpec, book: ColoringBook) -> tuple[int, int]
                                               book.paper, book.kind)
         return total, padding
     if book.kind == PUZZLE:
-        total, _, padding = pb.layout_counts(spec, spec.trim(book.trim_key), count, book.paper)
+        kinds = [p.style for p in pages_of(book)]
+        total, _, padding = pb.layout_counts(spec, spec.trim(book.trim_key), kinds, book.paper, is_large_print(book))
         return total, padding
     if (designed := _designed(book)) is not None:
         return designed.page_total(spec, book)

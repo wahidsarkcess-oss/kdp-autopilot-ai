@@ -46,6 +46,7 @@ class Job:
     custom_words: tuple[str, ...] = ()
     pictures: tuple[bytes, ...] = field(default=(), repr=False)  # page books: the owner's pictures
     own_picture: bool = False  # page books: ``pictures`` is one picture made for the cover
+    large_print: bool = False  # puzzle books: the pages are in large print, and the cover says so
 
     @property
     def easy(self) -> bool:
@@ -336,7 +337,8 @@ def draw_board(b: Board, job: Job, page: tuple[str, int, str | None], side: floa
             art.maze(b, inner, inner, pz.maze(seed, job.level, cells, cells), job.colors)
         else:
             words = pz.theme_words(theme or wordlists.THEME_KEYS[0], job.custom_words)
-            art.word_search(b, inner, pz.word_search(seed, "easy" if easy else job.level, words), job.colors)
+            art.word_search(b, inner, pz.word_search(seed, "easy" if easy else job.level, words, job.large_print),
+                            job.colors)
 
 
 def _card(b: Board, job: Job, page, cx: float, cy: float, side: float, turn: float) -> None:
@@ -354,10 +356,26 @@ def _count_badge(job: Job) -> tuple[str, str]:
     return str(count), "puzzle" if count == 1 else "puzzles"
 
 
-def _puzzle_words(b: Board, job: Job, w: float, h: float, room: float) -> None:
+def _large_print_band(b: Board, job: Job, w: float, h: float, bleed: float) -> float:
+    """"LARGE PRINT" across the top of the cover. Returns how far it comes down."""
+    if not job.large_print:
+        return 0.0
     c = job.colors
+    low = max(h * 0.082, SAFE * 1.9)
+    b.rect(0, -bleed, w + bleed, low + bleed, c.accent)
+    ink = readable(c.accent, c.ink, c.ground, "#ffffff", least=4.5)
+    text, face, size, gap = spaced_fit("LARGE PRINT", "sans-bold", min(w * 0.068, low * 0.62), 0.08, w - 2 * SAFE, 4)
+    b.words(w / 2, max(low * 0.5 + size * 0.36, SAFE * 0.55 + size * 0.72), text, face, size, ink, spacing=gap)
+    return low
+
+
+def _puzzle_words(b: Board, job: Job, w: float, h: float, room: float, bleed: float) -> None:
+    c = job.colors
+    band = _large_print_band(b, job, w, h, bleed)
+    if band:
+        room -= band - h * 0.02
     s = stack(job, w - 2 * SAFE - w * 0.02, room, w * 0.17, max_lines=3, upper=job.face == "slab", leading=1.1)
-    top = h * 0.05 + max(0.0, (room - s.height) * 0.42)
+    top = (band + h * 0.03 if band else h * 0.05) + max(0.0, (room - s.height) * 0.42)
     dark = light(c.ground) < 0.35
     big = s.parts[0][1].size
     drop = mix(c.ground, "#000000", 0.45) if dark else mix(c.ground, c.ink, 0.28)
@@ -384,7 +402,7 @@ def _big_puzzle(b: Board, job: Job, w: float, h: float, bleed: float, px: float)
     with b.faint(0.25):
         art.writing_pencil(b, w * 0.60 + 5, h * 0.735 + 9, w * 0.62, thick, 28, c)
     art.writing_pencil(b, w * 0.60, h * 0.735, w * 0.62, thick, 28, c)
-    _puzzle_words(b, job, w, h, h * 0.29)
+    _puzzle_words(b, job, w, h, h * 0.29, bleed)
     badge(b, w * 0.145, h * 0.845, w * 0.118, c, *_count_badge(job))
 
 
@@ -409,7 +427,7 @@ def _puzzle_cards(b: Board, job: Job, w: float, h: float, bleed: float, px: floa
     _card(b, job, pages[2], w * 0.765, h * 0.60, side, 10)
     _card(b, job, pages[0], w * 0.5, h * 0.715, side * 1.06, -2)
     _foot(b, job, w, h, bleed)
-    _puzzle_words(b, job, w, h, h * 0.29)
+    _puzzle_words(b, job, w, h, h * 0.29, bleed)
     badge(b, w * 0.86, h * 0.86, w * 0.105, c, *_count_badge(job), turn=8)
 
 
@@ -446,6 +464,7 @@ def _tile_wall(b: Board, job: Job, w: float, h: float, bleed: float, px: float) 
                 x += size
             y += size
     _on_label(b, job, w, h, face=job.face, upper=job.face == "slab")
+    _large_print_band(b, job, w, h, bleed)
     badge(b, w * 0.84, h * 0.79, w * 0.112, c, *_count_badge(job), turn=8)
 
 

@@ -42,6 +42,18 @@ WORD_SEARCH_LEVELS = {
 }
 
 
+# Large print: fewer, bigger squares, so the letters, the word list and the title all stay at 18 point or more.
+LARGE_WORD_SEARCH_LEVELS = {
+    "easy": WordSearchLevel(10, 10, ((0, 1), (1, 0)), WORD_SEARCH_LEVELS["easy"].note),
+    "medium": WordSearchLevel(12, 12, ((0, 1), (1, 0), (1, 1), (-1, 1)), WORD_SEARCH_LEVELS["medium"].note),
+    "hard": WordSearchLevel(13, 15, ALL_DIRECTIONS, WORD_SEARCH_LEVELS["hard"].note),
+}
+
+
+def word_search_level(level: str, large: bool = False) -> WordSearchLevel:
+    return (LARGE_WORD_SEARCH_LEVELS if large else WORD_SEARCH_LEVELS)[level]
+
+
 @dataclass(frozen=True)
 class WordSearch:
     size: int
@@ -82,13 +94,15 @@ def _pick_words(pool: list[str], count: int, size: int, rng: random.Random) -> l
 
 
 @lru_cache(maxsize=512)
-def word_search(seed: int, level: str, words: tuple[str, ...]) -> WordSearch:
+def word_search(seed: int, level: str, words: tuple[str, ...], large: bool = False) -> WordSearch:
     """A word search with up to the level's number of words from ``words``."""
-    spec = WORD_SEARCH_LEVELS[level]
+    spec = word_search_level(level, large)
     n = spec.size
     for attempt in range(40):
-        rng = random.Random(f"wordsearch:{seed}:{level}:{attempt}")
+        rng = random.Random(f"wordsearch:{seed}:{level}:{attempt}" + (":large" if large else ""))
         wanted = _pick_words(list(words), spec.words, n, rng)
+        if not wanted:
+            break  # every word is longer than the grid is wide
         grid = [[""] * n for _ in range(n)]
         placed: list[tuple[str, int, int, int, int]] = []
         for word in wanted:
@@ -271,6 +285,7 @@ def sudoku(seed: int, level: str) -> Sudoku:
 # ------------------------------------------------------------------------------------------ maze
 
 MAZE_COLUMNS = {"easy": 10, "medium": 16, "hard": 24}
+LARGE_MAZE_COLUMNS = {"easy": 9, "medium": 13, "hard": 18}  # large print: wide paths and thick walls
 
 
 @dataclass(frozen=True)
@@ -284,8 +299,8 @@ class Maze:
     path: tuple[tuple[int, int], ...]  # (row, column) squares from the entrance to the exit
 
 
-def maze_shape(level: str, width: float, height: float) -> tuple[int, int]:
-    cols = MAZE_COLUMNS[level]
+def maze_shape(level: str, width: float, height: float, large: bool = False) -> tuple[int, int]:
+    cols = (LARGE_MAZE_COLUMNS if large else MAZE_COLUMNS)[level]
     rows = max(int(round(cols * height / width)), 4)
     return cols, rows
 

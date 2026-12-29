@@ -3,6 +3,27 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.30.0: large-print puzzle books, and right maze answers
+
+- **Large print for puzzle books.** Choose *Large print* under *Print size* on the Puzzle
+  book page, for word searches, sudoku, mazes or a mix. Every letter and number in the
+  book is 18 point or bigger and black, in a plain letter without serifs: the puzzles,
+  the word lists, the titles, the how to play page and the answers. The word searches
+  have fewer and bigger squares and the mazes wider paths and thicker walls.
+- **Why 18 point.** KDP's large-print box asks for 16 point or more. The American Council
+  of the Blind and the American Printing House for the Blind use 18.
+- **"Large print" is said only when it is true.** The app measures the finished pages. The
+  cover then says LARGE PRINT, the listing may say it, and *Put it on KDP* tells you to
+  tick KDP's box. A book in normal print that calls itself large print is stopped.
+- **Two book sizes**, 8.5 x 11 and 8 x 10 in. A 6 x 9 page is too small for it. The answers
+  take a few more pages (70 instead of 66 for 50 mixed puzzles). KDP charges the same for
+  every black-and-white book up to 110 pages; above that the price suggestion counts them.
+- **Maze answers corrected, in normal print too.** The answers at the back of a puzzle book
+  with mazes often showed another maze than the one in the book. The mazes themselves were
+  fine. If you made such a book, the Puzzle book page says so: press *Make the book files*
+  again. Word search and sudoku answers were always right.
+- **Your saved books are not changed.** No database change, no new package, no cost.
+
 ## v0.29.0: ads and true profit, pricing tools and keyword ideas
 
 - **New page: Ads and True Profit** (switched off until you turn it on). Upload an ad

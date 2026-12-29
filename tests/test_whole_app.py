@@ -115,6 +115,14 @@ def start_puzzle(o):
     o.fill("text_input", "Author name (as it should", "Ama Mensah").press("Make the puzzles")
 
 
+def start_large_print(o):
+    o.go("puzzle-book").fill("radio", "Print size", "large")
+    o.at.run()
+    o.fill("multiselect", "Puzzle types", ["word_search", "sudoku", "maze"])
+    o.fill("text_input", "Title", "Easy Evening Puzzles in Large Print")
+    o.fill("text_input", "Author name (as it should", "Ama Mensah").press("Make the puzzles")
+
+
 def start_journal(o):
     o.go("journal-maker").fill("text_input", "Title", "My Daily Planner")
     o.fill("text_input", "Author name (as it should", "Ama Mensah").press("Make the pages")
@@ -151,7 +159,7 @@ def start_page_book(kind):
     return start
 
 
-KINDS = {"coloring": start_coloring, "puzzle": start_puzzle, "journal": start_journal, "designed": start_designed,
+KINDS = {"coloring": start_coloring, "puzzle": start_puzzle, "large_print": start_large_print, "journal": start_journal, "designed": start_designed,
          "tracing": start_tracing,
          **{k: start_page_book(k) for k in ("why", "lessons", "facts", "wyr")}}
 

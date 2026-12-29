@@ -18,6 +18,7 @@ from reportlab.pdfgen.canvas import Canvas
 from kdp_autopilot.coloring.book import InteriorResult, balanced, margins_for
 from kdp_autopilot.domain.enums import PaperType
 from kdp_autopilot.makers.drawing import Dot, Item, Line, Rect, Text, bounds, draw_pdf, fit_size
+from kdp_autopilot.makers.large_print import measure
 from kdp_autopilot.production.fonts import STYLES, FontFamily, register_reportlab
 from kdp_autopilot.production.kdp_specs import POINTS_PER_INCH, KdpSpec, TrimSize
 
@@ -121,7 +122,8 @@ def _shift(item: Item, dx: float, dy: float) -> Item:
     return shift(item, dx, dy)
 
 
-def text_page(blocks: list[tuple[str, float, str]], family: FontFamily, *, start: float = 0.08) -> PageFn:
+def text_page(blocks: list[tuple[str, float, str]], family: FontFamily, *, start: float = 0.08,
+              leading: float = 1.4) -> PageFn:
     """A page of text blocks: (style, size, text). Headings are bold blocks."""
 
     def draw(w: float, h: float) -> list[Item]:
@@ -130,9 +132,9 @@ def text_page(blocks: list[tuple[str, float, str]], family: FontFamily, *, start
         for style, size, text in blocks:
             if style == "bold":
                 y += size * 0.6
-            new, nxt = paragraph(text, 0, y + size, w, size, family, style=style)
+            new, nxt = paragraph(text, 0, y + size, w, size, family, style=style, leading=leading)
             items += new
-            y = nxt - size * 1.4 + size * 0.35 + size * 0.7
+            y = nxt - size * leading + size * 0.35 + size * 0.7
         return items
 
     return draw
@@ -148,8 +150,11 @@ def ruled_lines(x: float, y: float, w: float, bottom: float, spacing: float, *, 
     return out
 
 
-def notes_page(family: FontFamily, spacing: float = 0.3125 * PT, heading: str = "Notes") -> PageFn:
+def notes_page(family: FontFamily, spacing: float = 0.3125 * PT, heading: str = "Notes", *,
+               large: bool = False) -> PageFn:
     def draw(w: float, h: float) -> list[Item]:
+        if large:  # half an inch between dark lines
+            return [Text(0, 24, heading, 26, "display")] + ruled_lines(0, 38, w, h, 0.5 * PT, gray=0.2, width=1.0)
         return [Text(0, 18, heading, 16, "display")] + ruled_lines(0, 30, w, h, spacing)
 
     return draw
@@ -172,12 +177,14 @@ def render_pages(path: Path, book: BookText, spec: KdpSpec, *, trim: TrimSize, p
     c.setSubject(book.subtitle or book.title)
     c.setCreator(creator)
     out_of_bounds: list[int] = []
+    text: set[tuple[float, float]] = set()
     for page_no, draw in enumerate(pages, start=1):
         left, top, w, h = live_box(spec, trim, total, page_no)
         items = draw(w, h)
         drawn = bounds(items, family)
         if drawn is None or drawn[0] < -0.5 or drawn[1] < -0.5 or drawn[2] > w + 0.5 or drawn[3] > h + 0.5:
             out_of_bounds.append(page_no)
+        text.update((i.size, i.gray) for i in items if isinstance(i, Text))
         draw_pdf(c, items, height, family, left, top)
         c.showPage()
     c.save()
@@ -188,4 +195,4 @@ def render_pages(path: Path, book: BookText, spec: KdpSpec, *, trim: TrimSize, p
     box = live_box(spec, trim, total, 1)
     return InteriorResult(path, total, list(range(1, total + 1)), padded_pages, margins,
                           (box[0] / PT, (height - box[1] - box[3]) / PT, box[2] / PT, box[3] / PT),
-                          out_of_bounds, notes)
+                          out_of_bounds, notes, text=measure(text))

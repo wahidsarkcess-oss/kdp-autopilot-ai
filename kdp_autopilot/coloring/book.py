@@ -38,6 +38,7 @@ from scipy import ndimage
 from kdp_autopilot.coloring.patterns import draw_design, get_level
 from kdp_autopilot.coloring.scene import Scene, bounds, draw_pdf, render_image
 from kdp_autopilot.domain.enums import CheckStatus, PaperType
+from kdp_autopilot.makers.large_print import Measured
 from kdp_autopilot.production.fonts import FontFamily, register_reportlab
 from kdp_autopilot.production.kdp_specs import (
     POINTS_PER_INCH,
@@ -123,6 +124,7 @@ class InteriorResult:
     notes: list[str] = field(default_factory=list)
     bleed: bool = False  # designed journals: the pages are printed to the edge
     crowded: list[int] = field(default_factory=list)  # designed journals: pages where something did not fit
+    text: Measured | None = None  # puzzle books and simple journals: the smallest text, and whether all is black
 
 
 def _fit_lines(text: str, font: str, size: float, minimum: float, width: float, max_lines: int):

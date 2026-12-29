@@ -10,6 +10,7 @@ import streamlit as st
 
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.domain.enums import PAPER_TYPE_LABELS, CheckStatus, PaperType
+from kdp_autopilot.makers import large_print as lp
 from kdp_autopilot.makers import wordlists
 from kdp_autopilot.makers.kinds import JOURNAL, PUZZLE, TRACING, get_kind
 from kdp_autopilot.services import coloring as cs
@@ -139,6 +140,17 @@ def _designed(ctx: AppContext, book_id: str) -> bool:
         return designed_journals.is_designed(cs.get_book(session, book_id, JOURNAL))
 
 
+def _print_size(key: str, trims: dict[str, str], large: bool = False) -> tuple[bool, dict[str, str]]:
+    """(large print chosen, the book sizes it can have). Outside the form, so the sizes follow the choice at once."""
+    picked = st.radio("Print size", ["normal", "large"], index=int(large), key=key,
+                      format_func={"normal": "Normal print", "large": "Large print - easier to read"}.get)
+    if picked == "normal":
+        return False, trims
+    st.caption(f"Every letter and number in the book, the answers too, is {lp.POINTS:g} point or bigger. The puzzles have "
+               "bigger squares and wider paths, and the cover says LARGE PRINT. The answers take more pages.")
+    return True, {k: v for k, v in trims.items() if k in lp.TRIMS}
+
+
 def _word_list_inputs(kind: str, key: str, themes: list[str], words: list[str]):
     st.markdown("**Word lists for the word searches**")
     picked = st.multiselect("Word lists (each word search uses one list)", THEME_CHOICES,
@@ -156,6 +168,9 @@ def _new_book_form(ctx: AppContext, kind: str, trims: dict[str, str]) -> None:
     p = _p(kind)
     styles_all = [k for k, _ in info.styles]
     levels = [k for k, _ in info.levels]
+    large = False
+    if kind == PUZZLE:
+        large, trims = _print_size(f"{p}_new_print", trims)
     with st.form(f"{p}_new"):
         st.subheader(f"New {info.label.lower()}")
         title = st.text_input("Title", placeholder=PLACEHOLDERS[kind][0])
@@ -181,7 +196,7 @@ def _new_book_form(ctx: AppContext, kind: str, trims: dict[str, str]) -> None:
                 with session_scope(ctx.session_factory) as session:
                     book = cs.create_book(session, kind=kind, title=title, subtitle=subtitle, author=author,
                                           styles=styles, level=level, designs=int(count), trim_key=trim,
-                                          paper=paper, themes=themes, custom_words=own)
+                                          paper=paper, themes=themes, custom_words=own, large_print=large)
                     book_id = book.id
             except cs.ColoringError as exc:
                 st.error(str(exc))
@@ -203,7 +218,8 @@ def _book_view(ctx: AppContext, kind: str, book_id: str, trims: dict[str, str]) 
                     default_back=cs.default_back_text(book), look=book.cover_style,
                     built=book.built_at is not None, build=cs.last_build(book),
                     styles=cs.styles_of(book), options=cs.options_of(book), pages_json=book.pages_json,
-                    options_json=book.options_json)
+                    options_json=book.options_json, large=cs.is_large_print(book),
+                    old_answers=cs.old_maze_answers(book))
         try:
             cover_png = cs.cover_preview_png(load_spec(session), book)
         except Exception:  # noqa: BLE001 - a preview problem must not hide the rest of the page
@@ -215,7 +231,8 @@ def _book_view(ctx: AppContext, kind: str, book_id: str, trims: dict[str, str]) 
                  " (one more page added to make an even count)")
     render_book_header(ctx, kind, book_id,
                        f"**{len(pages)} {info.items}** · {trims.get(data['trim'], data['trim'])} · "
-                       f"{info.level_labels[data['level']].split(' - ')[0]} · the book will have **{total} pages**"
+                       f"{info.level_labels[data['level']].split(' - ')[0]} · "
+                       f"{'Large print · ' if data['large'] else ''}the book will have **{total} pages**"
                        f"{added}", cover_png)
 
     _details(ctx, kind, book_id, data, len(pages), trims)
@@ -257,6 +274,12 @@ def _details(ctx: AppContext, kind: str, book_id: str, data: dict, count: int, t
     theme.section(1, "Book details")
     types = "puzzle types" if kind == PUZZLE else "page types"
     with st.expander(f"Change the title, author, {types}, size or paper", icon=":material/edit:", expanded=False):
+        large = False
+        if kind == PUZZLE:
+            large, trims = _print_size(f"{p}_print_{book_id}", trims, data["large"])
+            if large != data["large"]:
+                st.info("Press “Save changes” below to change the print size. The sudoku stay the same; the word "
+                        "searches and mazes are made again to fit it.")
         with st.form(f"{p}_details_{book_id}"):
             title = st.text_input("Title", value=data["title"])
             subtitle = st.text_input("Subtitle (optional)", value=data["subtitle"])
@@ -285,7 +308,8 @@ def _details(ctx: AppContext, kind: str, book_id: str, data: dict, count: int, t
             if st.form_submit_button("Save changes"):
                 def change(session, book):
                     cs.update_details(session, book, title=title, subtitle=subtitle, author=author, level=level,
-                                      trim_key=trim, paper=PaperType(paper), back_text=back)
+                                      trim_key=trim, paper=PaperType(paper), back_text=back,
+                                      large_print=large if kind == PUZZLE else None)
                     cs.set_styles(session, book, new_styles)
                     cs.set_design_count(session, book, int(new_count))
                     if kind == PUZZLE:
@@ -375,6 +399,8 @@ def _files(ctx: AppContext, kind: str, book_id: str, data: dict) -> None:
     build = data["build"]
     if not build:
         return
+    if data.get("old_answers"):  # tracing books and designed journals show their files here too
+        st.error(cs.OLD_MAZE_ANSWERS)
     if not data["built"]:
         st.warning("You changed the book after these files were made. Press “Make the book files” again.")
     fails = [c for c in build["checks"] if c["status"] == CheckStatus.FAIL.value]
