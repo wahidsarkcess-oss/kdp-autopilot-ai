@@ -104,7 +104,8 @@ def _auto_classify(competitor: Competitor, profile: NicheProfile) -> None:
 
 def create_niche(session: Session, name: str, description: str | None = None, *, marketplace: str | None = None,
                  category_name: str | None = None, product_type: str | None = None, subject: str | None = None,
-                 audience: str | None = None, keywords: str | None = None, actor: str = OWNER) -> Niche:
+                 audience: str | None = None, keywords: str | None = None,
+                 estimated_startup_cost_cents: int | None = None, actor: str = OWNER) -> Niche:
     name = (name or "").strip()
     if not 2 <= len(name) <= 200:
         raise ResearchError("Niche name must be between 2 and 200 characters")
@@ -115,12 +116,28 @@ def create_niche(session: Session, name: str, description: str | None = None, *,
     if description and len(description) > 2000:
         raise ResearchError("Niche description must be 2000 characters or fewer")
     profile = _clean_profile(product_type=product_type, subject=subject, audience=audience, keywords=keywords)
+    if estimated_startup_cost_cents is not None and estimated_startup_cost_cents < 0:
+        raise ResearchError("Estimated startup cost cannot be negative")
     niche = Niche(name=name, description=description, marketplace=_clean_market(marketplace),
-                  category_name=_clean_category(category_name), **profile)
+                  category_name=_clean_category(category_name),
+                  estimated_startup_cost_cents=estimated_startup_cost_cents, **profile)
     session.add(niche)
     session.flush()
     record_audit(session, "niche_created", actor=actor, entity_type="niche", entity_id=str(niche.id),
                  details={"name": name, "marketplace": niche.marketplace})
+    return niche
+
+
+def update_niche_startup_cost(session: Session, niche_id: int, amount_cents: int | None,
+                              *, actor: str = OWNER) -> Niche:
+    """Save or clear the owner's non-binding startup-cost estimate for a niche."""
+    niche = get_niche(session, niche_id)
+    if amount_cents is not None and (isinstance(amount_cents, bool) or amount_cents < 0):
+        raise ResearchError("Estimated startup cost must be zero or more")
+    niche.estimated_startup_cost_cents = amount_cents
+    session.flush()
+    record_audit(session, "niche_startup_cost_changed", actor=actor, entity_type="niche", entity_id=str(niche.id),
+                 details={"amount_cents": amount_cents})
     return niche
 
 

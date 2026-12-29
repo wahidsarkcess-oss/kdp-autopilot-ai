@@ -3,6 +3,33 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.29.0: ads and true profit, pricing tools and keyword ideas
+
+- **New page: Ads and True Profit** (switched off until you turn it on). Upload an ad
+  report and a KDP royalty report and see what each book earns after ad spend, the
+  highest ACoS a book can carry, which search terms waste money, and which competitor
+  books or categories to target. It only reads files you upload. It never changes an
+  ad and never contacts Amazon.
+- **True profit uses KDP's royalty as KDP reports it.** Printing is already taken off
+  there, so it is shown but not taken off a second time. The break-even ACoS compares
+  the royalty of one copy with the price of one copy sold through ads, so sales that
+  did not come from ads never make the ad limit look higher than it is.
+- **New page: Pricing and Promotions.** What you earn per copy, the lowest price for
+  the margin you want, and Kindle Countdown and free promotion scenarios from your own
+  assumptions. You pick the book size, because KDP charges more to print large books.
+- **New page: Keyword Intelligence.** Sorts keyword ideas from a CSV file you upload by
+  monthly searches and by how many of your saved competitor titles already use them.
+- **Opportunities** shows how hard the competition is and can rank niches that fit
+  your budget. A niche has a new optional field for its startup cost.
+- **One dated price file.** KDP's prices, royalties and printing costs, with the higher
+  costs for large books, now stand in `kdp_autopilot/listing/market_rules.py` with the
+  date and KDP's help pages. No number changed.
+- **A paid keyword service (DataForSEO) is included but switched off.** It needs its own
+  switch and an account of yours. Nothing calls it otherwise.
+- **Database: schema v19** (the optional startup cost). The app makes a backup file and
+  upgrades by itself. Version 0.28.0 and older cannot open the upgraded data, so
+  download a backup before you update (Settings > Backups).
+
 ## v0.28.0: better covers and lettering for the plainer books
 
 - **New covers for coloring books, puzzle books and simple journals.** Coloring books

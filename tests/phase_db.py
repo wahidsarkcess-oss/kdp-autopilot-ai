@@ -59,7 +59,13 @@ V14_COLUMNS = ("remembered", "device", "token_set_at")
 
 
 def make_like_v17(con: sqlite3.Connection) -> None:
-    """Remove the v18 tables (manual claims, source checks) and the verdicts the v18 upgrade reopened."""
+    """Return a current database to the v17 schema used by historical migration fixtures."""
+    # v19 added the optional niche budget estimate. Remove it first so fixtures
+    # made from today's schema accurately represent databases from before v18.
+    niche_columns = {r[1] for r in con.execute("PRAGMA table_info(niches)")}
+    if "estimated_startup_cost_cents" in niche_columns:
+        _rebuild_without(con, "niches", ("estimated_startup_cost_cents",))
+    con.execute("DELETE FROM schema_version WHERE version = 19")
     for table in ("source_checks", "manual_claims"):
         con.execute(f"DROP TABLE IF EXISTS {table}")
     con.execute("DROP TRIGGER IF EXISTS trg_claim_reviews_no_delete")

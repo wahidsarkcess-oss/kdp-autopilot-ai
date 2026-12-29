@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from kdp_autopilot.db.models import Competitor, NicheEvidence, OpportunityScore, UserSetting
-from kdp_autopilot.domain.enums import BSR_STORE_LABELS, RELEVANCE_LABELS, ScoreFactor
+from kdp_autopilot.db.models import Competitor, Niche, NicheEvidence, OpportunityScore, UserSetting
+from kdp_autopilot.domain.enums import BSR_STORE_LABELS, RELEVANCE_LABELS, ScoreFactor, ScoreStatus
 from kdp_autopilot.logging_setup import get_logger
 from kdp_autopilot.research.feasibility import feasibility_hints
 from kdp_autopilot.research.schemas import ScoringWeights
@@ -129,6 +130,53 @@ def score_history(session: Session, niche_id: int) -> list[OpportunityScore]:
 def latest_score(session: Session, niche_id: int) -> OpportunityScore | None:
     history = score_history(session, niche_id)
     return history[0] if history else None
+
+
+@dataclass(frozen=True)
+class NicheRecommendation:
+    niche_id: int
+    name: str
+    category: str | None
+    score: float
+    confidence: str
+    freshness: str
+    startup_cost_cents: int | None
+    recommendation: str
+    rationale: tuple[str, ...]
+
+
+def recommend_niches(session: Session, *, category_query: str | None = None,
+                     budget_cents: int | None = None) -> list[NicheRecommendation]:
+    """Rank scored niches by existing opportunity evidence and owner-entered startup cost.
+
+    Budget filtering is conservative: a niche with no cost estimate is excluded
+    when a budget is supplied. No production cost or market value is inferred.
+    """
+    if budget_cents is not None and (isinstance(budget_cents, bool) or budget_cents < 0):
+        raise ValueError("budget_cents must be zero or more")
+    category = (category_query or "").strip().casefold()
+    rows: list[NicheRecommendation] = []
+    for niche in session.scalars(select(Niche).order_by(Niche.id)):
+        if category and category not in (niche.category_name or "").casefold():
+            continue
+        cost = niche.estimated_startup_cost_cents
+        if budget_cents is not None and (cost is None or cost > budget_cents):
+            continue
+        latest = latest_score(session, niche.id)
+        if latest is None or latest.status != ScoreStatus.SCORED or latest.overall_score is None:
+            continue
+        result = load_result(latest)
+        rationale = [f"Opportunity score {result.overall_score:.1f}/100 from recorded evidence.",
+                     f"Confidence: {result.confidence.value}; evidence freshness: {result.freshness.value}."]
+        rationale.extend(result.reasons[:3])
+        if budget_cents is not None and cost is not None:
+            rationale.append(f"Owner-entered startup estimate ${cost / 100:,.2f} is within the ${budget_cents / 100:,.2f} budget.")
+        rows.append(NicheRecommendation(
+            niche_id=niche.id, name=niche.name, category=niche.category_name, score=result.overall_score,
+            confidence=result.confidence.value, freshness=result.freshness.value, startup_cost_cents=cost,
+            recommendation=result.recommendation.value, rationale=tuple(rationale),
+        ))
+    return sorted(rows, key=lambda row: (-row.score, row.name.casefold(), row.niche_id))
 
 
 def build_report_data(session: Session, niche_id: int, *, now: datetime | None = None):
