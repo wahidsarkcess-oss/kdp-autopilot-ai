@@ -367,6 +367,17 @@ def _v18_manual_claims_and_legacy_reopen(connection: Connection) -> None:
              "details": json.dumps({"reopened": len(reopen), "claims": [[p, k] for p, k, *_ in reopen][:500]})})
 
 
+def _v19_niche_budget(connection: Connection) -> None:
+    """Optional owner-entered startup cost for budget-based niche recommendations."""
+    columns = {row[1] for row in connection.exec_driver_sql("PRAGMA table_info(niches)")}
+    if "estimated_startup_cost_cents" not in columns:
+        connection.exec_driver_sql(
+            "ALTER TABLE niches ADD COLUMN estimated_startup_cost_cents INTEGER "
+            "CONSTRAINT ck_niches_estimated_startup_cost_non_negative CHECK "
+            "(estimated_startup_cost_cents IS NULL OR estimated_startup_cost_cents >= 0)"
+        )
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(1, "Phase 1 baseline: settings, audit, AI usage, niches, research, competitors, projects", _baseline),
     Migration(
@@ -426,6 +437,7 @@ MIGRATIONS: tuple[Migration, ...] = (
               _v17_quality_workspaces),
     Migration(18, "Manual claims and source checks; claims verified with a typed source are reopened for a checked "
                   "source", _v18_manual_claims_and_legacy_reopen),
+    Migration(19, "Optional estimated niche startup costs for budget-based recommendations", _v19_niche_budget),
 )
 LATEST_VERSION = MIGRATIONS[-1].version
 

@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.28.0.** All eight phases of the build specification are built,
+> **Status: v0.29.0.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -14,6 +14,10 @@ own computer with free tools.
 > to install and use it on Windows and an iPhone, [SECURITY.md](SECURITY.md)
 > for the security audit and [CHANGELOG.md](CHANGELOG.md) for what changed in
 > each version.
+
+Profit-focused tools are documented in [docs/PROFIT_FEATURES.md](docs/PROFIT_FEATURES.md): import provider keyword
+metrics, compare saved niches by owner-entered budget, estimate per-sale royalties and target prices, and model
+Kindle promotion scenarios from your own assumptions.
 
 ## Start here
 
@@ -894,6 +898,8 @@ All settings are optional. See `.env.example`.
 | `KDP_AUTO_BACKUP` | `true` | Full backup at start when the newest is over 24 hours old |
 | `KDP_BACKUP_KEEP` | `14` | Automatic and manual full backups kept (1-365) |
 | `OPENROUTER_API_KEY` | not set | Optional OpenRouter key (also `KDP_OPENROUTER_API_KEY`). Put it in secrets; never stored or shown |
+| `KDP_FEATURE_AD_AUTOMATION` | `false` | The page Ads and True Profit (docs/AD_AUTOMATION.md) |
+| `KDP_FEATURE_DATAFORSEO_KEYWORDS` | `false` | Paid keyword service. Needs `KDP_DATAFORSEO_LOGIN` and `KDP_DATAFORSEO_PASSWORD`. Every other `KDP_FEATURE_*` tool is on (docs/PROFIT_FEATURES.md) |
 
 ## Schema upgrades
 
@@ -903,7 +909,7 @@ transaction, after the file is backed up to `data/backups/`. To add a
 migration, append a `Migration` to `MIGRATIONS` in `kdp_autopilot/db/migrations.py`
 with explicit DDL, and add a test that upgrades from the previous version.
 
-Current schema version: **16**. Version 2 adds ASIN, Best Sellers Rank, page
+Current schema version: **19**. Version 2 adds ASIN, Best Sellers Rank, page
 count and publication date to `competitors` (unique ASIN per niche) and the
 `competitor_snapshots`, `niche_evidence` and `opportunity_scores` tables.
 Version 3 links `projects` to the opportunity score they started from and adds
@@ -934,13 +940,14 @@ planned book (kind, subject, audience, keywords) to niches and the class,
 who set it and why to competitors. Version 14 adds remembered sign-ins
 ("Keep me signed in"). Version 15 adds `claim_reviews`: the owner's verdict
 and source for each factual claim. Version 16 makes those verdicts append-only
-with triggers (no change or delete).
+with triggers (no change or delete). Version 17 adds the quality workspaces, version 18
+manual claims and source checks, and version 19 an optional startup cost on each niche.
 Older databases upgrade automatically on first start, after a backup.
 
 ## Safety rules built in from the start
 
 - No Amazon or KDP connection, credentials or passwords; nothing is published.
-- No crawling: Amazon links are only parsed, never opened, and the source checker refuses Amazon hosts. A test fails if any network library is imported outside the Ollama client, the online-mode sync, the optional source checker and the optional OpenRouter client (which may contact only openrouter.ai).
+- No crawling: Amazon links are only parsed, never opened, and the source checker refuses Amazon hosts. A test fails if any network library is imported outside the Ollama client, the online-mode sync, the optional source checker the optional OpenRouter client (which may contact only openrouter.ai) and the optional DataForSEO keyword client (switched off, needs your own paid account).
 - No copying of reviews, descriptions or book interiors; CSV files with such columns are refused.
 - Uploads are checked for type, size, NUL bytes and binary content; filenames are sanitized; CSV exports are protected against spreadsheet formula injection.
 - No paid API clients in the dependencies; external AI spend is capped at $0. OpenRouter is optional, off by default and free-only by default; a paid request needs every lock open and your confirmation. The Ollama client may contact only a local or private address; the optional source checker only public https addresses, and only when you press its button.
@@ -1097,7 +1104,10 @@ kdp_autopilot/
   production/report_pdf.py   PDF versions of the reports
   services/production.py     Spec profile, stored files, cover designs, builds
   ui/production_pages.py     Cover Studio
+  listing/market_rules.py    KDP's prices, royalties and printing costs, with the date and pages they come from
   listing/rules.py           Editable KDP listing limits, royalty and printing-cost estimates
+  listing/promotions.py      Countdown Deal and free promotion scenarios
+  ui/pricing_page.py         Pricing and Promotions
   listing/model.py           Listing fields, rights and AI checklists
   listing/validate.py        The 12 listing checks
   listing/draft.py           First draft from the approved book and your research
@@ -1113,6 +1123,8 @@ kdp_autopilot/
   ui/copy_sheet.py           The list with one-tap copy buttons
   analytics/values.py        Numbers, money in micro-units, dates, marketplaces, ASIN/ISBN
   analytics/kdp_reports.py   KDP report CSV reading, line keys for duplicate detection
+  analytics/ad_automation.py Ad report reading, search term actions, true profit, break-even ACoS
+  ui/ad_automation_page.py   Ads and True Profit
   analytics/royalties.py     Royalty recalculation, KENP royalty, known/unknown sums
   analytics/ledger_csv.py    Expense and payment CSV reading
   analytics/aggregate.py     Dashboard tables, monthly profit, unknown months
@@ -1165,7 +1177,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (1,775 tests at v0.28.0).
+v0.13.0 and the online mode of v0.14.0 are built and tested (1,829 tests at v0.29.0).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.

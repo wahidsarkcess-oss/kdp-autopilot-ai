@@ -8,9 +8,9 @@ from kdp_autopilot.ui.navigation import HEALTH_SECTION, PHASES, SECTIONS, all_se
 from tests.conftest import PROJECT_ROOT
 
 REQUIRED_NAV = [
-    "Home", "My books", "Create a book", "Coloring book", "Puzzle book", "Journal and planner", "Tracing book", "Why book", "Research a niche", "Market Scanner", "Research Dashboard", "Opportunities", "Research Library", "Book Factory", "Manuscript Editor",
+    "Home", "My books", "Create a book", "Coloring book", "Puzzle book", "Journal and planner", "Tracing book", "Why book", "Research a niche", "Market Scanner", "Research Dashboard", "Opportunities", "Keyword Intelligence", "Research Library", "Book Factory", "Manuscript Editor",
     "Cover Studio", "Originality Guard", "Quality Control", "KDP Listing Builder", "Publishing Manager",
-    "Sales Analytics", "Settings", "Help",
+    "Sales Analytics", "Pricing and Promotions", "Ads and True Profit", "Settings", "Help",
 ]
 
 
@@ -25,9 +25,9 @@ def test_navigation_keys_unique_and_phases_valid():
     assert all(s.phase in valid for s in all_sections())
     # Exactly the sections of the phases built so far are marked as built
     assert {s.key for s in all_sections() if s.built} == {
-        "my-books", "create-book", "coloring-book", "puzzle-book", "journal-maker", "tracing-book", "why-book", "dashboard", "settings", "help", HEALTH_SECTION.key, "research-a-niche", "market-scanner", "research-dashboard", "opportunities", "research-library",
+        "my-books", "create-book", "coloring-book", "puzzle-book", "journal-maker", "tracing-book", "why-book", "dashboard", "settings", "help", HEALTH_SECTION.key, "research-a-niche", "market-scanner", "research-dashboard", "opportunities", "keyword-intelligence", "research-library",
         "book-factory", "manuscript-editor", "cover-studio", "originality-guard", "quality-control",
-        "kdp-listing-builder", "publishing-manager", "sales-analytics",
+        "kdp-listing-builder", "pricing-tools", "publishing-manager", "sales-analytics", "ad-automation",
     }
     assert all(s.built == (s.phase <= CURRENT_PHASE) for s in all_sections())
 

@@ -13,8 +13,10 @@ developer, not an independent penetration test.
 A single-owner web app that runs on the owner's own computer (Windows, macOS
 or Linux) and stores everything in one SQLite database plus files under
 `data/`. It never contacts Amazon or KDP, never submits or publishes anything,
-and makes no paid AI calls. Network code lives in three modules only, each
-optional: the local Ollama client (refuses addresses that are not this
+and makes no paid AI calls. Network code lives in five modules only, each
+optional: the OpenRouter client (openrouter.ai only), the DataForSEO keyword
+client (a paid service, off unless its switch and your own account are set, and
+asked only when you press its button), the local Ollama client (refuses addresses that are not this
 computer or the private network), the online-mode sync (GitHub's API only),
 and, since v0.16 (schema v18), the source checker, which contacts a library
 source's https address or DOI record only when the owner has switched online

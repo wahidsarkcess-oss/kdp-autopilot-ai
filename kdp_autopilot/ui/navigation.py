@@ -23,7 +23,7 @@ class Section:
 # Sidebar headings, in menu order (Creator Studio, v0.18): make a book, then publish and sell it, research,
 # production tools, checks, and the owner's settings and help at the bottom. Every heading can be folded.
 GROUPS: tuple[str, ...] = ("Workspace", "Publishing", "Research", "Production", "Trust & Quality", "Account & help")
-SHORT_MENU = 12  # pages shown before Streamlit's "View more" button when the full menu is off (passed to it)
+SHORT_MENU = 14  # pages shown before Streamlit's "View more" button when the full menu is off (passed to it)
 
 
 SECTIONS: tuple[Section, ...] = (
@@ -62,6 +62,9 @@ SECTIONS: tuple[Section, ...] = (
             "research sessions.", built=True, group="Research"),
     Section("opportunities", "Opportunities", ":material/insights:", 2,
             "Score niches with configurable weights, evidence and confidence.", built=True, group="Research"),
+    Section("keyword-intelligence", "Keyword Intelligence", ":material/key:", 2,
+            "Sort keyword ideas from a file you upload by searches and by how many competitor titles already use them.", built=True,
+            group="Research"),
     Section("research-library", "Research Library", ":material/library_books:", 2,
             "Browse research sources, add public sources and download research reports.", built=True,
             group="Research"),
@@ -87,6 +90,13 @@ SECTIONS: tuple[Section, ...] = (
     Section("sales-analytics", "Sales Analytics", ":material/monitoring:", 7,
             "Import KDP reports, royalties, KENP, expenses and profit dashboards, with export.", built=True,
             group="Publishing"),
+    Section("pricing-tools", "Pricing and Promotions", ":material/price_check:", 6,
+            "What you earn per copy, the price for the margin you want, and what a Kindle promotion could do.", built=True,
+            group="Publishing"),
+    Section("ad-automation", "Ads and True Profit", ":material/ads_click:", 7,
+            "What each book earns after ad spend, which ad search terms waste money, and ideas for ad targets, from the "
+            "reports you upload.",
+            built=True, group="Publishing"),
     Section("settings", "Settings", ":material/settings:", 1,
             "Effective configuration and cost-control limits.", built=True, group="Account & help"),
     Section("help", "Help", ":material/help:", 1,

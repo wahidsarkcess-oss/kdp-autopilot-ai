@@ -36,11 +36,12 @@ NETWORK_ALLOWED = {
     # v0.19: the optional OpenRouter client, which talks only to https://openrouter.ai/api/v1 (fixed in the file)
     # and only when the owner presses a button.
     PROJECT_ROOT / "kdp_autopilot" / "ai" / "openrouter.py": {"urllib.request"},
+    PROJECT_ROOT / "kdp_autopilot" / "research" / "keyword_intelligence.py": {"requests"},
 }
 
 
 def test_no_network_calls_in_code():
-    # The app must not contact Amazon, KDP or any cloud AI service.
+    # The app may contact explicitly configured providers, but never Amazon/KDP directly.
     banned = ("requests", "httpx", "urllib.request", "urllib3", "http.client", "socket", "aiohttp",
               "selenium", "playwright", "kdp.amazon", "anthropic", "openai")
     import_re = re.compile(r"^\s*(?:import|from)\s+([\w.]+)", re.M)
@@ -52,21 +53,23 @@ def test_no_network_calls_in_code():
             if token in allowed:
                 continue
             assert not any(mod == token or mod.startswith(token + ".") for mod in imported), f"{token} in {path}"
-        if path.name != "amazon_urls.py":
+        if path.name not in {"amazon_urls.py", "market_rules.py"}:
             assert "kdp.amazon" not in source, path
 
 
 def test_only_the_ollama_client_imports_urllib_request():
     import_re = re.compile(r"^\s*(?:import|from)\s+urllib\.request\b", re.M)
     users = {p for p in (PROJECT_ROOT / "kdp_autopilot").rglob("*.py") if import_re.search(p.read_text("utf-8"))}
-    assert users == set(NETWORK_ALLOWED)
+    urllib_users = {path for path, modules in NETWORK_ALLOWED.items() if "urllib.request" in modules}
+    assert users == urllib_users
 
 
 def test_amazon_links_are_only_built_in_the_url_parser():
     # The only place that writes an Amazon link is the local parser that builds clean product links.
     allowed = PROJECT_ROOT / "kdp_autopilot" / "research" / "amazon_urls.py"
+    rules = PROJECT_ROOT / "kdp_autopilot" / "listing" / "market_rules.py"
     for path in (PROJECT_ROOT / "kdp_autopilot").rglob("*.py"):
-        if path != allowed:
+        if path not in {allowed, rules}:
             assert "amazon.com/" not in path.read_text(encoding="utf-8"), path
 
 

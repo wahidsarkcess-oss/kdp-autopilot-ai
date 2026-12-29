@@ -162,7 +162,9 @@ def app_seems_running(settings: Settings, now: float | None = None) -> bool:
 
 
 def _schema_version_of(db_file: Path) -> int | None:
-    con = sqlite3.connect(f"file:{db_file.as_posix()}?mode=ro", uri=True)
+    # Path.as_uri percent-escapes '#', spaces and other URI-reserved characters.
+    # Without that, valid Windows paths can be truncated as SQLite URI fragments.
+    con = sqlite3.connect(f"{db_file.resolve().as_uri()}?mode=ro", uri=True)
     try:
         exists = con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='schema_version'").fetchone()
         if not exists:
@@ -322,7 +324,7 @@ def _check_database(db_file: Path) -> list[str]:
 
     problems = []
     try:
-        con = sqlite3.connect(f"file:{db_file.as_posix()}?mode=ro", uri=True)
+        con = sqlite3.connect(f"{db_file.resolve().as_uri()}?mode=ro", uri=True)
         try:
             result = con.execute("PRAGMA integrity_check").fetchone()[0]
             if result != "ok":

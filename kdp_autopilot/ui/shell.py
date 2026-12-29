@@ -14,9 +14,10 @@ from kdp_autopilot.db.migrations import MigrationError
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.services import ui_prefs
 from kdp_autopilot.services.bootstrap import AppContext, bootstrap
-from kdp_autopilot.ui import (analytics_pages, appearance, help_page, coloring_page, create_book_page, dashboard_pages, device_cookie,
-                              factory_pages,
-                              kdp_pages, library_page, login, maker_pages, pages, production_pages, quality_pages, research_flow_page,
+from kdp_autopilot.ui import (ad_automation_page, analytics_pages, appearance, help_page, coloring_page,
+                              create_book_page, dashboard_pages, device_cookie, factory_pages, kdp_pages,
+                              keyword_page, library_page, login, maker_pages, pages, pricing_page,
+                              production_pages, quality_pages, research_flow_page,
                               research_pages,
                               theme, tracing_page, why_book_page)
 from kdp_autopilot.ui.navigation import SHORT_MENU, Section, all_sections, menu
@@ -43,6 +44,7 @@ def _page_for(section: Section, ctx: AppContext) -> st.Page:
         "market-scanner": research_pages.render_market_scanner,
         "research-dashboard": dashboard_pages.render_research_dashboard,
         "opportunities": research_pages.render_opportunities,
+        "keyword-intelligence": keyword_page.render_keyword_intelligence,
         "research-library": research_pages.render_research_library,
         "book-factory": factory_pages.render_book_factory,
         "manuscript-editor": factory_pages.render_manuscript_editor,
@@ -50,8 +52,10 @@ def _page_for(section: Section, ctx: AppContext) -> st.Page:
         "originality-guard": quality_pages.render_originality_guard,
         "quality-control": quality_pages.render_quality_control,
         "kdp-listing-builder": kdp_pages.render_listing_builder,
+        "pricing-tools": pricing_page.render_pricing_tools,
         "publishing-manager": kdp_pages.render_publishing_manager,
         "sales-analytics": analytics_pages.render_sales_analytics,
+        "ad-automation": ad_automation_page.render_ad_automation,
         "system-health": pages.render_health,
     }
     renderer = renderers.get(section.key)

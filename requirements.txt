@@ -5,6 +5,8 @@ SQLAlchemy>=2.0,<3
 pydantic>=2.6,<3
 # CSV research import (already installed with Streamlit; listed because Phase 2 uses it directly).
 pandas>=2.1,<4
+# Optional DataForSEO keyword client, off by default (already installed with Streamlit; listed because it is imported).
+requests>=2.31,<3          # (Apache-2.0)
 # Phase 4 originality and quality checks (all offline, no account, no API key).
 rapidfuzz>=3.6,<4          # fuzzy title matching (MIT)
 scikit-learn>=1.4,<2       # TF-IDF similarity (BSD-3-Clause)
