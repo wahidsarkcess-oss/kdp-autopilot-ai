@@ -104,3 +104,97 @@ def test_niche_recommendations_filter_by_category_and_owner_budget(session_facto
         assert [r.name for r in results] == ["Garden"]
         assert results[0].startup_cost_cents == 15000
         assert "within the $200.00 budget" in results[0].rationale[-1]
+
+
+def test_the_price_file_holds_every_value_of_the_default_rules():
+    from kdp_autopilot.domain.enums import PaperType
+    from kdp_autopilot.listing import market_rules
+    from kdp_autopilot.listing.rules import LARGE_TRIM_COSTS, printing_cost
+    assert LARGE_TRIM_COSTS[PaperType.BW_WHITE] == (2.84, 0.017)
+    for paper in PaperType:
+        saved = DEFAULT_RULES.print_costs[paper].model_dump()
+        assert saved == market_rules.PRINT_COSTS[paper.value]  # large sizes included
+        assert printing_cost(DEFAULT_RULES, paper, 200, "8.5x11") > printing_cost(DEFAULT_RULES, paper, 200, "6x9")
+
+
+def test_target_margin_price_of_a_large_book_covers_its_higher_printing_cost():
+    from kdp_autopilot.domain.enums import PaperType
+    want = dict(target_margin=0.30, book_format="paperback", paper=PaperType.BW_WHITE, pages=120)
+    # 0.6 x price - printing = 0.3 x price, so price = printing / 0.3: 2.44 -> 8.14, under 9.99 where KDP pays 50%.
+    assert minimum_price_for_margin(DEFAULT_RULES, **want, trim="6x9") == 9.99
+    assert minimum_price_for_margin(DEFAULT_RULES, **want, trim="8.5x11") == 10.13  # 3.04 / 0.3 = 10.133
+
+
+PRICING = """
+from kdp_autopilot.services.bootstrap import bootstrap
+from kdp_autopilot.ui import pricing_page
+pricing_page.render_pricing_tools(bootstrap())
+"""
+KEYWORDS = """
+from kdp_autopilot.services.bootstrap import bootstrap
+from kdp_autopilot.ui import keyword_page
+keyword_page.render_keyword_intelligence(bootstrap())
+"""
+
+
+@pytest.fixture
+def page(tmp_path, monkeypatch):
+    import streamlit as st
+    from streamlit.testing.v1 import AppTest
+
+    from kdp_autopilot.config import reset_settings_cache
+
+    monkeypatch.setenv("KDP_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("KDP_ENVIRONMENT", "test")
+    monkeypatch.chdir(tmp_path)
+
+    def start(script, **env):
+        for name, value in env.items():
+            monkeypatch.setenv(name, value)
+        reset_settings_cache()
+        st.cache_resource.clear()
+        at = AppTest.from_string(script, default_timeout=60).run()
+        assert not at.exception, at.exception
+        return at
+    yield start
+    reset_settings_cache()
+    st.cache_resource.clear()
+
+
+def test_pricing_page_charges_more_to_print_a_large_book(page):
+    at = page(PRICING)
+    at.radio(key="pricing_format").set_value("Paperback").run()
+
+    def shown():
+        return {m.label: m.value for m in at.metric}
+    assert shown()["Estimated printing cost"] == "$2.44" and shown()["Estimated royalty per sale"] == "$3.55"
+    at.selectbox(key="pricing_trim").set_value("8.5x11").run()
+    assert not at.exception, at.exception
+    assert shown()["Estimated printing cost"] == "$3.04" and shown()["Estimated royalty per sale"] == "$2.95"
+
+
+def test_the_paid_keyword_service_is_asked_only_when_its_button_is_pressed(page, monkeypatch):
+    from kdp_autopilot.db.session import create_db_engine, make_session_factory
+    from kdp_autopilot.config import load_settings
+    from kdp_autopilot.research import keyword_intelligence as ki
+
+    calls = []
+    monkeypatch.setattr(ki.DataForSEOKeywordProvider, "suggestions",
+                        lambda self, seed: calls.append(seed) or [ki.KeywordMetric("garden journal for women", 900)])
+    page(KEYWORDS, KDP_FEATURE_DATAFORSEO_KEYWORDS="true", KDP_DATAFORSEO_LOGIN="u", KDP_DATAFORSEO_PASSWORD="p")
+    engine = create_db_engine(load_settings().resolved_db_path)
+    with session_scope(make_session_factory(engine)) as session:
+        create_niche(session, "Garden journals")
+    engine.dispose()
+    at = page(KEYWORDS)
+    at.radio(key="keyword_source").set_value("DataForSEO live").run()
+    at.text_input[0].set_value("garden journal").run()
+    at.run()
+    assert calls == []
+    at.button(key="keyword_live_go").click().run()
+    assert not at.exception, at.exception
+    assert calls == ["garden journal"] and len(at.dataframe) == 1
+    at.run()  # another tap on the page shows the same answer without asking again
+    assert calls == ["garden journal"] and len(at.dataframe) == 1
+    at.text_input[0].set_value("nurse journal").run()
+    assert calls == ["garden journal"] and not at.dataframe

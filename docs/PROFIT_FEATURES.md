@@ -53,8 +53,9 @@ filter are omitted. Returned niches are sorted by their saved opportunity score,
 ## Royalty and target-price calculator
 
 Open **Pricing and Promotions**. Choose Kindle eBook or Paperback and enter the relevant price/file size or paper,
-page count and list price. The calculator uses the currently saved Amazon.com listing rules. For paper, printing
-cost is the configured fixed/per-page amount for the selected paper; for eBooks, delivery cost is the configured
+page count, book size and list price. The calculator uses the currently saved Amazon.com listing rules. For paper, printing
+cost is the configured fixed/per-page amount for the selected paper and book size (KDP charges more above 6.12 inches
+wide or 9 inches tall); for eBooks, delivery cost is the configured
 per-MB amount.
 
 The target-margin calculator defines margin as:

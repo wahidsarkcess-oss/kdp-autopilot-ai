@@ -1,7 +1,12 @@
 """CSV-only Amazon Ads analysis and title-level true-profit calculations.
 
-Thresholds are deterministic and configurable per campaign. Break-even ACoS is
-net royalty after printing cost divided by ad-attributed sales revenue.
+Thresholds are deterministic and configurable per campaign.
+
+KDP reports the royalty after it has taken off printing (paperbacks) or delivery
+(70% Kindle plan), so nothing is taken off a second time here: net profit is the
+reported royalty minus ad spend. Break-even ACoS compares one copy with one copy:
+the royalty of an average copy sold, divided by the price of an average copy sold
+through ads. Sales that did not come from ads therefore never raise it.
 """
 
 from __future__ import annotations
@@ -18,6 +23,7 @@ from kdp_autopilot.analytics.kdp_reports import parse_sales_report
 from kdp_autopilot.analytics.values import parse_decimal, parse_period, normalize_currency, PRIMARY_CURRENCY
 from kdp_autopilot.files import check_text_upload
 from kdp_autopilot.listing import market_rules
+from kdp_autopilot.listing.rules import PrintCost, is_large_trim
 
 T = TypeVar("T")
 
@@ -83,6 +89,8 @@ class CampaignRow:
 
 @dataclass(frozen=True)
 class RoyaltyRow:
+    """``royalties`` is what KDP pays, with printing already taken off; ``printing_cost`` is shown, never subtracted."""
+
     report_date: date
     title: str
     royalties: Decimal
@@ -121,7 +129,8 @@ class TargetingResult:
 class ProfitRow:
     title: str
     currency: str
-    gross_royalties: Decimal
+    royalties: Decimal  # as KDP reports them: printing is already taken off
+    units: int
     ad_spend: Decimal
     printing_cost: Decimal
     net_profit: Decimal
@@ -273,32 +282,33 @@ class KdpRoyaltyCsvParser(ReportParser[RoyaltyRow]):
             raise AdReportError("Choose a KDP royalty report, not KENP or orders")
         out = []
         for line in preview.lines:
-            if not line.title or line.royalty_micros is None:
+            title = line.title or line.identifier
+            if not title or line.royalty_micros is None:
                 continue
             royalty = Decimal(line.royalty_micros) / 1_000_000
             printing_per_unit = Decimal(line.manufacturing_cost_micros or 0) / 1_000_000
             printing = printing_per_unit * max(line.effective_net_units or 0, 0)
-            # KDP's report-provided manufacturing cost is preferred. Otherwise use market_rules estimates
-            # only when a valid page-count and paper type are supplied separately by manual entry.
-            out.append(RoyaltyRow(line.period_start, line.title, royalty, line.currency or PRIMARY_CURRENCY,
+            # KDP has already taken this cost off the royalty; it is kept only to show it.
+            out.append(RoyaltyRow(line.period_start, title, royalty, line.currency or PRIMARY_CURRENCY,
                                   printing, line.effective_net_units or 0))
         if not out:
             raise AdReportError("The KDP report has no rows with both title and royalty")
         return out
 
 
-def print_cost_from_market_rules(*, paper_type: str, page_count: int, units: int = 1) -> Decimal:
-    """Estimate print cost using the versioned KDP assumptions; callers must label it an estimate."""
+def print_cost_from_market_rules(*, paper_type: str, page_count: int, units: int = 1,
+                                 trim: str | None = None) -> Decimal:
+    """Estimate print cost using the versioned KDP assumptions; callers must label it an estimate.
+
+    ``trim`` ("8.5x11") matters: KDP charges more to print a large book.
+    """
     if paper_type not in market_rules.PRINT_COSTS:
         raise ValueError("Choose a supported paper type")
     if isinstance(page_count, bool) or page_count < 1 or units < 0:
         raise ValueError("Page count must be positive and units cannot be negative")
-    config = market_rules.PRINT_COSTS[paper_type]
-    if page_count <= config["short_max_pages"]:
-        per_copy = Decimal(str(config["short_fixed"]))
-    else:
-        per_copy = Decimal(str(config["long_fixed"])) + Decimal(page_count) * Decimal(str(config["long_per_page"]))
-    return (per_copy * units).quantize(Decimal("0.01"))
+    # The same sum the listing pages use, so a book never has two printing costs.
+    per_copy = PrintCost(**market_rules.PRINT_COSTS[paper_type]).cost(page_count, large=is_large_trim(trim))
+    return Decimal(str(per_copy)) * units
 
 
 def classify_search_terms(rows: list[SearchTermRow], thresholds_by_campaign: dict[str, AdThresholds] | None = None,
@@ -346,35 +356,57 @@ def recommend_targeting(*, category: str | None, competitors: list[tuple[str | N
     return TargetingResult(tuple(suggestions))
 
 
+@dataclass
+class _Totals:
+    royalties: Decimal = Decimal(0)
+    printing: Decimal = Decimal(0)
+    units: int = 0
+    units_unknown: bool = False
+    spend: Decimal = Decimal(0)
+    sales: Decimal = Decimal(0)
+    orders: int = 0
+
+
+def break_even_acos(*, royalties: Decimal, units: int, ad_sales: Decimal, ad_orders: int) -> Decimal | None:
+    """The highest ACoS at which an ad sale still pays for its ad, or None without copies and ad orders to compare.
+
+    (royalties / copies sold) / (ad sales / ad orders). For example a $3.55 royalty on a $9.99 book gives 35.5%:
+    spending more than $3.55 on ads for each copy the ads sell loses money.
+    """
+    if units <= 0 or ad_orders <= 0 or ad_sales <= 0:
+        return None
+    return max(Decimal(0), (royalties * ad_orders) / (ad_sales * units))
+
+
 def true_profit(ads: list[CampaignRow] | list[SearchTermRow], royalties: list[RoyaltyRow], *,
                 start: date | None = None, end: date | None = None) -> list[ProfitRow]:
     """Aggregate date-filtered reports by normalized title and currency without currency conversion."""
-    groups: dict[tuple[str, str], dict[str, Decimal]] = {}
+    groups: dict[tuple[str, str], _Totals] = {}
     for row in royalties:
         if start and row.report_date < start or end and row.report_date > end:
             continue
-        key = (row.title.strip(), row.currency)
-        bucket = groups.setdefault(key, {"royalties": Decimal(0), "printing": Decimal(0), "spend": Decimal(0), "sales": Decimal(0)})
-        bucket["royalties"] += row.royalties
-        bucket["printing"] += row.printing_cost
+        bucket = groups.setdefault((row.title.strip(), row.currency), _Totals())
+        bucket.royalties += row.royalties
+        bucket.printing += row.printing_cost
+        bucket.units += row.units
+        # A royalty with no copies to go with it would make the royalty of one copy look too high.
+        bucket.units_unknown |= row.units == 0 and row.royalties > 0
     for row in ads:
         if start and row.report_date < start or end and row.report_date > end:
             continue
-        title = (row.title or row.campaign).strip()
-        key = (title, row.currency)
-        bucket = groups.setdefault(key, {"royalties": Decimal(0), "printing": Decimal(0), "spend": Decimal(0), "sales": Decimal(0)})
-        bucket["spend"] += row.spend
-        bucket["sales"] += row.sales
+        bucket = groups.setdefault(((row.title or row.campaign).strip(), row.currency), _Totals())
+        bucket.spend += row.spend
+        bucket.sales += row.sales
+        bucket.orders += row.orders
     out = []
-    for (title, currency), totals in sorted(groups.items()):
-        margin_revenue = totals["royalties"] - totals["printing"]
-        net = margin_revenue - totals["spend"]
-        # Break-even ACoS = (royalties - printing cost) / Ads-attributed sales;
-        # e.g. $6.993 net royalty / $9.99 sales = 70%, so $6.993 ad spend breaks even.
-        out.append(ProfitRow(title, currency, totals["royalties"], totals["spend"], totals["printing"], net,
-                             totals["sales"] / totals["spend"] if totals["spend"] else None,
-                             totals["spend"] / totals["sales"] if totals["sales"] else None,
-                             max(Decimal(0), margin_revenue / totals["sales"]) if totals["sales"] else None))
+    for (title, currency), t in sorted(groups.items()):
+        out.append(ProfitRow(
+            title=title, currency=currency, royalties=t.royalties, units=t.units, ad_spend=t.spend,
+            printing_cost=t.printing, net_profit=t.royalties - t.spend,
+            roas=t.sales / t.spend if t.spend else None,
+            acos=t.spend / t.sales if t.sales else None,
+            break_even_acos=None if t.units_unknown else break_even_acos(
+                royalties=t.royalties, units=t.units, ad_sales=t.sales, ad_orders=t.orders)))
     return out
 
 

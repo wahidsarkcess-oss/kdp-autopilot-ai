@@ -10,15 +10,32 @@ import streamlit as st
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.files import spreadsheet_safe
 from kdp_autopilot.research.keyword_intelligence import (CsvKeywordMetricsProvider, DataForSEOKeywordProvider,
-                                                          KEYWORD_VOLUME_CAVEAT, KeywordDataError, mine_keywords)
+                                                          KEYWORD_VOLUME_CAVEAT, KeywordDataError, KeywordMetric,
+                                                          KeywordMetricsProvider, mine_keywords)
 from kdp_autopilot.services import research
 from kdp_autopilot.services.bootstrap import AppContext
+from kdp_autopilot.ui.feature_switch import switched_off
+
+
+LIVE_ANSWER = "keyword_live_answer"
+
+
+class _SavedAnswer(KeywordMetricsProvider):
+    """The last DataForSEO answer, so sorting or downloading it never asks (and pays) again."""
+
+    name = "dataforseo_saved"
+
+    def __init__(self, rows: list[KeywordMetric]) -> None:
+        self._rows = rows
+
+    def suggestions(self, seed: str) -> list[KeywordMetric]:
+        return self._rows
 
 
 def render_keyword_intelligence(ctx: AppContext) -> None:
     st.title("Keyword Intelligence")
     if not ctx.settings.feature_keyword_mining:
-        st.info("Keyword mining is disabled by KDP_FEATURE_KEYWORD_MINING.")
+        st.info(switched_off(ctx, "Keyword Intelligence", "KDP_FEATURE_KEYWORD_MINING"))
         return
     st.caption("Import monthly search-volume observations from a data source you are authorized to use. "
                "The app does not fetch Amazon or invent volume. Title density is measured only against the "
@@ -44,12 +61,24 @@ def render_keyword_intelligence(ctx: AppContext) -> None:
                "Each row must come from your provider export; only long-tail phrases containing the seed are scored.")
     if (not use_live and upload is None) or not seed.strip():
         return
+    # Streamlit runs this page again on every tap, so a paid request goes out only when its button is pressed.
+    if use_live and st.button("Get keywords from DataForSEO (your account may be charged)", key="keyword_live_go"):
+        st.session_state.pop(LIVE_ANSWER, None)
+        ask_now = True
+    else:
+        ask_now = False
+    saved = st.session_state.get(LIVE_ANSWER)
+    if use_live and not ask_now and (saved is None or saved[0] != seed.strip()):
+        return
     try:
         if use_live:
-            provider = DataForSEOKeywordProvider(
-                ctx.settings.dataforseo_login.get_secret_value() if ctx.settings.dataforseo_login else None,
-                ctx.settings.dataforseo_password.get_secret_value() if ctx.settings.dataforseo_password else None,
-            )
+            if ask_now:
+                answer = DataForSEOKeywordProvider(
+                    ctx.settings.dataforseo_login.get_secret_value() if ctx.settings.dataforseo_login else None,
+                    ctx.settings.dataforseo_password.get_secret_value() if ctx.settings.dataforseo_password else None,
+                ).suggestions(seed)
+                saved = st.session_state[LIVE_ANSWER] = (seed.strip(), answer)
+            provider = _SavedAnswer(saved[1])
         else:
             provider = CsvKeywordMetricsProvider(upload.name, upload.getvalue())
         with session_scope(ctx.session_factory) as session:

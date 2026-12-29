@@ -1,6 +1,8 @@
 # Ads automation and true profit
 
-Enable **Ads and True Profit** with `KDP_FEATURE_AD_AUTOMATION=true`. It is off by default. The page analyzes uploaded
+**Ads and True Profit** is off by default. Online, open the app's Settings > Secrets on share.streamlit.io, add the line
+`KDP_FEATURE_AD_AUTOMATION = "true"`, save and reboot the app. On a computer, put `KDP_FEATURE_AD_AUTOMATION=true` in
+the `.env` file and restart. The page analyzes uploaded
 CSV files and provides review suggestions; it never changes bids, creates negative keywords, or contacts Amazon.
 
 ## Report schemas
@@ -25,9 +27,12 @@ profit, choose exactly one as the spend source; the UI never adds both together.
 
 Upload a KDP royalty CSV using KDP's `Royalty Date` (or `Date`), `Title` (or `ASIN/ISBN`), `Royalty`, and `Marketplace`
 columns. Other recognized KDP columns include `Format`, `Units Sold`, `Units Refunded`, `Net Units Sold`, and
-`Avg. Manufacturing Cost`. This uses the existing KDP parser and schema in `analytics/kdp_reports.py`. A per-unit
-manufacturing cost from the report is multiplied by net units. Manual entry supports direct printing cost or an
-estimate based on paper type and page count from `listing/market_rules.py`.
+`Avg. Manufacturing Cost`. This uses the existing KDP parser and schema in `analytics/kdp_reports.py`. KDP takes
+printing (paperbacks) and delivery (70% Kindle plan) off before it reports a royalty: `(royalty rate x list price) -
+printing cost = royalty` ([Paperback Royalty](https://kdp.amazon.com/en_US/help/topic/G201834330)). The page therefore
+shows the report's manufacturing cost but never subtracts it. A royalty typed by hand is taken the same way, unless you
+say it is from before printing; then your amount, or an estimate from paper, page count and book size in
+`listing/market_rules.py`, is taken off once.
 
 ## Search term actions
 
@@ -55,14 +60,20 @@ count)`; category confidence is 0.60 when fewer than three ASINs are recorded an
 For each title and currency within the chosen date range:
 
 ```text
-net profit       = gross KDP royalties - printing cost - Ads spend
+net profit       = KDP royalties (printing already taken off) - Ads spend
 ROAS             = Ads-attributed sales / Ads spend
 ACoS             = Ads spend / Ads-attributed sales
-break-even ACoS  = max(0, (gross KDP royalties - printing cost) / Ads-attributed sales)
+break-even ACoS  = max(0, (KDP royalties / copies sold) / (Ads-attributed sales / Ads orders))
 ```
 
-ROAS, ACoS, and break-even ACoS are shown as unavailable when their denominator is zero. Break-even ACoS is the
-maximum ACoS supported by the uploaded royalty and printing figures for Ads-attributed sales. It is the prominent
+Worked example: a 120-page black-ink 6 x 9 paperback at $9.99 costs $2.44 to print, so KDP pays 60% x $9.99 - $2.44 =
+$3.55 for each copy. Ten copies pay $35.50. With $10.00 of ad spend and two of the ten copies sold through ads ($19.98),
+net profit is $25.50, ACoS is 50.1% and break-even ACoS is $3.55 / $9.99 = 35.5%. The book as a whole made money, but
+its ads cost more than the two copies they sold paid.
+
+ROAS, ACoS, and break-even ACoS are shown as unavailable when their denominator is zero, and break-even ACoS also when
+the royalty figures don't say how many copies were sold. Break-even ACoS compares one average copy with one average copy
+sold through ads, so copies sold without ads never raise it. It is the prominent
 per-title metric. The export is a CSV of the displayed title/currency rows. Currency amounts are never converted;
 use one currency for a comparable calculation. A report title must match the Ads `title` field (otherwise campaign
 name is used) for an accurate join.
@@ -80,6 +91,8 @@ scoring or profit formulas.
 - Report schemas are point-in-time layouts. Ads exports may change headers or meanings; validate fresh exports before use.
 - Search-term monthly savings/gains are simple linear estimates from the selected date window and do not predict lift.
 - Targeting confidence reflects available P1 records, not performance probability or current ASIN eligibility.
-- Break-even ACoS depends on uploaded royalty data and printing assumptions. Manual printing estimates use
-  `market_rules.py`, whose point-in-time KDP rates and costs must be checked against current KDP settings.
+- A title sold as Kindle and paperback has one average royalty for a copy; upload one format at a time to see each.
+- Page-read (KENP) earnings are not included, and orders that ads brought to your other books count for the ad's title.
+- Manual printing estimates use
+  `market_rules.py`, whose point-in-time KDP rates and costs must be checked against KDP's current help pages.
 - Title matching is text-based. Unmatched or differently named campaigns can split spend and royalties into separate rows.

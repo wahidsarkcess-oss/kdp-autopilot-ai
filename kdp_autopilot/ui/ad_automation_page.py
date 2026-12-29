@@ -5,7 +5,7 @@ from __future__ import annotations
 import csv
 import io
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 import streamlit as st
 
@@ -16,16 +16,19 @@ from kdp_autopilot.analytics.ad_automation import (AdReportError, AdThresholds, 
                                                   recommend_targeting, true_profit)
 from kdp_autopilot.analytics.kdp_reports import template_csv
 from kdp_autopilot.db.session import session_scope
+from kdp_autopilot.files import spreadsheet_safe
 from kdp_autopilot.listing.market_rules import PRINT_COSTS
+from kdp_autopilot.domain.enums import PAPER_TYPE_LABELS, PaperType, SalesReportKind
+from kdp_autopilot.production.kdp_specs import DEFAULT_SPEC
 from kdp_autopilot.services import research
 from kdp_autopilot.services.bootstrap import AppContext
-from kdp_autopilot.domain.enums import SalesReportKind
+from kdp_autopilot.ui.feature_switch import switched_off
 
 
 def render_ad_automation(ctx: AppContext) -> None:
     st.title("Ads and True Profit")
     if not ctx.settings.feature_ad_automation:
-        st.info("Ad automation is disabled. Set KDP_FEATURE_AD_AUTOMATION=true to enable CSV analysis.")
+        st.info(switched_off(ctx, "Ads and True Profit", "KDP_FEATURE_AD_AUTOMATION"))
         return
     st.caption("Review-only analysis of reports you upload. Nothing here edits bids, adds negative keywords, or calls Amazon.")
     tabs = st.tabs(["Search term actions", "Targeting suggestions", "True profit"])
@@ -101,29 +104,50 @@ def _targeting(ctx: AppContext) -> None:
                    "Rationale": item.rationale} for item in result.suggestions], hide_index=True, width="stretch")
 
 
+ALREADY_OFF, OWN_AMOUNT, ESTIMATE = "already", "own", "estimate"
+PRINTING_CHOICES = {ALREADY_OFF: "Already taken off, as KDP reports it", OWN_AMOUNT: "Take off an amount I enter",
+                    ESTIMATE: "Take off an estimate from KDP's printing costs"}
+
+
 def _manual_royalty() -> RoyaltyRow | None:
-    st.markdown("**Manual royalty entry**")
+    st.markdown("**Add a royalty by hand**")
     with st.form("manual_royalty_entry"):
         cols = st.columns(3)
         day = cols[0].date_input("Royalty date", value=date.today().replace(day=1))
         title = cols[1].text_input("Book title")
-        royalties = cols[2].number_input("Gross royalties", min_value=0.0, step=1.0)
-        paper = st.selectbox("Printing cost source", ["Report supplied", *PRINT_COSTS.keys()],
-                             help="Market rules choices calculate a point-in-time per-copy estimate.")
-        units = st.number_input("Print units", min_value=0, step=1, value=0)
-        pages = st.number_input("Page count for estimate", min_value=1, step=1, value=100)
-        amount = st.number_input("Report supplied printing cost", min_value=0.0, step=1.0, disabled=paper != "Report supplied")
-        submitted = st.form_submit_button("Add manual royalty row")
+        royalties = cols[2].number_input("Royalty (USD)", min_value=0.0, step=1.0)
+        units = st.number_input("Copies sold", min_value=0, step=1, value=0,
+                                help="Needed for the break-even ACoS, which compares one copy with one copy.")
+        printing = st.selectbox("Printing cost", list(PRINTING_CHOICES), format_func=PRINTING_CHOICES.get,
+                                help="KDP's royalty for a paperback already has printing taken off. Choose another "
+                                     "line only when you typed a royalty from before printing.")
+        amount = st.number_input("Printing cost for all copies (only for an amount you enter)", min_value=0.0,
+                                 step=1.0)
+        e1, e2, e3 = st.columns(3)
+        paper = e1.selectbox("Paper and ink (estimate)", list(PRINT_COSTS),
+                             format_func=lambda key: PAPER_TYPE_LABELS[PaperType(key)])
+        pages = e2.number_input("Pages (estimate)", min_value=24, max_value=828, step=2, value=120)
+        trim = e3.selectbox("Book size (estimate)", [t.key for t in DEFAULT_SPEC.trim_sizes],
+                            index=[t.key for t in DEFAULT_SPEC.trim_sizes].index("6x9"),
+                            format_func=lambda key: DEFAULT_SPEC.trim(key).label)
+        submitted = st.form_submit_button("Add this royalty")
     if not submitted:
         return None
     if not title.strip():
         st.error("Enter the book title.")
         return None
-    cost = Decimal(str(amount)) if paper == "Report supplied" else print_cost_from_market_rules(
-        paper_type=paper, page_count=int(pages), units=int(units))
-    row = RoyaltyRow(day, title.strip(), Decimal(str(royalties)), "USD", cost, int(units))
+    cost = Decimal(0)
+    if printing == OWN_AMOUNT:
+        cost = Decimal(str(amount))
+    elif printing == ESTIMATE:
+        cost = print_cost_from_market_rules(paper_type=paper, page_count=int(pages), units=int(units), trim=trim)
+    row = RoyaltyRow(day, title.strip(), Decimal(str(royalties)) - cost, "USD", cost, int(units))
     st.session_state.setdefault("ad_manual_royalties", []).append(row)
     return row
+
+
+def _amount(value: Decimal) -> str:
+    return f"{value.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)}"
 
 
 def _profit() -> None:
@@ -178,17 +202,23 @@ def _profit() -> None:
                             key="ad_break_even_title")
     break_even = results[selected].break_even_acos
     st.metric("Break-even ACoS · maximum affordable", "N/A" if break_even is None else f"{break_even:.1%}",
-              help="Net royalty after printing cost divided by Ads-attributed sales. Above this ACoS, this title's ad sales lose money under the uploaded figures.")
-    table = [{"Title": row.title, "Currency": row.currency, "Gross royalties": str(row.gross_royalties),
-              "Ad spend": str(row.ad_spend), "Printing cost": str(row.printing_cost), "Net profit": str(row.net_profit),
+              help="The royalty of an average copy, divided by the price of an average copy sold through ads. Above "
+                   "this ACoS, the ad sales of this title lose money under the uploaded figures.")
+    if break_even is None:
+        st.caption("Break-even ACoS needs copies sold in the royalty figures and at least one order from ads.")
+    table = [{"Title": row.title, "Currency": row.currency, "Royalties": _amount(row.royalties), "Copies": row.units,
+              "Ad spend": _amount(row.ad_spend), "Net profit": _amount(row.net_profit),
               "ROAS": "N/A" if row.roas is None else f"{row.roas:.2f}",
               "ACoS": "N/A" if row.acos is None else f"{row.acos:.1%}",
-              "Break-even ACoS": "N/A" if row.break_even_acos is None else f"{row.break_even_acos:.1%}"}
+              "Break-even ACoS": "N/A" if row.break_even_acos is None else f"{row.break_even_acos:.1%}",
+              "Printing (already taken off)": _amount(row.printing_cost)}
              for row in results]
     st.dataframe(table, hide_index=True, width="stretch")
+    st.caption("Net profit is KDP's royalty minus ad spend. KDP takes printing and delivery off before it reports a "
+               "royalty, so printing is shown but not taken off again. Page-read (KENP) earnings are not included.")
     out = io.StringIO(newline="")
     writer = csv.DictWriter(out, fieldnames=list(table[0]))
     writer.writeheader()
-    writer.writerows(table)
+    writer.writerows([{**row, "Title": spreadsheet_safe(row["Title"])} for row in table])
     st.download_button("Download true-profit CSV", out.getvalue(), file_name="true-profit.csv", mime="text/csv",
                        key="ad_profit_export")

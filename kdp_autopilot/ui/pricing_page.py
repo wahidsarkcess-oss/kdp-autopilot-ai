@@ -9,7 +9,9 @@ from kdp_autopilot.listing.promotions import (PromotionError, best_countdown_sce
                                                free_promo_scenarios)
 from kdp_autopilot.listing.rules import (ListingRules, kindle_delivery_cost, kindle_royalty,
                                           minimum_price_for_margin, paperback_royalty, printing_cost)
+from kdp_autopilot.production.kdp_specs import DEFAULT_SPEC
 from kdp_autopilot.services.bootstrap import AppContext
+from kdp_autopilot.ui.feature_switch import switched_off
 
 
 def render_pricing_tools(ctx: AppContext) -> None:
@@ -17,7 +19,7 @@ def render_pricing_tools(ctx: AppContext) -> None:
     enabled = (ctx.settings.feature_royalty_calculator or ctx.settings.feature_price_optimizer
                or ctx.settings.feature_promo_simulator)
     if not enabled:
-        st.info("Pricing tools are disabled by their KDP_FEATURE_* settings.")
+        st.info(switched_off(ctx, "The royalty calculator", "KDP_FEATURE_ROYALTY_CALCULATOR"))
         return
     st.caption("These are estimates from the saved KDP rules. Confirm current rules and your actual KDP pricing "
                "before publishing; this page never changes a KDP listing.")
@@ -69,23 +71,26 @@ def _royalty_panel(rules: ListingRules, optimizer_enabled: bool, calculator_enab
                                 key="pricing_pages")
         price = c3.number_input("List price (USD)", min_value=0.99, max_value=250.0, value=9.99, step=0.50,
                                 key="pricing_print_price")
+        trim = st.selectbox("Book size (inches)", [t.key for t in DEFAULT_SPEC.trim_sizes], format_func=lambda key: DEFAULT_SPEC.trim(key).label,
+                            index=[t.key for t in DEFAULT_SPEC.trim_sizes].index("6x9"), key="pricing_trim",
+                            help="KDP charges more to print a book wider than 6.12 inches or taller than 9 inches.")
         if calculator_enabled:
-            cost = printing_cost(rules, paper, int(pages))
-            royalty = paperback_royalty(rules, price, paper, int(pages))
+            cost = printing_cost(rules, paper, int(pages), trim)
+            royalty = paperback_royalty(rules, price, paper, int(pages), trim)
             c1.metric("Estimated printing cost", f"${cost:.2f}")
             c2.metric("Estimated royalty per sale", f"${royalty:.2f}")
             c3.metric("Print margin", f"{(royalty / price * 100):.1f}%" if price else "—")
         if optimizer_enabled:
-            _margin_result(rules, "paperback", paper=paper, pages=int(pages))
+            _margin_result(rules, "paperback", paper=paper, pages=int(pages), trim=trim)
 
 
 def _margin_result(rules: ListingRules, kind: str, *, plan_70: bool = False, size_bytes: int = 0,
-                   paper: PaperType | None = None, pages: int | None = None) -> None:
+                   paper: PaperType | None = None, pages: int | None = None, trim: str | None = None) -> None:
     target = st.slider("Target royalty margin (% of list price)", min_value=0, max_value=80, value=20, step=1,
                        key=f"{kind}_target_margin") / 100
     try:
         price = minimum_price_for_margin(rules, target_margin=target, book_format=kind, paper=paper, pages=pages,
-                                         size_bytes=size_bytes, plan_70=plan_70)
+                                         size_bytes=size_bytes, plan_70=plan_70, trim=trim)
     except ValueError as exc:
         st.warning(str(exc))
         return
