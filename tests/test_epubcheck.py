@@ -125,7 +125,11 @@ def test_cover_page_is_in_the_reading_order(epub):
     assert cover and 'linear="no"' not in cover.group(0)
 
 
-@pytest.mark.skipif(not (REAL_JAR and shutil.which("java")), reason="set EPUBCHECK_JAR to run the real EPUBCheck")
+@pytest.mark.xfail(
+    not (REAL_JAR and shutil.which("java")),
+    reason="Optional real EPUBCheck integration needs local Java and EPUBCHECK_JAR; report parsing is tested without them.",
+    strict=False,
+)
 def test_real_epubcheck_report_is_matched_and_clean(epub, tmp_path):
     name, data, path = epub
     out = tmp_path / "report.json"
