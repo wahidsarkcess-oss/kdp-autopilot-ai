@@ -34,9 +34,10 @@ _KINDS: tuple[tuple[re.Pattern[str], PictureBook], ...] = (
                 r"\btracing (?:book|workbook|practice|pages?|letters?|lines?|activit(?:y|ies)|sheets?)\b|"
                 r"\btrace (?:and|&) (?:write|color|colour|learn)\b|\bdot[- ]to[- ]dots?\b|\bconnect[- ]the[- ]dots\b|"
                 r"\bhandwriting (?:practice|workbook|book|sheets?)\b|\bpencil control\b", re.I),
-     PictureBook("tracing", "a tracing or dot-to-dot book", True, None, None,
+     PictureBook("tracing", "a tracing or dot-to-dot book", True, "tracing-book", "Tracing book",
                  "A written book prints only words in normal-size type, so a tracing or dot-to-dot book made here "
-                 "has no big dotted lines or letters for a child to trace. The app can't draw tracing pages yet.")),
+                 "has no big dotted lines or letters for a child to trace. The Tracing book page draws real ones (lines, "
+                 "shapes, letters, numbers and first words) and makes the KDP files. It has no dot-to-dot pictures.")),
     (re.compile(r"\bwould you rather\b", re.I),
      PictureBook("wyr", "a Would you rather book", False, "why-book", "Why book",
                  "The Why book page makes this kind of book with one question on every page: open it and choose "

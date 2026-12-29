@@ -1,4 +1,4 @@
-"""The kinds of book made on their own pages: coloring books, puzzle books, journals or planners, and page books
+"""The kinds of book made on their own pages: coloring books, puzzle books, journals or planners, tracing books, and page books
 (Why questions, life lessons, fun facts and Would you rather, all made on the Why book page).
 
 All are stored in the ``coloring_books`` table (its ``kind`` column says which) and go through the same
@@ -12,9 +12,11 @@ from dataclasses import dataclass
 
 from kdp_autopilot.domain.enums import PaperType
 from kdp_autopilot.makers.designed.plans import PAGE_LABELS
+from kdp_autopilot.makers.tracing.plans import PARTS as TRACING_PARTS
 
 COLORING, PUZZLE, JOURNAL, WHY = "coloring", "puzzle", "journal", "why"
 LESSONS, FACTS, WYR = "lessons", "facts", "wyr"
+TRACING = "tracing"  # v0.27: lines, shapes, letters, numbers and first words to trace
 # Books of one idea per page (v0.21 Why books, v0.22 the other formats): made on the Why book page.
 PAGE_KINDS = (WHY, LESSONS, FACTS, WYR)
 PAGE_BOOKS_PAGE = "why-book"  # its menu page
@@ -86,6 +88,11 @@ KINDS: dict[str, KindInfo] = {
          ("narrow", "Narrow - more lines on a page")),
         ("6x9", "5.5x8.5", "7x10", "8x10", "8.5x11"), _BW, 22, 400, 120, "college", ("lined",), "doodle", True,
         tuple(PAGE_LABELS.items()), _COLOR),
+    # The pages follow from the ready-made book and its parts (makers.tracing.plans).
+    TRACING: KindInfo(
+        TRACING, "Tracing book", "Tracing books", "tracing-book", "page", "pages", "Pages",
+        tuple((p.key, p.label) for p in TRACING_PARTS.values()), (("kids", "For young children"),), ("8.5x11", "8x10"),
+        (PaperType.BW_WHITE,), 1, 300, 100, "kids", ("lines",), "pictures", False),
     # Page books: one idea on every page. The app lays out the words, the owner brings the pictures.
     WHY: KindInfo(
         WHY, "Why book", "Why books", "why-book", "question", "questions", "Reading age",

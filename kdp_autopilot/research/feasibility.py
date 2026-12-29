@@ -38,8 +38,11 @@ def feasibility_hints(product_type: str | None, subject: str | None) -> list[str
         return ["The app does not draw illustrations, so a picture book needs art from somewhere else. The text can "
                 "be written on the Create a book page"]
     if kind == "activity book":
-        return ["The app does not make activity pages such as dot to dot or tracing. Mazes and word searches can come "
-                "from the Puzzle book maker"]
+        if mentions(f"{product_type} {subject_text}", ("tracing", "handwriting", "pencil control", "letter", "alphabet",
+                                                       "preschool", "number")):
+            return ["The app's Tracing book maker makes lines, shapes, letters, numbers and first words to trace"]
+        return ["Tracing pages can come from the Tracing book maker, and mazes and word searches from the Puzzle book "
+                "maker. The app does not make other activity pages, such as dot to dot"]
     if kind in ("workbook", "cookbook"):
         return ["The text can be written on the Create a book page with Claude (copy and paste). "
                 "The app makes no photos or diagrams"]

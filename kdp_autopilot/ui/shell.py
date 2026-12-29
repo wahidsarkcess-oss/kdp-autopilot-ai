@@ -18,7 +18,7 @@ from kdp_autopilot.ui import (analytics_pages, appearance, help_page, coloring_p
                               factory_pages,
                               kdp_pages, library_page, login, maker_pages, pages, production_pages, quality_pages, research_flow_page,
                               research_pages,
-                              theme, why_book_page)
+                              theme, tracing_page, why_book_page)
 from kdp_autopilot.ui.navigation import SHORT_MENU, Section, all_sections, menu
 
 
@@ -33,6 +33,7 @@ def _page_for(section: Section, ctx: AppContext) -> st.Page:
         "coloring-book": coloring_page.render_coloring_book,
         "puzzle-book": maker_pages.render_puzzle_book,
         "journal-maker": maker_pages.render_journal_maker,
+        "tracing-book": tracing_page.render_tracing_book,
         "why-book": why_book_page.render_why_book,
         "dashboard": pages.render_dashboard,
         "my-books": library_page.render_my_books,

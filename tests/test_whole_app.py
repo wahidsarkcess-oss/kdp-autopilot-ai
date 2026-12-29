@@ -126,6 +126,11 @@ def start_designed(o):
     o.fill("text_input", "Author name on the cover", "Ama Mensah").press("Make this journal")
 
 
+def start_tracing(o):
+    """Two taps and an author name."""
+    o.go("tracing-book").fill("text_input", "Author name on the cover", "Ama Mensah").press("Make this book")
+
+
 def start_page_book(kind):
     def start(o):
         o.go("why-book").fill("radio", "What kind of book", kind)
@@ -147,6 +152,7 @@ def start_page_book(kind):
 
 
 KINDS = {"coloring": start_coloring, "puzzle": start_puzzle, "journal": start_journal, "designed": start_designed,
+         "tracing": start_tracing,
          **{k: start_page_book(k) for k in ("why", "lessons", "facts", "wyr")}}
 
 

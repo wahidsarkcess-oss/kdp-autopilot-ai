@@ -17,6 +17,9 @@ START = (
      "sentences that need a source, with a ready-made fix prompt."),
     ("Make a coloring book, puzzle book or journal", "coloring-book",
      "The app draws the pages itself and makes the print PDF and cover. No AI or account needed."),
+    ("Make a tracing book for young children", "tracing-book",
+     "Pick a ready-made workbook of lines, shapes, letters, numbers or first words. The app draws every page and picture and "
+     "makes the print PDF and cover. No AI or account needed."),
     ("Make a Why, life lessons, fun facts or Would you rather book", "why-book",
      "The Why book page makes all four. Claude plans the pages; you make the pictures with ChatGPT, Gemini or "
      "another picture tool and upload them (a must for Why and fun facts books, your choice for the other two). The "

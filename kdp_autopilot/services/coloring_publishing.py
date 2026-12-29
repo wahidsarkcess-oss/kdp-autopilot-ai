@@ -126,7 +126,8 @@ def _book(session: Session, book_id: str) -> ColoringBook:
 
 
 BOOK_KINDS = {"coloring": "coloring_book", "puzzle": "puzzle_book", "journal": "journal", "why": "why_book",
-              "lessons": "life_lessons_book", "facts": "fun_facts_book", "wyr": "would_you_rather_book"}
+              "lessons": "life_lessons_book", "facts": "fun_facts_book", "wyr": "would_you_rather_book",
+              "tracing": "tracing_book"}
 KIND_OF_BOOK_KIND = {v: k for k, v in BOOK_KINDS.items()}
 
 
@@ -217,7 +218,9 @@ def facts_for(session: Session, book: ColoringBook, files_root: Path | None) -> 
 
 
 def _design_facts(book: ColoringBook, build: dict | None) -> dict:
-    """What the listing needs to know about a designed journal ({} for every other book)."""
+    """What the listing needs to know about a designed journal or a tracing book ({} for every other book)."""
+    if (tracing := cs._tracing(book)) is not None:
+        return {"ready_made": tracing.preset_of(book).key}
     designed = cs._designed(book)
     if designed is None:
         return {}
@@ -644,6 +647,8 @@ LOW_CONTENT_TICKS = {
                 "low-content), and chose my own ISBN or none, since KDP gives no free ISBN to low-content books."),
     "why": ("Paperback: I read KDP's low-content question and answered it myself (a Why book is full of text and "
             "pictures, so it is not low-content)."),
+    "tracing": ("Paperback: I read KDP's low-content question and answered it myself (KDP's help says activity books and "
+                "children's books are generally not low-content, and doesn't name tracing workbooks)."),
 }
 LOW_CONTENT_TICKS.update({
     kind: (f"Paperback: I read KDP's low-content question and answered it myself (a {get_kind(kind).name} has its own "

@@ -54,7 +54,7 @@ from kdp_autopilot.domain.enums import (
     SalesImportStatus,
     SalesReportKind,
 )
-from kdp_autopilot.makers.kinds import PAGE_KINDS, get_kind
+from kdp_autopilot.makers.kinds import PAGE_KINDS, TRACING, get_kind
 from kdp_autopilot.services.audit import record_audit
 
 OWNER = "owner"
@@ -249,8 +249,10 @@ def import_line_counts(session: Session, import_id: int) -> dict[str, int]:
 # sales data they are named "maker:<book id>" where a project id would go, so their lines count for that book.
 MAKER_PREFIX = "maker:"
 MADE_NICHES = {"coloring": "Coloring books", "puzzle": "Puzzle books", "journal": "Journals and planners",
+               TRACING: "Tracing books",
                **{kind: get_kind(kind).plural for kind in PAGE_KINDS}}
 MADE_LABELS = {"coloring": "Coloring book", "puzzle": "Puzzle book", "journal": "Journal",
+               TRACING: "Tracing book",
                **{kind: get_kind(kind).label for kind in PAGE_KINDS}}
 
 

@@ -48,6 +48,8 @@ LOW_CONTENT = {
                "this box is missed.",
     "coloring": "KDP's help says coloring books are generally not low-content.",
     "puzzle": "KDP's help says puzzle books are generally not low-content.",
+    "tracing": "KDP's help doesn't name tracing workbooks. It says activity books and children's books are generally not "
+               "low-content, and that low-content books repeat the same page.",
     "written": "KDP's help counts books of text, children's books included, as not low-content.",
 }
 

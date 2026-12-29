@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.26.1.** All eight phases of the build specification are built,
+> **Status: v0.27.0.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -123,7 +123,7 @@ The model list is public and is fetched without it.
 ## My books
 
 **My books**, right under Home in the menu, lists every book you have worked
-on: written books, coloring books, puzzle books and journals. Each has
+on: written books, coloring books, puzzle books, journals and tracing books. Each has
 **Open** (carry on where you left off), **Download (ZIP)** (the text and every
 book file made so far) and **Delete** (tick to confirm). A deleted written
 book can be restored under **Deleted books** at the bottom of the page; a
@@ -314,6 +314,38 @@ made by the app's own code on your computer: no AI, no account, no cost.
   niche tables.
 * **Home** has start cards for a puzzle book and a journal, and shows those
   books with their stage and next step.
+
+## Tracing books
+
+*Tracing book*, under *Workspace*, makes workbooks for young children with real
+lines, shapes, letters, numbers and first words to trace. The app's own code
+draws every page and picture: no AI, no account, no cost.
+
+1. Pick a ready-made book: **The full workbook** (lines to first words, 108
+   pages, ages 3-5), **Lines, curves and shapes** (40 pages, ages 2-4), **ABC
+   letters, big and small** (62 pages, ages 3-6), **Numbers 0 to 20** (30 pages,
+   ages 3-5) or **First words** (44 pages, ages 4-6). The cover and sample pages
+   show under it.
+2. Type your author name (after the first book it is filled in) and press
+   **Make this book**.
+3. Look through the pages. If you like, change the title, the size (8.5 x 11 or
+   8 x 10), the cover color or which parts are in the book.
+4. Press **Make the book files**, then go on to the KDP listing, the page check,
+   approval and "Put it on KDP" as for every other book.
+
+How the letters work: upright print ("ball and stick") with a numbered start dot
+for each stroke, arrows, evenly spaced dots, a row with fewer dots and a row to
+write alone. Letters start at the top and round letters go anticlockwise, the way
+plain print is usually taught (University of Utah Reading Clinic letter formation;
+New Zealand Ministry of Education, *Teaching Handwriting*, 2025). Schools differ in
+a few letters, and the book says so on its page for grown-ups. The letters are the
+app's own strokes, not a font, and the 96 pictures are its own drawings.
+
+KDP: black and white on white paper, no bleed. KDP's help does not name tracing
+workbooks in its low-content question; it says activity books and children's books
+are generally not low-content, so the app leaves that box for you to answer, with
+that advice. The AI answers start at "AI-generated" for text and images, because
+an AI assistant wrote the texts and the drawing code.
 
 KDP rules used (from KDP's own help pages on trim sizes, margins and
 low-content books): no bleed inside (except designed journals, whose artwork
@@ -924,6 +956,8 @@ Older databases upgrade automatically on first start, after a backup.
 
 - Puzzle books and journals: puzzles are word searches, sudoku (9 x 9) and mazes (square grids); simple journals are the six page types listed above, and designed journals have five plant looks. Their questions are in English and were written with an AI assistant, so the AI answer for the text starts at "AI-generated". Their health pages are places to write, not medical advice. Order a proof copy to see the printed colors. Like coloring books, they skip the Originality Guard and Quality Control pages. Word search words are English. Categories in the draft are suggestions; check them on KDP's own category picker. Low-content rules can change: read KDP's help page before you publish a journal.
 
+- Tracing books: print letters only (no cursive or other school styles), in English, in black and white, with no dot-to-dot pictures. The order and the letter shapes follow published teaching guides, but no teacher and no child has tried the pages. Order a proof copy before you publish.
+
 - Why books and the other page books: the app does not make, fetch or check the pictures' content: you make them with a picture tool whose terms let you sell them, and you check that each shows no words and nothing wrong. The fact check is yours; the app only lists the facts and sentences to look up. Fonts are the built-in sans serif. Pages have no bleed, so colors stop at the margins. They skip the Originality Guard and Quality Control pages, like coloring books.
 
 - Coloring books: the patterns are geometric (mandalas, tiles, doodles, quilt blocks). The app cannot draw animals, people or scenes. A few designs have some very small shapes where lines meet; redraw a page if it looks too busy. Coloring books go through the KDP Listing Builder and Publishing Manager, but not the Originality Guard or Quality Control pages, which check text. Coloring categories in the draft are suggestions; check them on KDP's own category picker.
@@ -1087,7 +1121,7 @@ kdp_autopilot/
   services/coloring_publishing.py  Coloring books on KDP: listings, owner approval, status, ASIN, package
   ui/coloring_page.py        Coloring book page
   ui/coloring_kdp_pages.py   Coloring book, puzzle book and journal sections of the Listing Builder and Publishing Manager
-  makers/kinds.py            The three made-book kinds: their choices, sizes and limits
+  makers/kinds.py            The made-book kinds: their choices, sizes and limits
   makers/puzzles.py          Word search, sudoku and maze makers, each checked as it is made
   makers/wordlists.py        Built-in word lists for word searches
   makers/puzzle_book.py      Puzzle book interior: puzzles, answers, notes pages
@@ -1096,6 +1130,10 @@ kdp_autopilot/
   services/designed_journals.py  Designed journals: ready-made plans, look, questions, cover, previews
   listing/designed_journals.py   Designed journal listing words and claim checks
   ui/designed_journal_page.py    Designed journal tab
+  makers/tracing/            Tracing books: the stroke alphabet, pictures, parts and ready-made books, pages, book, cover
+  services/tracing_books.py  Tracing books: create, parts, cover color, previews
+  listing/tracing_books.py   Tracing book listing words and claim checks
+  ui/tracing_page.py         Tracing book page
   makers/layout.py           Title, copyright and notes pages; margins; PDF writing
   makers/drawing.py          Simple shapes drawn to PDF and to screen pictures
   ui/maker_pages.py          Puzzle book and Journal and planner pages
@@ -1121,7 +1159,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (1,695 tests at v0.26.1).
+v0.13.0 and the online mode of v0.14.0 are built and tested (1,730 tests at v0.27.0).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.

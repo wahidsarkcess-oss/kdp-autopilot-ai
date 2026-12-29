@@ -12,6 +12,8 @@ import threading
 from collections.abc import Iterable
 from pathlib import Path
 
+from PIL import Image
+
 _LOCK = threading.Lock()
 MAX_WIDTH_PX = 1600
 
@@ -67,3 +69,20 @@ def page_pictures(path: Path, pages: Iterable[int], width_px: int = 420) -> dict
             return out
         finally:
             doc.close()
+
+
+def picture_of(pdf: bytes, width_px: int, page: int = 1) -> Image.Image:
+    """One page of a PDF held in memory as a picture of exactly this width (for covers and previews the app draws)."""
+    import pypdfium2 as pdfium
+
+    with _LOCK:
+        doc = pdfium.PdfDocument(pdf)
+        try:
+            sheet = doc[page - 1]
+            bitmap = sheet.render(scale=(width_px - 0.01) / sheet.get_width())
+            image = bitmap.to_pil().convert("RGB")
+            bitmap.close()
+            sheet.close()
+        finally:
+            doc.close()
+    return image

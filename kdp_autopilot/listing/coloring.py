@@ -27,6 +27,7 @@ from dataclasses import dataclass, field, replace
 from kdp_autopilot.domain.enums import AIDisclosure, CheckStatus, PaperType, RightsBasis
 from kdp_autopilot.listing import designed_journals as djl
 from kdp_autopilot.listing import page_books as pbk
+from kdp_autopilot.listing import tracing_books as trl
 from kdp_autopilot.listing.draft import Draft
 from kdp_autopilot.listing.model import AI_LABELS, BuildInfo, CompetitorInfo, ListingContext, ListingData
 from kdp_autopilot.listing.rules import ListingRules, median_price, minimum_paperback_price, paperback_royalty
@@ -122,6 +123,8 @@ KIND_TEXTS = {
     "why": (WHY_RIGHTS_CHECKLIST, WHY_AI_NOTE, WHY_LOW_CONTENT_NOTE, "Why book"),
     "puzzle": (PUZZLE_RIGHTS_CHECKLIST, PUZZLE_AI_NOTE, PUZZLE_LOW_CONTENT_NOTE, "Puzzle book"),
     "journal": (JOURNAL_RIGHTS_CHECKLIST, JOURNAL_AI_NOTE, JOURNAL_LOW_CONTENT_NOTE, "Journal and planner"),
+    "tracing": (trl.RIGHTS + (COLORING_RIGHTS_CHECKLIST[2], COLORING_RIGHTS_CHECKLIST[3]), trl.AI_NOTE,
+                trl.LOW_CONTENT_NOTE, "Tracing book"),
 }
 # v0.22: the other page books, made on the Why book page too.
 KIND_TEXTS.update({kind: (words.rights + (COLORING_RIGHTS_CHECKLIST[2], COLORING_RIGHTS_CHECKLIST[3]), words.ai_note,
@@ -206,13 +209,14 @@ class ColoringFacts:
     competitors: tuple[CompetitorInfo, ...] = ()
     trademarks: tuple[str, ...] = ()
     notes: tuple[str, ...] = field(default_factory=tuple)
-    kind: str = "coloring"  # coloring / puzzle / journal / why / lessons / facts / wyr
+    kind: str = "coloring"  # coloring / puzzle / journal / why / lessons / facts / wyr / tracing
     type_counts: tuple[tuple[str, int], ...] = ()  # (page type key, pages of that type), puzzles and journals
     topics: tuple[str, ...] = ()  # page books: the topics of their pages, in order
     pictures: int = 0  # page books: AI pictures on the pages and the cover
     preset: str = ""  # designed journals: the ready-made journal it started from ("" for every other book)
     look: str = ""  # designed journals: the plants and colors
     bleed: bool = False  # the pages are printed to the edge
+    ready_made: str = ""  # tracing books: the ready-made book it started from
 
     @property
     def style_words(self) -> list[str]:
@@ -229,6 +233,8 @@ def _vocabulary(facts: ColoringFacts) -> str:
         return _puzzle_vocabulary(facts)
     if facts.preset:
         return djl.vocabulary(facts)
+    if facts.kind == "tracing":
+        return trl.vocabulary(facts)
     if facts.kind == "journal":
         return _journal_vocabulary(facts)
     if facts.kind == "why":
@@ -361,6 +367,7 @@ def check_formats(data: ColoringListingData, facts: ColoringFacts, rules: Listin
                          "paper",
                "journal": "Journals and planners are sold as paperbacks only here: the pages are meant to be "
                           "written in",
+               "tracing": "Tracing books are sold as paperbacks only here: the pages are meant to be written on",
                "why": "Why books are sold as paperbacks only here: their pages are laid out for print"}
         why = why.get(facts.kind) or (f"{WHAT[facts.kind][0].upper()}{WHAT[facts.kind][1:]} are sold as paperbacks "
                                       "only here: their pages are laid out for print")
@@ -381,6 +388,7 @@ def check_formats(data: ColoringListingData, facts: ColoringFacts, rules: Listin
     inside = {"coloring": f"Each of the {facts.designs} designs is on its own page with a blank back.",
               "puzzle": f"{facts.designs} puzzles, one on each page, with the answers at the back.",
               "journal": f"{facts.designs} pages to write in.",
+              "tracing": f"{facts.designs} practice pages.",
               "why": f"{facts.designs} questions, each on its own full-color page with a picture."}
     inside = inside.get(facts.kind) or f"{facts.designs} {pbk.WORDS[facts.kind].items}, each on its own page."
     return _result(_m, "formats", name, fails, [],
@@ -418,6 +426,11 @@ def check_description_accuracy(data: ColoringListingData, facts: ColoringFacts,
         return _accuracy_result(data, *_puzzle_claims(text, facts))
     if facts.preset:
         fails, warns = djl.claims(SIZE_PHRASE.sub(" ", text), facts, _page_claim)
+        if m := KINDLE_WORDS.search(text):
+            fails.append(f"Mentions '{m.group(0)}', but this is a printed paperback")
+        return _accuracy_result(data, fails, warns)
+    if facts.kind == "tracing":
+        fails, warns = trl.claims(SIZE_PHRASE.sub(" ", text), facts, _page_claim)
         if m := KINDLE_WORDS.search(text):
             fails.append(f"Mentions '{m.group(0)}', but this is a printed paperback")
         return _accuracy_result(data, fails, warns)
@@ -655,6 +668,8 @@ def draft_description(facts: ColoringFacts) -> str:
         return _why_description(facts)
     if facts.kind in pbk.WORDS:
         return pbk.description(facts)
+    if facts.kind == "tracing":
+        return trl.description(facts)
     if facts.kind == "puzzle":
         return _puzzle_description(facts)
     if facts.kind == "journal":
@@ -675,6 +690,8 @@ def draft_description(facts: ColoringFacts) -> str:
 def _keywords_for_kind(facts: ColoringFacts) -> list[str]:
     if facts.preset:
         return djl.keywords(facts)
+    if facts.kind == "tracing":
+        return trl.keywords(facts)
     counts = facts.counts
     out: list[str] = []
     if facts.kind == "why":
@@ -745,6 +762,7 @@ COMPETITOR_WORDS = {
     "coloring": r"colou?ring",
     "puzzle": r"puzzle|word ?search|word find|sudoku|maze",
     "journal": r"journal|planner|notebook|diary|organi[sz]er",
+    "tracing": r"trac(?:e|ing)|handwriting|pencil control|pre-?writing|learn to write|letter practice",
     "why": r"\bwhys?\b|questions?|answers?|encyclopedia|facts? for kids",
     **{kind: words.competitor for kind, words in pbk.WORDS.items()},
 }
@@ -772,13 +790,15 @@ SUGGESTED_CATEGORIES = {
             "Children's Books > Education & Reference > Encyclopedias"],
 }
 WHAT = {"coloring": "coloring books", "puzzle": "puzzle books", "journal": "journals and planners",
-        "why": "Why books", **{kind: words.what for kind, words in pbk.WORDS.items()}}
+        "tracing": "tracing books", "why": "Why books", **{kind: words.what for kind, words in pbk.WORDS.items()}}
 
 
 def _suggested(facts: ColoringFacts) -> list[str]:
     counts = facts.counts
     if facts.kind == "why":
         return SUGGESTED_CATEGORIES["why"]
+    if facts.kind == "tracing":
+        return trl.categories(facts)
     if facts.kind in pbk.WORDS:
         return pbk.categories(facts.kind, facts.level)
     if facts.kind == "puzzle":
@@ -860,6 +880,11 @@ def draft(facts: ColoringFacts, rules: ListingRules) -> Draft:
                      "'AI-generated' for the text and 'none' for the images, because the book has no pictures and "
                      "the app draws the cover with its own pattern code; change them if that is not true of your "
                      "book.")
+    if facts.kind == "tracing":
+        low, high = trl.preset(facts).ages
+        update.update(reading_age_min=low, reading_age_max=high, ai_text=AIDisclosure.AI_GENERATED,
+                      ai_images=AIDisclosure.AI_GENERATED)
+        notes.append(f"Reading age {low} to {high} is the age these pages are made for. " + trl.AI_START)
     if facts.preset:
         update["ai_text"] = AIDisclosure.AI_GENERATED
         notes.append(djl.AI_START)

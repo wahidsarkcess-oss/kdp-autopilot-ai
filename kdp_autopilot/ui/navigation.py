@@ -23,7 +23,7 @@ class Section:
 # Sidebar headings, in menu order (Creator Studio, v0.18): make a book, then publish and sell it, research,
 # production tools, checks, and the owner's settings and help at the bottom. Every heading can be folded.
 GROUPS: tuple[str, ...] = ("Workspace", "Publishing", "Research", "Production", "Trust & Quality", "Account & help")
-SHORT_MENU = 11  # pages shown before Streamlit's "View more" button when the full menu is off (passed to it)
+SHORT_MENU = 12  # pages shown before Streamlit's "View more" button when the full menu is off (passed to it)
 
 
 SECTIONS: tuple[Section, ...] = (
@@ -44,6 +44,9 @@ SECTIONS: tuple[Section, ...] = (
     Section("journal-maker", "Journal and planner", ":material/menu_book:", 5,
             "The app draws guided journals with painted flowers, or simple lined, dotted and planner pages, plus "
             "the print PDF and cover.", built=True, group="Workspace"),
+    Section("tracing-book", "Tracing book", ":material/gesture:", 5,
+            "Ready-made tracing workbooks for young children: lines, shapes, letters, numbers and first words, with every "
+            "page and picture drawn by the app, plus the print PDF and cover.", built=True, group="Workspace"),
     Section("why-book", "Why book", ":material/lightbulb:", 5,
             "Books with one idea on every page for children and teens: Why questions, life lessons, fun facts and "
             "Would you rather. The app sets the words, you add pictures, and it makes the print PDF and cover.", built=True, group="Workspace"),

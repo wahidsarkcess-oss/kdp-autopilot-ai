@@ -58,7 +58,7 @@ from kdp_autopilot.makers import journal_book as jb
 from kdp_autopilot.makers import puzzle_book as pb
 from kdp_autopilot.makers import wordlists
 from kdp_autopilot.makers.drawing import render_png
-from kdp_autopilot.makers.kinds import COLORING, JOURNAL, KINDS, PAGE_KINDS, PUZZLE, KindInfo, get_kind
+from kdp_autopilot.makers.kinds import COLORING, JOURNAL, KINDS, PAGE_KINDS, PUZZLE, TRACING, KindInfo, get_kind
 from kdp_autopilot.makers.layout import BookText, live_size
 from kdp_autopilot.domain.enums import CheckStatus, CoverTemplate, PaperType
 from kdp_autopilot.production.cover import CoverDesign, front_cover_files, preview_png, render_full_cover
@@ -240,6 +240,8 @@ def create_book(session: Session, *, title: str, author: str, subtitle: str | No
     info = get_kind(kind)
     if info.key in PAGE_KINDS:
         raise ColoringError(f"A {info.name} starts from its plan: open the Why book page.")
+    if info.key == TRACING:
+        raise ColoringError("A tracing book starts from a ready-made one: open the Tracing book page.")
     styles = info.default_styles if styles is None else styles
     level = level or info.default_level
     trim_key = trim_key or info.trims[0]
@@ -296,6 +298,8 @@ def make_another(session: Session, source: ColoringBook, *, title: str, subtitle
     cover colors and back text, with every page drawn new. Size, detail level and count can change."""
     if source.kind in PAGE_KINDS:
         raise ColoringError(f"A {kind_of(source).name}'s next volume starts from a new plan on the Why book page.")
+    if source.kind == TRACING:
+        raise ColoringError("Start another tracing book on the Tracing book page.")
     options = options_of(source)
     designed = _designed(source)
     if designed is not None:  # the same look, plan and questions, with every plant drawn again
@@ -440,6 +444,15 @@ def is_designed(book: ColoringBook) -> bool:
     return _designed(book) is not None
 
 
+def _tracing(book: ColoringBook):
+    """The tracing-book functions when this is a tracing book, else None."""
+    if book.kind != TRACING:
+        return None
+    from kdp_autopilot.services import tracing_books  # imported here: it builds on this module
+
+    return tracing_books
+
+
 def _not_designed(book: ColoringBook) -> None:
     if _designed(book) is not None:
         raise ColoringError("A designed journal's pages follow its page plan: change the plan on the Journal and "
@@ -447,6 +460,8 @@ def _not_designed(book: ColoringBook) -> None:
 
 
 def _not_why(book: ColoringBook) -> None:
+    if book.kind == TRACING:
+        raise ColoringError("A tracing book's pages follow its parts: change them on the Tracing book page.")
     if book.kind in PAGE_KINDS:
         raise ColoringError(f"A {kind_of(book).name}'s pages are written, not drawn: change them on the Why book "
                             "page.")
@@ -571,6 +586,8 @@ def set_cover(session: Session, book: ColoringBook, *, style: str | None = None,
     if designed is not None:
         designed.set_cover(session, book, layout=style, ground=palette, new_drawing=new_design, actor=actor, rng=rng)
         return book
+    if (tracing := _tracing(book)) is not None:
+        return tracing.set_cover(session, book, look=palette or book.cover_palette, actor=actor)
     style = style or book.cover_style
     palette = palette or book.cover_palette
     if book.kind in PAGE_KINDS and style == book.cover_style:
@@ -663,6 +680,8 @@ def page_preview_png(spec: KdpSpec, book: ColoringBook, index: int, *, solved: b
         raise ColoringError(f"A {kind_of(book).name}'s page previews need its pictures: use services.why_books.")
     if (designed := _designed(book)) is not None:
         return designed.page_png(spec, book, index + 2, width_px)  # after the title and "belongs to" pages
+    if (tracing := _tracing(book)) is not None:
+        return tracing.page_png(spec, book, index + tracing.tb.FRONT_PAGES, width_px)
     w, h = page_size_pt(spec, book)
     if book.kind == COLORING:
         return design_preview_png(page.style, page.seed, book.level, w, h, width_px)
@@ -693,6 +712,8 @@ def default_back_text(book: ColoringBook) -> str:
         return why_books.default_back_text(book)
     if (designed := _designed(book)) is not None:
         return designed.default_back_text(book)
+    if (tracing := _tracing(book)) is not None:
+        return tracing.default_back_text(book)
     count = len(pages_of(book))
     if book.kind == PUZZLE:
         kinds = _join([{"word_search": "word searches", "sudoku": "sudoku puzzles", "maze": "mazes"}[s]
@@ -718,6 +739,8 @@ def default_back_text(book: ColoringBook) -> str:
 def cover_design(book: ColoringBook) -> CoverDesign:
     if (designed := _designed(book)) is not None:
         return designed.cover_words(book)
+    if (tracing := _tracing(book)) is not None:
+        return tracing.cover_words(book)
     band = BAND_COLORS[book.cover_palette]
     return CoverDesign(title=book.title, subtitle=book.subtitle, author=book.author,
                        back_text=book.back_text or default_back_text(book), template=CoverTemplate.TOP_BAND,
@@ -732,6 +755,8 @@ def cover_level(book: ColoringBook) -> str:
 def cover_preview_png(spec: KdpSpec, book: ColoringBook, width_px: int = 360) -> bytes:
     if (designed := _designed(book)) is not None:
         return designed.cover_png(spec, book, width_px)
+    if (tracing := _tracing(book)) is not None:
+        return tracing.cover_png(spec, book, width_px)
     trim = spec.trim(book.trim_key)
     art = colored_art(book.cover_style, book.cover_seed, cover_level(book), trim.width_in, trim.height_in,
                       150, book.cover_palette, max_pixels=width_px * 2)
@@ -777,6 +802,7 @@ def build_files(session: Session, book: ColoringBook, files_root: Path, *, actor
     """Write the interior PDF, full cover PDF and front cover PNG, check them and record them."""
     spec = load_spec(session)
     designed = _designed(book)
+    tracing = _tracing(book)
     _check_choices(spec, styles=styles_of(book), level=book.level, trim_key=book.trim_key, paper=book.paper,
                    kind=book.kind, designed=designed is not None)
     trim = spec.trim(book.trim_key)
@@ -805,6 +831,8 @@ def build_files(session: Session, book: ColoringBook, files_root: Path, *, actor
         elif designed is not None:
             interior = designed.db.render_interior(work / names["interior"], designed.content(book), spec, trim=trim,
                                                    paper=book.paper)
+        elif tracing is not None:
+            interior = tracing.render_interior(work / names["interior"], book, spec, trim)
         elif book.kind == JOURNAL:
             interior = jb.render_interior(work / names["interior"], journal_content(book), spec, trim=trim,
                                           paper=book.paper, family=family)
@@ -815,8 +843,8 @@ def build_files(session: Session, book: ColoringBook, files_root: Path, *, actor
             interior = render_interior(work / names["interior"], content, spec, trim=trim, paper=book.paper,
                                        family=family)
         geometry = cover_geometry(spec, trim, interior.page_count, book.paper)
-        if designed is not None:
-            art = None  # its cover is drawn with the same plants as its pages
+        if designed is not None or tracing is not None:
+            art = None  # its cover is drawn with the same plants or pictures as its pages
         elif book.kind in PAGE_KINDS:
             art = why_books.cover_art(files_root, spec, book, trim.width_in + spec.bleed_in,
                                       trim.height_in + 2 * spec.bleed_in, spec.min_image_dpi)
@@ -828,6 +856,9 @@ def build_files(session: Session, book: ColoringBook, files_root: Path, *, actor
             look = designed.cover_look(book)
             cover = designed.dc.render_full_cover(work / names["cover"], look, design, spec, geometry)
             front_png = designed.dc.front_png(look, design, spec, trim.width_in, trim.height_in)
+        elif tracing is not None:
+            cover = tracing.render_cover(work / names["cover"], book, spec, geometry)
+            front_png = tracing.front_png(spec, book)
         else:
             cover = render_full_cover(work / names["cover"], design, family, spec, geometry, art)
             front_png = front_cover_files(design, family, spec, trim.width_in, trim.height_in, art).png
@@ -864,6 +895,8 @@ def build_files(session: Session, book: ColoringBook, files_root: Path, *, actor
         from kdp_autopilot.makers.why_book import ENGINE_VERSION as engine
     if designed is not None:
         engine = designed.ENGINE_VERSION
+    if tracing is not None:
+        engine = tracing.ENGINE_VERSION
     book.build_json = json.dumps({
         "page_count": summary.page_count, "padded_pages": summary.padded_pages, "designs": len(pages),
         "engine_version": engine, "trim": book.trim_key, "paper": book.paper.value,
@@ -919,6 +952,8 @@ def page_count_preview_for(spec: KdpSpec, book: ColoringBook) -> tuple[int, int]
         return total, padding
     if (designed := _designed(book)) is not None:
         return designed.page_total(spec, book)
+    if (tracing := _tracing(book)) is not None:
+        return tracing.tb.page_count_for(count)
     if book.kind == JOURNAL:
         return jb.page_count_for(count)
     return page_count_for(spec, count, book.paper)

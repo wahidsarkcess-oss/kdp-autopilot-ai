@@ -3,6 +3,25 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.27.0: real tracing books
+
+- **New page: Tracing book.** Pick one of five ready-made workbooks for children of
+  2 to 6 (the full workbook, lines and shapes, letters A to Z, numbers 0 to 20, first
+  words), type your author name and it is made. You can change the title, size, cover
+  color and which parts are in it.
+- **Something real to trace.** Dotted lines, curves, shapes, every capital and small
+  letter, the numbers 0 to 20 and 36 first words, with numbered start dots, arrows,
+  fewer dots from row to row and space to write alone. A star path, a certificate and
+  pages for grown-ups come with every book.
+- **Every letter and picture is the app's own drawing**, made from strokes and shapes in
+  its code. No font of letters, no AI picture tool, no cost.
+- **The same steps as every other book:** print PDF, full cover, file checks, listing,
+  page check, approval and "Put it on KDP". The listing draft fills in keywords,
+  categories, reading age and the AI answers for you to check.
+- **A written book that should be a tracing book is now sent to the right page.** The
+  warning used to say the app could not draw tracing pages.
+- Your saved books are not changed.
+
 ## v0.26.1: the whole app checked from first tap to submitted
 
 Every kind of book was taken through the whole app, with its real menu and in

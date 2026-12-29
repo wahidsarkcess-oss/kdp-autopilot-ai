@@ -12,7 +12,7 @@ from kdp_autopilot.coloring.book import PALETTES
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.domain.enums import PAPER_TYPE_LABELS, CheckStatus, PaperType
 from kdp_autopilot.makers import wordlists
-from kdp_autopilot.makers.kinds import COVER_STYLES, JOURNAL, PUZZLE, get_kind
+from kdp_autopilot.makers.kinds import COVER_STYLES, JOURNAL, PUZZLE, TRACING, get_kind
 from kdp_autopilot.services import coloring as cs
 from kdp_autopilot.services import designed_journals
 from kdp_autopilot.services import library as lib
@@ -48,7 +48,7 @@ THEME_CHOICES = list(wordlists.THEME_KEYS) + [wordlists.CUSTOM]
 
 
 def _p(kind: str) -> str:
-    return "pz" if kind == PUZZLE else "jr"
+    return {PUZZLE: "pz", TRACING: "tr"}.get(kind, "jr")
 
 
 @st.cache_data(max_entries=400, show_spinner=False)

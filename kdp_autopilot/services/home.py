@@ -18,7 +18,7 @@ from kdp_autopilot.analytics import aggregate as agg
 from kdp_autopilot.analytics import values as v
 from kdp_autopilot.db.models import AuditLog, ColoringBook, ColoringListing, Project
 from kdp_autopilot.domain.enums import PUBLICATION_STATUS_LABELS, PublicationStatus
-from kdp_autopilot.makers.kinds import FACTS, LESSONS, PAGE_KINDS, WYR, get_kind
+from kdp_autopilot.makers.kinds import FACTS, LESSONS, PAGE_KINDS, TRACING, WYR, get_kind
 from kdp_autopilot.services import book_factory as bf
 from kdp_autopilot.services import coloring as cs
 from kdp_autopilot.services import coloring_publishing as cp
@@ -29,7 +29,7 @@ from kdp_autopilot.services import workflow as wf
 
 S = PublicationStatus
 TEXT, COLORING, PUZZLE, JOURNAL, WHY = "text", "coloring", "puzzle", "journal", "why"
-MADE = (COLORING, PUZZLE, JOURNAL, *PAGE_KINDS)
+MADE = (COLORING, PUZZLE, JOURNAL, TRACING, *PAGE_KINDS)
 DONE, WAIT, ACTIVE = "done", "wait", "active"
 
 # After approval the publishing status, not the writing step, says where a book stands.
@@ -121,6 +121,7 @@ _MADE_WORDS = {
     COLORING: ("Coloring book", "design", "designs", "Designing", "the designs"),
     PUZZLE: ("Puzzle book", "puzzle", "puzzles", "Making puzzles", "the puzzles"),
     JOURNAL: ("Journal", "page", "pages", "Laying out", "the pages"),
+    TRACING: ("Tracing book", "practice page", "practice pages", "Choosing pages", "the pages"),
     WHY: ("Why book", "question", "questions", "Adding pictures", "the pages, their pictures and facts"),
     LESSONS: ("Life lessons book", "lesson", "lessons", "Checking pages", "the pages"),
     FACTS: ("Fun facts book", "fact", "facts", "Adding pictures", "the pages, their pictures and facts"),
@@ -277,8 +278,15 @@ _LABELS = {
     "journal.listing_saved": "Saved a journal listing",
     "journal.cover_changed": "Changed a journal cover",
     "journal.book_deleted": "Deleted a journal",
+    "tracing.book_created": "Started a tracing book",
+    "tracing.files_made": "Made tracing book files",
+    "tracing.listing_saved": "Saved a tracing book listing",
+    "tracing.cover_changed": "Changed a tracing book cover",
+    "tracing.parts_changed": "Changed what is in a tracing book",
+    "tracing.book_deleted": "Deleted a tracing book",
 }
-_KIND_WORDS = {"coloring.": "coloring book ", "puzzle.": "puzzle book ", "journal.": "journal "}
+_KIND_WORDS = {"coloring.": "coloring book ", "puzzle.": "puzzle book ", "journal.": "journal ",
+               "tracing.": "tracing book "}
 for _kind in PAGE_KINDS:
     _name = get_kind(_kind).name
     _LABELS |= {f"{_kind}.book_created": f"Started a {_name}", f"{_kind}.files_made": f"Made {_name} files",

@@ -22,7 +22,7 @@ from kdp_autopilot.domain.enums import (
     PublicationStatus,
 )
 from kdp_autopilot.listing.coloring import ColoringListingData, ai_items, ai_note, maker_page, rights_items
-from kdp_autopilot.makers.kinds import FACTS, LESSONS, PAGE_KINDS, WYR, get_kind
+from kdp_autopilot.makers.kinds import FACTS, LESSONS, PAGE_KINDS, TRACING, WYR, get_kind
 from kdp_autopilot.services import coloring as cs
 from kdp_autopilot.services import coloring_publishing as cp
 from kdp_autopilot.services import owner_auth as auth
@@ -32,10 +32,12 @@ from kdp_autopilot.ui.research_pages import _flash, _validation_message, flash_l
 from kdp_autopilot.ui import kdp_upload_panel, open_items, page_look_panel, theme
 
 WRITTEN, COLORING, PUZZLE, JOURNAL, WHY = "written", "coloring", "puzzle", "journal", "why"
-MADE_KINDS = (COLORING, PUZZLE, JOURNAL, *PAGE_KINDS)
+MADE_KINDS = (COLORING, PUZZLE, JOURNAL, TRACING, *PAGE_KINDS)
 KIND_LABELS = {WRITTEN: "Written book", COLORING: "Coloring book", PUZZLE: "Puzzle book",
-               JOURNAL: "Journal or planner", **{k: get_kind(k).label for k in PAGE_KINDS}}
+               JOURNAL: "Journal or planner", TRACING: "Tracing book",
+               **{k: get_kind(k).label for k in PAGE_KINDS}}
 KIND_ICONS = {COLORING: ":material/brush:", PUZZLE: ":material/extension:", JOURNAL: ":material/menu_book:",
+              TRACING: ":material/gesture:",
               WHY: ":material/lightbulb:", LESSONS: ":material/psychology:", FACTS: ":material/auto_awesome:",
               WYR: ":material/alt_route:"}
 TOKEN_KEY = "owner_session_token"
@@ -137,7 +139,8 @@ def render_coloring_listing(ctx: AppContext, kind: str = COLORING) -> None:
         st.warning(f"Make the book files first: open the {maker_page(kind)} page and press 'Make the book files'. "
                    "The listing needs the real page count and paperback size.")
         return
-    unit = {COLORING: "designs", PUZZLE: "puzzles", JOURNAL: "pages to write in"}.get(kind, get_kind(kind).items)
+    unit = {COLORING: "designs", PUZZLE: "puzzles", JOURNAL: "pages to write in",
+            TRACING: "practice pages"}.get(kind, get_kind(kind).items)
     st.markdown(f"**Paperback:** {facts.designs} {unit} on {facts.page_count} pages · {facts.trim_key.replace('x', ' x ')} "
                 f"in · {facts.paper.value.replace('_', ' ').lower()} paper · {'bleed' if facts.bleed else 'no bleed'} · paperback "
                 "only")

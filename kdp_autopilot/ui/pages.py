@@ -43,8 +43,9 @@ def _health_summary(report: HealthReport) -> None:
 # Where a "Continue" button puts the chosen book, so the page it opens shows that book.
 SELECT_KEYS = {("text", "create-book"): "cb_select_next", ("coloring", "coloring-book"): "cl_select_next",
                ("puzzle", "puzzle-book"): "pz_select_next", ("journal", "journal-maker"): "jr_select_next",
+               ("tracing", "tracing-book"): "tr_select_next",
                **{(kind, "why-book"): "wb_select_next" for kind in PAGE_KINDS}}
-_KIND_PILLS = {"coloring": "Coloring", "puzzle": "Puzzles", "journal": "Journal"}
+_KIND_PILLS = {"coloring": "Coloring", "puzzle": "Puzzles", "journal": "Journal", "tracing": "Tracing"}
 
 
 def _open_page(page_key: str, label: str, *, key: str, icon: str = ":material/arrow_forward:",
@@ -102,6 +103,11 @@ def _start_cards() -> None:
         st.caption("Guided journals with painted flowers for nurses, new mothers, caregivers and more, or simple "
                    "lined, dotted and planner pages. With a matching cover.")
         _open_page("journal-maker", "Make a journal", key="home_journal", icon=":material/add:")
+    with st.container(border=True, key="card_start_tracing"):
+        st.markdown("#### :material/gesture: Make a tracing book")
+        st.caption("Lines, shapes, letters, numbers and first words for ages 2 to 6, every page and picture drawn by the app. "
+                   "Pick a ready-made book, type your author name and it is made.")
+        _open_page("tracing-book", "Make a tracing book", key="home_tracing", icon=":material/add:")
 
 
 def _sales_and_activity(ctx: AppContext) -> None:
