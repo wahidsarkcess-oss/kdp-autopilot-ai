@@ -63,6 +63,17 @@ class Settings(BaseModel):
     sync_branch: str = "main"
     # Optional owner password given as a secret. Applied at start-up when it is new or has changed.
     owner_password: SecretStr | None = None
+    # Independent gates for the optional profit-focused tools.
+    feature_keyword_mining: bool = True
+    feature_competitor_difficulty: bool = True
+    feature_niche_recommendations: bool = True
+    feature_royalty_calculator: bool = True
+    feature_price_optimizer: bool = True
+    feature_promo_simulator: bool = True
+    feature_dataforseo_keywords: bool = False
+    feature_ad_automation: bool = False
+    dataforseo_login: SecretStr | None = None
+    dataforseo_password: SecretStr | None = None
 
     @field_validator("sync_repo")
     @classmethod
@@ -183,6 +194,14 @@ class Settings(BaseModel):
             "Private data repository": (f"{self.sync_repo} (branch {self.sync_branch})"
                                         if self.sync_enabled else "not used"),
             "Owner sign-in set from a secret": "yes" if self.owner_password else "no",
+            "Keyword mining": "on" if self.feature_keyword_mining else "off",
+            "Competition difficulty score": "on" if self.feature_competitor_difficulty else "off",
+            "Niche recommendations": "on" if self.feature_niche_recommendations else "off",
+            "Royalty calculator": "on" if self.feature_royalty_calculator else "off",
+            "Target-margin pricing": "on" if self.feature_price_optimizer else "off",
+            "Promotion simulator": "on" if self.feature_promo_simulator else "off",
+            "DataForSEO keyword provider": "on" if self.feature_dataforseo_keywords else "off",
+            "Ad automation and profit tracking": "on" if self.feature_ad_automation else "off",
         }
 
 
@@ -203,8 +222,24 @@ _FIELD_ENV = {
     "sync_token": "SYNC_TOKEN",
     "sync_branch": "SYNC_BRANCH",
     "owner_password": "OWNER_PASSWORD",
+    "feature_keyword_mining": "FEATURE_KEYWORD_MINING",
+    "feature_competitor_difficulty": "FEATURE_COMPETITOR_DIFFICULTY",
+    "feature_niche_recommendations": "FEATURE_NICHE_RECOMMENDATIONS",
+    "feature_royalty_calculator": "FEATURE_ROYALTY_CALCULATOR",
+    "feature_price_optimizer": "FEATURE_PRICE_OPTIMIZER",
+    "feature_promo_simulator": "FEATURE_PROMO_SIMULATOR",
+    "feature_dataforseo_keywords": "FEATURE_DATAFORSEO_KEYWORDS",
+    "feature_ad_automation": "FEATURE_AD_AUTOMATION",
+    "dataforseo_login": "DATAFORSEO_LOGIN",
+    "dataforseo_password": "DATAFORSEO_PASSWORD",
 }
-_BOOL_FIELDS = {"external_ai_enabled", "require_login", "auto_backup", "cloud_mode"}
+_BOOL_FIELDS = {
+    "external_ai_enabled", "require_login", "auto_backup", "cloud_mode", "feature_keyword_mining",
+    "feature_competitor_difficulty", "feature_niche_recommendations", "feature_royalty_calculator",
+    "feature_price_optimizer", "feature_promo_simulator",
+    "feature_dataforseo_keywords",
+    "feature_ad_automation",
+}
 # Values that are never stripped, so a password with spaces at either end still works. The sync token is stripped
 # like other settings: GitHub tokens never contain spaces, and a space pasted around one makes GitHub refuse it.
 _RAW_FIELDS = {"owner_password"}

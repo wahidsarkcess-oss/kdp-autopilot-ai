@@ -139,13 +139,20 @@ def _create_niche_form(ctx: AppContext, *, expanded: bool) -> None:
                                          key="new_niche_type")
             subject = c4.text_input("Subject", max_chars=200, placeholder="e.g. animals", key="new_niche_subject")
             audience = c5.text_input("Audience", max_chars=100, placeholder="e.g. kids", key="new_niche_audience")
+            cost_enabled = st.checkbox("Add an estimated startup cost for budget recommendations",
+                                        key="new_niche_cost_enabled")
+            startup_cost = st.number_input("Estimated startup cost (USD)", min_value=0.0, max_value=1_000_000.0,
+                                           value=0.0, step=50.0, disabled=not cost_enabled,
+                                           key="new_niche_cost")
             description = st.text_area("Description (optional)", max_chars=2000)
             if st.form_submit_button("Create niche", type="primary"):
                 try:
                     with session_scope(ctx.session_factory) as session:
                         niche = research.create_niche(session, name, description, marketplace=store,
                                                       category_name=category_name, product_type=product_type,
-                                                      subject=subject, audience=audience)
+                                                      subject=subject, audience=audience,
+                                                      estimated_startup_cost_cents=(int(round(startup_cost * 100))
+                                                                                    if cost_enabled else None))
                         created = niche.name
                 except research.ResearchError as exc:
                     st.error(str(exc))
@@ -191,6 +198,7 @@ def _niche_market_settings(ctx: AppContext, niche_id: int | None) -> None:
         niche = research.get_niche(session, niche_id)
         store, category_name = niche.marketplace or DEFAULT_MARKETPLACE, niche.category_name
         has_books = bool(niche.competitors)
+        startup_cost_cents = niche.estimated_startup_cost_cents
     st.caption(f"Researched on **{_store_label(store)}**"
                + (f", category **{category_name}**" if category_name else "") + ".")
     with st.expander("Store and category", icon=":material/storefront:"):
@@ -200,11 +208,18 @@ def _niche_market_settings(ctx: AppContext, niche_id: int | None) -> None:
                                      help="Can only change while the niche has no books, because saved prices "
                                           "are never converted between currencies.")
             new_category = st.text_input("Amazon category", value=category_name or "", max_chars=300)
+            cost_enabled = st.checkbox("Set estimated startup cost", value=startup_cost_cents is not None,
+                                       key=f"niche_cost_enabled_{niche_id}")
+            startup_cost = st.number_input("Estimated startup cost (USD)", min_value=0.0, max_value=1_000_000.0,
+                                           value=(startup_cost_cents or 0) / 100, step=50.0,
+                                           disabled=not cost_enabled, key=f"niche_cost_{niche_id}")
             if st.form_submit_button("Update store and category"):
                 try:
                     with session_scope(ctx.session_factory) as session:
                         research.update_niche_market(session, niche_id, marketplace=new_store,
                                                      category_name=new_category)
+                        research.update_niche_startup_cost(
+                            session, niche_id, int(round(startup_cost * 100)) if cost_enabled else None)
                 except research.ResearchError as exc:
                     st.error(str(exc))
                 else:
@@ -704,6 +719,8 @@ def render_opportunities(ctx: AppContext) -> None:
     _show_flash()
     st.caption(DISCLAIMER)
     _overview(ctx)
+    if ctx.settings.feature_niche_recommendations:
+        _recommendations_panel(ctx)
     niche_id = _niche_picker(ctx, "opp_niche")
     if niche_id is None:
         st.info("Create a niche and record competitors in the Market Scanner first.")
@@ -720,7 +737,7 @@ def render_opportunities(ctx: AppContext) -> None:
     if result is None:
         st.info("This niche has not been scored yet.")
     else:
-        _show_result(result)
+        _show_result(result, competitor_difficulty_enabled=ctx.settings.feature_competitor_difficulty)
 
     st.divider()
     _evidence_section(ctx, niche_id)
@@ -747,7 +764,7 @@ def _overview(ctx: AppContext) -> None:
         st.dataframe(rows, hide_index=True, width="stretch")
 
 
-def _show_result(result: OpportunityResult) -> None:
+def _show_result(result: OpportunityResult, *, competitor_difficulty_enabled: bool = True) -> None:
     c1, c2, c3, c4 = st.columns(4)
     if result.status == ScoreStatus.INSUFFICIENT_DATA:
         c1.metric("Opportunity score", "INSUFFICIENT_DATA")
@@ -757,6 +774,15 @@ def _show_result(result: OpportunityResult) -> None:
     c3.metric("Freshness", result.freshness.value,
               help=None if result.newest_age_days is None else f"Newest evidence is {result.newest_age_days} days old")
     c4.metric("Weight scored", f"{result.weight_coverage:.0%}")
+    difficulty = result.competition_difficulty_score if competitor_difficulty_enabled else None
+    if difficulty is not None:
+        st.metric("Competition difficulty", f"{difficulty:.1f} / 100",
+                  help="100 means harder; this is the inverse of the existing competition-opportunity factor.")
+    else:
+        reason = ("Disabled by KDP_FEATURE_COMPETITOR_DIFFICULTY" if not competitor_difficulty_enabled
+                  else result.competition_difficulty_reason)
+        st.metric("Competition difficulty", "Disabled" if not competitor_difficulty_enabled else "Not scored",
+                  help=reason)
     if result.competition_level or result.market_relevance is not None or result.scored_books is not None:
         d1, d2, d3 = st.columns(3)
         d1.metric("Competition level", result.competition_level or "NOT SCORED",
@@ -790,6 +816,38 @@ def _show_result(result: OpportunityResult) -> None:
         with st.expander(f"Missing information ({len(result.missing_information)})", expanded=True):
             for line in result.missing_information:
                 st.markdown(f"- {theme.no_images(line)}")
+
+
+def _recommendations_panel(ctx: AppContext) -> None:
+    st.subheader("Rank niches for your budget")
+    st.caption("Recommendations use saved opportunity scores and your own startup-cost estimates. Missing costs are "
+               "not guessed; niches without a score are not ranked.")
+    with session_scope(ctx.session_factory) as session:
+        niches = research.list_niches(session)
+    categories = sorted({n.category_name for n in niches if n.category_name})
+    c1, c2 = st.columns(2)
+    category = c1.selectbox("Category filter", ["All categories", *categories], key="recommend_category")
+    use_budget = c2.checkbox("Filter by budget", key="recommend_use_budget")
+    budget = c2.number_input("Maximum startup budget (USD)", min_value=0.0, max_value=1_000_000.0,
+                             value=500.0, step=50.0, disabled=not use_budget, key="recommend_budget")
+    with session_scope(ctx.session_factory) as session:
+        ranked = opportunities.recommend_niches(
+            session, category_query=None if category == "All categories" else category,
+            budget_cents=int(round(budget * 100)) if use_budget else None,
+        )
+    if not ranked:
+        st.info("No scored niches match these filters. Add owner-entered startup estimates to use the budget filter.")
+        return
+    st.dataframe([{"Rank": i, "Niche": row.name, "Category": row.category,
+                   "Score": round(row.score, 1), "Confidence": row.confidence, "Freshness": row.freshness,
+                   "Startup estimate": None if row.startup_cost_cents is None else f"${row.startup_cost_cents / 100:,.2f}",
+                   "Recommendation": row.recommendation} for i, row in enumerate(ranked, 1)],
+                 hide_index=True, width="stretch")
+    with st.expander("Recommendation rationale"):
+        for row in ranked:
+            st.markdown(f"**{row.name}**")
+            for reason in row.rationale:
+                st.markdown(f"- {theme.no_images(reason)}")
 
 
 def _evidence_section(ctx: AppContext, niche_id: int) -> None:

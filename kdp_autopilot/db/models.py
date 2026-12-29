@@ -147,6 +147,10 @@ class AIUsage(Base):
 
 class Niche(TimestampMixin, Base):
     __tablename__ = "niches"
+    __table_args__ = (CheckConstraint(
+        "estimated_startup_cost_cents IS NULL OR estimated_startup_cost_cents >= 0",
+        name="estimated_startup_cost_non_negative",
+    ),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(200), unique=True, nullable=False)
@@ -159,6 +163,8 @@ class Niche(TimestampMixin, Base):
     subject: Mapped[str | None] = mapped_column(String(200))
     audience: Mapped[str | None] = mapped_column(String(100))
     keywords: Mapped[str | None] = mapped_column(String(500))
+    # Optional owner-entered expected launch/setup spend, used only for budget filtering.
+    estimated_startup_cost_cents: Mapped[int | None] = mapped_column(Integer)
 
     research_sources: Mapped[list[ResearchSource]] = relationship(back_populates="niche")
     competitors: Mapped[list[Competitor]] = relationship(back_populates="niche")

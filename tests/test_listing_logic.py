@@ -143,7 +143,7 @@ def test_royalty_and_print_cost_estimates():
 
 
 def test_seventy_percent_plan_outside_its_price_band_fails():
-    data = good(kindle_price=12.99, kindle_royalty_plan=KindleRoyaltyPlan.SEVENTY)
+    data = good(kindle_price=13.00, kindle_royalty_plan=KindleRoyaltyPlan.SEVENTY)
     assert by_key(validate_listing(data, ctx(), RULES))["prices"].status == CheckStatus.FAIL
 
 

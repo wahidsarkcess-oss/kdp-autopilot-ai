@@ -7,6 +7,7 @@ import shutil
 import sqlite3
 
 import pytest
+from sqlalchemy import inspect
 
 from kdp_autopilot.db.migrations import LATEST_VERSION, MIGRATIONS, V17_TABLES, V18_TABLES, MigrationError, \
     current_version, upgrade_database
@@ -38,6 +39,9 @@ def snapshot(con) -> dict[str, list[tuple]]:
         if name == "claim_reviews":
             sql = ("SELECT id, project_id, claim_key, chapter_title, claim_text, kinds, verdict, source, note, "
                    "reviewed_at, reviewed_by FROM claim_reviews ORDER BY id")
+        elif name == "niches":
+            sql = ("SELECT id, name, description, marketplace, category_name, product_type, subject, audience, "
+                   "keywords, created_at, updated_at FROM niches ORDER BY rowid")
         else:
             sql = f"SELECT * FROM {name} ORDER BY rowid"  # noqa: S608 (table names from sqlite_master)
         out[name] = con.execute(sql).fetchall()
@@ -69,7 +73,7 @@ def test_v16_database_upgrades_with_a_backup_and_keeps_every_row(v16_db, tmp_pat
     backups = tmp_path / "backups"
     eng = create_db_engine(v16_db)
     result = upgrade_database(eng, v16_db, backups)
-    assert result.from_version == 16 and result.applied == (17, 18) and result.to_version == LATEST_VERSION == 18
+    assert result.from_version == 16 and result.applied == (17, 18, 19) and result.to_version == LATEST_VERSION == 19
     assert result.backup_path is not None and "pre-v17" in result.backup_path.name
 
     con = sqlite3.connect(v16_db)
@@ -85,7 +89,8 @@ def test_v16_database_upgrades_with_a_backup_and_keeps_every_row(v16_db, tmp_pat
     added = {name: [r for r in rows if r not in before[name]] for name, rows in after.items()}
     # (No reopened verdicts here: the fixture's typed-source verdict is on an absolute promise, not a must-verify
     # claim; tests/test_legacy_reopen.py covers reopening.)
-    assert {k: len(v) for k, v in added.items() if v} == {"schema_version": 2}
+    assert {k: len(v) for k, v in added.items() if v} == {"schema_version": 3}
+    assert "estimated_startup_cost_cents" in {c["name"] for c in inspect(eng).get_columns("niches")}
     assert all(after[name][:len(before[name])] == before[name] for name in before)
 
     bk = sqlite3.connect(result.backup_path)  # the backup is the v16 database exactly
@@ -137,7 +142,7 @@ def test_rollback_to_v15_1_uses_the_pre_v17_backup(v16_db, tmp_path, session_fac
     con.close()
     # Updating again from the backup brings the v17 tables back, empty.
     eng = create_db_engine(restored)
-    assert upgrade_database(eng, restored, tmp_path / "b4").applied == (17, 18)
+    assert upgrade_database(eng, restored, tmp_path / "b4").applied == (17, 18, 19)
     eng.dispose()
     con = sqlite3.connect(restored)
     assert NEW_TRIGGERS <= triggers(con)

@@ -24,7 +24,7 @@ class Section:
 # then research. The menu shows the first ``SHORT_MENU`` pages and puts the rest behind "View more", unless the
 # owner chose to always see every page (Settings).
 GROUPS: tuple[str, ...] = ("Start here", "Publish and sell", "Research", "Write and design", "Check", "System")
-SHORT_MENU = 10  # how many pages Streamlit shows before its "View more" button
+SHORT_MENU = 11  # how many pages Streamlit shows before its "View more" button
 
 
 SECTIONS: tuple[Section, ...] = (
@@ -55,6 +55,9 @@ SECTIONS: tuple[Section, ...] = (
             "research sessions.", built=True, group="Research"),
     Section("opportunities", "Opportunities", ":material/insights:", 2,
             "Score niches with configurable weights, evidence and confidence.", built=True, group="Research"),
+    Section("keyword-intelligence", "Keyword Intelligence", ":material/key:", 2,
+            "Score provider-supplied keyword volumes against captured competitor titles.", built=True,
+            group="Research"),
     Section("research-library", "Research Library", ":material/library_books:", 2,
             "Browse research sources, add public sources and download research reports.", built=True,
             group="Research"),
@@ -74,12 +77,18 @@ SECTIONS: tuple[Section, ...] = (
     Section("kdp-listing-builder", "KDP Listing Builder", ":material/sell:", 6,
             "Description, keywords, categories, prices, specifications and the rights and AI checklists, "
             "checked and saved as versions.", built=True, group="Publish and sell"),
+    Section("pricing-tools", "Pricing and Promotions", ":material/price_check:", 6,
+            "Estimate royalties, target-margin prices, and Kindle promotion scenarios.", built=True,
+            group="Publish and sell"),
     Section("publishing-manager", "Publishing Manager", ":material/publish:", 6,
             "Owner sign-in, approval tied to exact file versions, publishing checklist, guided KDP steps, "
             "status tracking and ASINs.", built=True, group="Publish and sell"),
     Section("sales-analytics", "Sales Analytics", ":material/monitoring:", 7,
             "Import KDP reports, royalties, KENP, expenses and profit dashboards, with export.", built=True,
             group="Publish and sell"),
+    Section("ad-automation", "Ads and True Profit", ":material/ads_click:", 7,
+            "Analyze Ads CSV reports, review targeting suggestions, and calculate title-level break-even ACoS.",
+            built=True, group="Publish and sell"),
     Section("settings", "Settings", ":material/settings:", 1,
             "Effective configuration and cost-control limits.", built=True, group="System"),
 )

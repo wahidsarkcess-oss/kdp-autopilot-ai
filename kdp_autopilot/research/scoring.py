@@ -170,6 +170,26 @@ class OpportunityResult:
     def factor(self, factor: ScoreFactor) -> FactorResult:
         return next(f for f in self.factors if f.factor == factor)
 
+    @property
+    def competition_difficulty_score(self) -> float | None:
+        """0..100 where higher means harder; withheld when fewer than N competitors have data."""
+        if self.competitor_count < MIN_COMPETITORS:
+            return None
+        opportunity = self.factor(ScoreFactor.COMPETITION).score
+        return None if opportunity is None else round(100 - opportunity, 1)
+
+    @property
+    def competition_difficulty_reason(self) -> str | None:
+        """Why a difficulty score is withheld, or None when a numeric score is available."""
+        if self.competitor_count < MIN_COMPETITORS:
+            return (f"Competition difficulty needs at least {MIN_COMPETITORS} competitors with recorded market "
+                    f"data; this niche has {self.competitor_count}.")
+        factor = self.factor(ScoreFactor.COMPETITION)
+        if factor.score is None:
+            return (factor.missing[0] if factor.missing else
+                    "Competition difficulty is unavailable because the competition factor was not scored.")
+        return None
+
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
         return _jsonable(data)

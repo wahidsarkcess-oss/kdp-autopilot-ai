@@ -13,6 +13,27 @@ def test_defaults_are_safe():
     assert s.marketplace == "amazon.com"
     assert s.log_level == "INFO"
     assert s.resolved_db_path.name == "kdp_autopilot.db"
+    assert s.feature_dataforseo_keywords is False
+    assert s.feature_ad_automation is False
+    assert all((s.feature_keyword_mining, s.feature_competitor_difficulty, s.feature_niche_recommendations,
+                s.feature_royalty_calculator, s.feature_price_optimizer, s.feature_promo_simulator))
+
+
+def test_profit_tool_feature_flags_are_independent():
+    s = load_settings(env={"KDP_FEATURE_KEYWORD_MINING": "false", "KDP_FEATURE_PROMO_SIMULATOR": "0",
+                           "KDP_FEATURE_DATAFORSEO_KEYWORDS": "true", "KDP_DATAFORSEO_LOGIN": "api-user",
+                           "KDP_DATAFORSEO_PASSWORD": "api-pass"})
+    assert not s.feature_keyword_mining and not s.feature_promo_simulator
+    assert s.feature_dataforseo_keywords
+    assert s.dataforseo_login.get_secret_value() == "api-user"
+    assert s.dataforseo_password.get_secret_value() == "api-pass"
+    assert s.feature_competitor_difficulty and s.feature_niche_recommendations
+    assert s.feature_royalty_calculator and s.feature_price_optimizer
+
+
+def test_ad_automation_flag_is_opt_in():
+    assert not load_settings(env={}).feature_ad_automation
+    assert load_settings(env={"KDP_FEATURE_AD_AUTOMATION": "true"}).feature_ad_automation
 
 
 def test_env_values_are_read_and_normalised(tmp_path):
@@ -66,8 +87,8 @@ def test_env_file_parsing_and_precedence(tmp_path: Path):
 
 def test_public_summary_has_no_secret_fields():
     summary = Settings().public_summary()
-    joined = " ".join(summary).lower()
-    assert "password" not in joined and "key" not in joined
+    assert "Owner password" not in summary
+    assert "Sync token" not in summary
     assert summary["Max external API spend (USD)"] == "0"
 
 

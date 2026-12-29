@@ -3,6 +3,22 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.17.0: keyword intelligence and profit tools
+
+- **Keyword Intelligence.** Imports provider-supplied keyword CSV data behind a `KeywordMetricsProvider`
+  interface, finds long-tail phrases containing a seed, measures density against captured competitor titles, and
+  scores search-volume/title scarcity without inventing volume.
+- **Niche recommendations.** Existing scored niches can be filtered by category and owner-entered startup budget.
+  Estimated startup costs are stored in schema v19; existing niches start unknown.
+- **Competition difficulty.** Exposes a deterministic 0–100 difficulty score as the complement of the existing
+  competition-opportunity factor.
+- **Pricing.** Updates the default Amazon.com 70% eBook list-price ceiling to $12.99 and adds a target royalty
+  margin reverse calculator. Existing saved rules remain owner-controlled and must be checked in the Listing Builder.
+- **Promotion scenarios.** Compares 1–7 day Countdown Deal scenarios and 1–5 day Free Book Promotion scenarios
+  using owner-entered sales assumptions. It never schedules a KDP promotion or predicts sales lift.
+- **Independent feature flags.** The keyword, competition, recommendations, royalty, target-price and promotion
+  tools each have a `KDP_FEATURE_*` setting.
+
 ## v0.16.0: quality control and originality workspaces
 
 Tools to work through real manuscript problems systematically, without the app

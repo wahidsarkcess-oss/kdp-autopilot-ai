@@ -1,10 +1,9 @@
 """Configurable KDP listing rules: limits, prices, royalty rates and printing costs.
 
 KDP changes these numbers from time to time, so none of them is a hard-coded
-limit. ``DEFAULT_RULES`` holds the starting values this build uses, taken from
-KDP's published help pages as known when Phase 6 was written. Printing costs
-for colour paper are the least certain. The owner can edit every value in the
-KDP Listing Builder; the edited profile is saved in the database, and every
+limit. ``DEFAULT_RULES`` is built from ``market_rules.py``, which records the
+verification date and source URLs. The owner can edit every value in the KDP
+Listing Builder; the edited profile is saved in the database, and every
 listing version stores a copy of the profile it was checked against. Compare
 the values with KDP's current help pages before publishing.
 """
@@ -16,6 +15,7 @@ import math
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from kdp_autopilot.domain.enums import PaperType
+from kdp_autopilot.listing import market_rules
 
 
 class PrintCost(BaseModel):
@@ -42,9 +42,9 @@ class ListingRules(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     profile_note: str = Field(
-        default="Starting values from KDP's help pages as known when this build was written. Colour printing "
-                "costs are the least certain. Compare every number with KDP's current help pages before "
-                "publishing.", max_length=500)
+        default=(f"Starting estimates verified {market_rules.LAST_VERIFIED} against KDP's linked help pages. "
+                 "Printing cost depends on trim, ink, paper, page count and marketplace; compare your exact "
+                 "configuration with KDP before publishing."), max_length=500)
     marketplace: str = Field(default="amazon.com", min_length=3, max_length=50)
     currency: str = Field(default="USD", min_length=3, max_length=3)
     language: str = Field(default="English", min_length=2, max_length=40)
@@ -58,24 +58,19 @@ class ListingRules(BaseModel):
     reading_age_max: int = Field(default=18, ge=0, le=99)
     allowed_html_tags: tuple[str, ...] = ("b", "br", "em", "h4", "h5", "h6", "i", "li", "ol", "p", "strong", "u",
                                           "ul")
-    kindle_min_price: float = Field(default=0.99, gt=0, lt=1000)
-    kindle_max_price: float = Field(default=200.0, gt=0, lt=10000)
-    kindle_70_min_price: float = Field(default=2.99, gt=0, lt=1000)
-    kindle_70_max_price: float = Field(default=9.99, gt=0, lt=1000)
-    kindle_70_rate: float = Field(default=0.70, gt=0, le=1)
-    kindle_35_rate: float = Field(default=0.35, gt=0, le=1)
-    kindle_delivery_per_mb: float = Field(default=0.15, ge=0, lt=10)
-    paperback_max_price: float = Field(default=250.0, gt=0, lt=10000)
-    paperback_rate: float = Field(default=0.60, gt=0, le=1)
-    paperback_low_price_threshold: float = Field(default=9.99, ge=0, lt=1000)
-    paperback_low_price_rate: float = Field(default=0.50, gt=0, le=1)
+    kindle_min_price: float = Field(default=market_rules.KINDLE["minimum_price"], gt=0, lt=1000)
+    kindle_max_price: float = Field(default=market_rules.KINDLE["maximum_price"], gt=0, lt=10000)
+    kindle_70_min_price: float = Field(default=market_rules.KINDLE["royalty_70_minimum_price"], gt=0, lt=1000)
+    kindle_70_max_price: float = Field(default=market_rules.KINDLE["royalty_70_maximum_price"], gt=0, lt=1000)
+    kindle_70_rate: float = Field(default=market_rules.KINDLE["royalty_70_rate"], gt=0, le=1)
+    kindle_35_rate: float = Field(default=market_rules.KINDLE["royalty_35_rate"], gt=0, le=1)
+    kindle_delivery_per_mb: float = Field(default=market_rules.KINDLE["delivery_cost_per_mb"], ge=0, lt=10)
+    paperback_max_price: float = Field(default=market_rules.PAPERBACK["maximum_price"], gt=0, lt=10000)
+    paperback_rate: float = Field(default=market_rules.PAPERBACK["royalty_rate"], gt=0, le=1)
+    paperback_low_price_threshold: float = Field(default=market_rules.PAPERBACK["low_price_threshold"], ge=0, lt=1000)
+    paperback_low_price_rate: float = Field(default=market_rules.PAPERBACK["low_price_rate"], gt=0, le=1)
     print_costs: dict[PaperType, PrintCost] = Field(default_factory=lambda: {
-        PaperType.BW_WHITE: PrintCost(short_max_pages=108, short_fixed=2.30, long_fixed=1.00, long_per_page=0.012),
-        PaperType.BW_CREAM: PrintCost(short_max_pages=108, short_fixed=2.30, long_fixed=1.00, long_per_page=0.012),
-        PaperType.STANDARD_COLOR_WHITE: PrintCost(short_max_pages=0, short_fixed=0.0, long_fixed=1.00,
-                                                  long_per_page=0.0255),
-        PaperType.PREMIUM_COLOR_WHITE: PrintCost(short_max_pages=40, short_fixed=6.80, long_fixed=1.00,
-                                                 long_per_page=0.065),
+        PaperType(key): PrintCost(**values) for key, values in market_rules.PRINT_COSTS.items()
     })
     min_competitor_prices: int = Field(default=3, ge=1, le=50)
 
@@ -156,6 +151,49 @@ def kindle_royalty(rules: ListingRules, price: float, plan_70: bool, size_bytes:
     if plan_70:
         return round((price - kindle_delivery_cost(rules, size_bytes)) * rules.kindle_70_rate, 2)
     return round(price * rules.kindle_35_rate, 2)
+
+
+def minimum_price_for_margin(rules: ListingRules, *, target_margin: float, book_format: str,
+                             paper: PaperType | None = None, pages: int | None = None,
+                             size_bytes: int = 0, plan_70: bool = False) -> float | None:
+    """Lowest cent price that reaches a target royalty margin under the saved rules.
+
+    Margin means estimated per-sale royalty after delivery/printing cost divided
+    by the list price. It excludes taxes, refunds, advertising spend and other
+    business expenses. Return None when the configured maximum cannot reach it.
+    """
+    if not 0 <= target_margin < 1:
+        raise ValueError("target_margin must be at least 0 and less than 1")
+    kind = book_format.strip().lower()
+    if kind in {"paperback", "print"}:
+        if paper is None or pages is None or pages < 1:
+            raise ValueError("paper and a positive page count are required for paperback pricing")
+        minimum = minimum_paperback_price(rules, paper, pages)
+        maximum = rules.paperback_max_price
+        royalty = lambda price: paperback_royalty(rules, price, paper, pages)
+    elif kind in {"ebook", "kindle"}:
+        minimum = rules.kindle_70_min_price if plan_70 else rules.kindle_min_price
+        maximum = rules.kindle_70_max_price if plan_70 else rules.kindle_max_price
+        royalty = lambda price: kindle_royalty(rules, price, plan_70, size_bytes)
+    else:
+        raise ValueError("book_format must be paperback or ebook")
+
+    low = max(1, math.ceil(minimum * 100 - 1e-9))
+    high = math.floor(maximum * 100 + 1e-9)
+
+    def meets(cents: int) -> bool:
+        price = cents / 100
+        return royalty(price) + 1e-9 >= price * target_margin
+
+    if low > high or not meets(high):
+        return None
+    while low < high:
+        mid = (low + high) // 2
+        if meets(mid):
+            high = mid
+        else:
+            low = mid + 1
+    return low / 100
 
 
 def median_price(prices_cents: list[int], minimum: int) -> float | None:

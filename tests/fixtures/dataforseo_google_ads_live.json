@@ -1,0 +1,26 @@
+{
+  "_source_note": "Sanitized from the official DataForSEO Google Ads keywords_for_keywords/live endpoint example; task identifier and account-specific fields removed.",
+  "version": "0.1.20231117",
+  "status_code": 20000,
+  "status_message": "Ok.",
+  "time": "1.8776 sec.",
+  "cost": 0.075,
+  "tasks_count": 1,
+  "tasks_error": 0,
+  "tasks": [
+    {
+      "id": "SANITIZED-TASK-ID",
+      "status_code": 20000,
+      "status_message": "Ok.",
+      "time": "1.8181 sec.",
+      "cost": 0.075,
+      "result_count": 2,
+      "path": ["v3", "keywords_data", "google_ads", "keywords_for_keywords", "live"],
+      "data": {"api": "keywords_data", "function": "keywords_for_keywords", "se": "google_ads", "location_code": 2840, "keywords": ["adsense"]},
+      "result": [
+        {"keyword": "average page rpm adsense", "location_code": 2840, "language_code": null, "search_partners": false, "competition": "LOW", "competition_index": 0, "search_volume": 10, "low_top_of_page_bid": null, "high_top_of_page_bid": null, "cpc": null, "monthly_searches": [{"year": 2023, "month": 10, "search_volume": 10}, {"year": 2023, "month": 9, "search_volume": 10}], "keyword_annotations": {"concepts": null}},
+        {"keyword": "adsense rpm average", "location_code": 2840, "language_code": null, "search_partners": false, "competition": "LOW", "competition_index": 0, "search_volume": 20, "low_top_of_page_bid": null, "high_top_of_page_bid": null, "cpc": null, "monthly_searches": [{"year": 2023, "month": 10, "search_volume": 20}, {"year": 2023, "month": 9, "search_volume": 20}], "keyword_annotations": {"concepts": null}}
+      ]
+    }
+  ]
+}
