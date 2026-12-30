@@ -24,7 +24,7 @@ from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.services import ui_prefs
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui import device_cookie, theme
-from kdp_autopilot.ui.navigation import all_sections
+from kdp_autopilot.ui.navigation import page_keys
 
 LABELS = {"light": "Light", "dark": "Dark"}
 _PENDING = "_theme_pending"  # (mode, reload) to write on this page run
@@ -48,7 +48,7 @@ def script(mode: str, reload: bool) -> str:
     The page keys are fixed names from the menu and the mode is one of two words, both JSON-quoted."""
     if mode not in LABELS:
         raise ValueError("unknown mode")
-    keys = json.dumps([s.key for s in all_sections()])
+    keys = json.dumps(page_keys())
     want = json.dumps(json.dumps(LABELS[mode]))  # Streamlit stores the JSON text "Dark", quotes included
     # No "<" or "&" in the code: the page's HTML cleaner would read them as markup and the script would not run.
     return ("<script>(function(){try{var want=" + want + ",keys=" + keys + ",p=location.pathname,base=p,i,j,n;"

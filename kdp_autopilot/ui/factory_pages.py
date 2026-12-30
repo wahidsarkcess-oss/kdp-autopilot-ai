@@ -206,7 +206,7 @@ def _start_project(ctx: AppContext) -> None:
         choices = bf.niche_choices(session)
         has_projects = bool(bf.list_projects(session))
     with st.expander("Start a book project", expanded=not has_projects, icon=":material/add:"):
-        st.caption("New here? The **Create a book** page at the top of the menu walks you through a whole book "
+        st.caption("New here? The **Create a book** page, under Make a book in the menu, walks you through a whole book "
                    "in a few steps.")
         if not choices:
             st.info("Add a niche on the Market Scanner first, or use the Create a book page and type a topic.")

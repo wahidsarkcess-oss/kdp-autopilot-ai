@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime, timezone
 
 import streamlit as st
@@ -49,16 +50,20 @@ _KIND_PILLS = {"coloring": "Coloring", "puzzle": "Puzzles", "journal": "Journal"
 
 
 def _open_page(page_key: str, label: str, *, key: str, icon: str = ":material/arrow_forward:",
-               primary: bool = False, select: tuple[str, str] | None = None) -> None:
+               primary: bool = False, select: tuple[str, str] | None = None,
+               before: Callable[[], None] | None = None) -> None:
     """A button that opens another page of the menu (plain text where the menu isn't built, as in tests).
 
-    ``select`` is (book kind, book id): that book is shown when the page opens.
+    ``select`` is (book kind, book id): that book is shown when the page opens. ``before`` runs
+    just before the other page opens.
     """
     nav = st.session_state.get("_nav_pages") or {}
     if page_key not in nav:
         st.caption(f"→ {label}")
         return
     if st.button(label, key=key, icon=icon, type="primary" if primary else "secondary", width="stretch"):
+        if before is not None:
+            before()
         if select is not None and (select[0], page_key) in SELECT_KEYS:
             st.session_state[SELECT_KEYS[(select[0], page_key)]] = select[1]
         st.switch_page(nav[page_key])
@@ -173,9 +178,14 @@ def render_health(ctx: AppContext) -> None:
         st.rerun()
 
 
+SETTINGS_TAB = "_settings_tab"  # the tab a link asked for; kept until another page opens (ui/shell.py)
+
+
 def render_settings(ctx: AppContext) -> None:
     st.title("Settings")
-    config_tab, ai_tab, backup_tab, security_tab = st.tabs(["Configuration", "AI models", "Backups", "Security"])
+    names = ["Configuration", "AI models", "Backups", "Security"]
+    asked = st.session_state.get(SETTINGS_TAB)
+    config_tab, ai_tab, backup_tab, security_tab = st.tabs(names, default=asked if asked in names else None)
     with config_tab:
         _render_configuration(ctx)
     with ai_tab:
@@ -189,22 +199,21 @@ def render_settings(ctx: AppContext) -> None:
 
 
 def _render_menu_choice(ctx: AppContext) -> None:
-    from kdp_autopilot.ui.navigation import short_menu
+    from kdp_autopilot.ui.navigation import all_sections, short_menu
 
     with session_scope(ctx.session_factory) as session:
-        full = ui_prefs.full_menu(session)
+        full = ui_prefs.every_page(session)
     st.markdown("**Appearance**")
     from kdp_autopilot.ui import appearance
     appearance.switch(ctx, key="theme_switch_settings")
     st.caption("Light or dark. Saved for every device you use.")
     st.markdown("**Menu**")
-    shown = ", ".join(s.title for s in short_menu())
-    st.caption(f"Turn this off to show only the pages you use for every book ({shown}); the others then sit "
-               "under “View more” at the bottom of the menu.")
+    st.caption(f"The short menu has {len(short_menu())} entries, and most of them open a list of pages. Turn this "
+               f"on to have all {len(all_sections())} pages in the menu instead.")
     wanted = st.toggle("Always show every page in the menu", value=full, key="settings_full_menu")
     if wanted != full:
         with session_scope(ctx.session_factory) as session:
-            ui_prefs.set_full_menu(session, wanted)
+            ui_prefs.set_every_page(session, wanted)
         st.rerun()
 
 

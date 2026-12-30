@@ -11,21 +11,22 @@ from sqlalchemy.orm import Session
 
 from kdp_autopilot.db.models import UserSetting
 
-FULL_MENU_KEY = "ui.full_menu"
+# v0.32 made the short menu the normal one. The older choice ("ui.full_menu", v0.18) was about a "View more" button
+# that is gone, so it is neither read nor changed: an older version of the app still finds it.
+EVERY_PAGE_KEY = "ui.menu_every_page"
 
 
-def full_menu(session: Session) -> bool:
-    """True when the owner wants every page in the menu, without the "View more" button. On until the owner
-    chooses the short menu (v0.18): a page hidden behind "View more" looked missing."""
-    row = session.scalar(select(UserSetting).where(UserSetting.key == FULL_MENU_KEY))
-    return row is None or row.value == "1"
+def every_page(session: Session) -> bool:
+    """True when the owner chose to have every page in the menu, not the short menu. Off until they choose it."""
+    row = session.scalar(select(UserSetting).where(UserSetting.key == EVERY_PAGE_KEY))
+    return row is not None and row.value == "1"
 
 
-def set_full_menu(session: Session, on: bool) -> None:
-    row = session.scalar(select(UserSetting).where(UserSetting.key == FULL_MENU_KEY))
+def set_every_page(session: Session, on: bool) -> None:
+    row = session.scalar(select(UserSetting).where(UserSetting.key == EVERY_PAGE_KEY))
     value = "1" if on else "0"
     if row is None:
-        session.add(UserSetting(key=FULL_MENU_KEY, value=value))
+        session.add(UserSetting(key=EVERY_PAGE_KEY, value=value))
     elif row.value != value:
         row.value = value
 

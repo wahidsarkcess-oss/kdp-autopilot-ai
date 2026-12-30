@@ -95,6 +95,11 @@ hr { border-color: var(--kdp-line) !important; }
 }
 [data-testid="stSidebar"] [data-testid="stCaptionContainer"] { color: #9FB0CC; }
 
+/* ---- the lists behind the short menu, and the way back to them ------------------------ */
+[class*="st-key-hub_item_"] button { justify-content: flex-start; text-align: left; min-height: 2.9rem; }
+[class*="st-key-hub_item_"] [data-testid="stCaptionContainer"] { padding-left: 0.2rem; }
+.st-key-hub_back [data-testid="stPageLink-NavLink"] { width: fit-content; padding: 0.15rem 0.6rem 0.15rem 0.3rem; }
+
 /* ---- surfaces: metrics, cards, forms, expanders -------------------------------------- */
 [data-testid="stMetric"] {
   background: var(--kdp-surface); border: 1px solid var(--kdp-line); border-radius: 0.95rem;
