@@ -52,18 +52,18 @@ GOOD, MIDDLE, BAD, UNKNOWN = "ok", "warn", "bad", "todo"
 BOOKS, RATINGS, RANKS, NOTE, SORT, FRESHEN, SMALLER, MAKE = (
     "books", "ratings", "ranks", "note", "sort", "freshen", "smaller", "make")
 
-# Factors only the owner can judge: the question to ask, and what the ends of the 1 to 5 scale mean.
-NOTE_QUESTIONS: dict[ScoreFactor, tuple[str, str]] = {
+# Factors only the owner can judge: the question to ask, how to answer it, and what 1 and 5 mean.
+NOTE_QUESTIONS: dict[ScoreFactor, tuple[str, str, str]] = {
     ScoreFactor.CONTENT_GAPS: (
         "What do readers miss in these books?",
-        "Read a few 2 and 3 star reviews on Amazon and say in your own words what people wish the book had. "
-        "1 = nothing is missing, 5 = you could clearly do better."),
+        "Read a few 2 and 3 star reviews on Amazon and say in your own words what people wish the book had.",
+        "1 = nothing is missing, 5 = you could clearly do better"),
     ScoreFactor.PRODUCTION_FEASIBILITY: (
         "Can you make this kind of book well?",
-        "Think of the time, the skill and the pictures it needs. 1 = very hard for you, 5 = easy for you."),
+        "Think of the time, the skill and the pictures it needs.", "1 = very hard for you, 5 = easy for you"),
     ScoreFactor.LONG_TERM_RELEVANCE: (
         "Will people still want this book in two years?",
-        "1 = a short trend, 5 = people always want it."),
+        "Say in a sentence why you think so.", "1 = a short trend, 5 = people always want it"),
 }
 SMALLER_LIST = ("On Amazon, open this list and pick a smaller category inside it, then copy that list. The books "
                 "there often have fewer ratings, which leaves more room for a new one.")
@@ -82,6 +82,7 @@ class NextStep:
     title: str
     how: str
     factor: ScoreFactor | None = None  # for NOTE
+    scale: str = ""  # for NOTE: what 1 and 5 mean
 
 
 @dataclass(frozen=True)
@@ -187,8 +188,8 @@ def _gap_signal(result: OpportunityResult) -> Signal | None:
 # --- what to do next -------------------------------------------------------------------------------------------
 
 def _note_step(factor: ScoreFactor) -> NextStep:
-    question, how = NOTE_QUESTIONS[factor]
-    return NextStep(NOTE, question, how, factor)
+    question, how, scale = NOTE_QUESTIONS[factor]
+    return NextStep(NOTE, question, how, factor, scale)
 
 
 def _needed(result: OpportunityResult, books) -> tuple[list[NextStep], int, BsrStore | None]:
@@ -237,7 +238,7 @@ def _ideas(result: OpportunityResult, books, kind: str) -> list[NextStep]:
     hard = (result.competition_level or _competition_level(result.factor(ScoreFactor.COMPETITION))) == "HIGH"
     if kind == YES:
         out.append(NextStep(MAKE, "Make the book", "Open Create a book, or the page for the kind of book you plan."))
-    elif hard or kind == NO:
+    if hard or kind == NO:
         out.append(NextStep(SMALLER, "Try a smaller category", SMALLER_LIST))
     if result.freshness in (Freshness.AGING, Freshness.STALE):
         out.append(NextStep(FRESHEN, "Paste the list again",

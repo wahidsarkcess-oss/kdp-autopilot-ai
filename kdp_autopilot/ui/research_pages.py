@@ -864,7 +864,8 @@ def _next_steps(ctx: AppContext, niche_id: int, view: niche_verdict.NicheView) -
         for idea in ideas:
             st.markdown(f"- **{idea.title}{'' if idea.title.endswith('?') else '.'}** {idea.how}")
         if any(i.kind == plain.NOTE for i in ideas):
-            st.caption("Add your answers under Your research notes on the Opportunities page.")
+            st.caption("Add your answers, with a rating from 1 (poor) to 5 (excellent), under Your research notes on the "
+                       "Opportunities page.")
         if any(i.kind == plain.MAKE for i in ideas):
             theme.link("create-book", "Open Create a book", icon=":material/auto_stories:")
 
@@ -898,7 +899,7 @@ def _add_here_form(ctx: AppContext, niche_id: int, view: niche_verdict.NicheView
                 key = f"{niche_id}_{step.factor.value}"
                 text = st.text_area(step.title, max_chars=2000, key=f"verdict_note_{key}",
                                     placeholder="One sentence is enough")
-                rating = st.radio("Your rating, 1 (poor) to 5 (excellent)", [1, 2, 3, 4, 5], index=None,
+                rating = st.radio(f"Your rating: {step.scale}", [1, 2, 3, 4, 5], index=None,
                                   horizontal=True, key=f"verdict_rating_{key}")
                 answers[step.factor] = (rating, text)
         if not st.form_submit_button("Save and check again", type="primary", icon=":material/check:"):
