@@ -216,6 +216,7 @@ class ColoringFacts:
     pictures: int = 0  # page books: AI pictures on the pages and the cover
     preset: str = ""  # designed journals: the ready-made journal it started from ("" for every other book)
     look: str = ""  # designed journals: the plants and colors
+    own: object | None = None  # designed journals for the owner's own readers: their words (makers.designed.plans.Preset)
     bleed: bool = False  # the pages are printed to the edge
     ready_made: str = ""  # tracing books: the ready-made book it started from
     large_print: float = 0.0  # puzzle books: the smallest text in points when the made pages are large print, else 0

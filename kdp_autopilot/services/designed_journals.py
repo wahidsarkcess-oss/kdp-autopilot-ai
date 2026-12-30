@@ -17,17 +17,22 @@ from dataclasses import dataclass, replace
 
 from sqlalchemy.orm import Session
 
-from kdp_autopilot.db.models import ColoringBook
-from kdp_autopilot.domain.enums import PaperType
+from kdp_autopilot.ai.base import GenerationRequest
+from kdp_autopilot.coloring.book import FileCheck
+from kdp_autopilot.db.models import ColoringBook, Competitor
+from kdp_autopilot.domain.enums import CheckStatus, PaperType
+from kdp_autopilot.factory.guards import check_text, check_titles
+from kdp_autopilot.factory.parsing import ParseError
 from kdp_autopilot.makers.designed import book as db
 from kdp_autopilot.makers.designed import cover as dc
-from kdp_autopilot.makers.designed import plans
+from kdp_autopilot.makers.designed import own, plans
 from kdp_autopilot.makers.designed.plans import Plan, PlanError, Preset, get_preset
 from kdp_autopilot.makers.designed.themes import THEMES, Theme, get_theme
 from kdp_autopilot.makers.journal_book import SPACING_IN
 from kdp_autopilot.makers.kinds import JOURNAL, get_kind
 from kdp_autopilot.production.cover import CoverDesign
 from kdp_autopilot.production.kdp_specs import KdpSpec
+from kdp_autopilot.quality.reference_lists import BUILTIN_CHARACTERS, BUILTIN_TRADEMARKS
 from kdp_autopilot.services import coloring as cs
 from kdp_autopilot.services.audit import record_audit
 
@@ -42,10 +47,11 @@ class Design:
     preset: Preset
     plan: Plan
     questions: tuple[str, ...] = ()
+    words: own.Words | None = None  # a journal for readers the owner typed in: every word it prints
 
     def to_dict(self) -> dict:
         return {"look": self.theme.key, "ready_made": self.preset.key, "plan": self.plan.to_dict(),
-                "questions": list(self.questions)}
+                "questions": list(self.questions), **({"words": self.words.to_dict()} if self.words else {})}
 
 
 def raw_design(book: ColoringBook) -> dict | None:
@@ -63,8 +69,9 @@ def design_of(book: ColoringBook) -> Design:
     data = raw_design(book)
     if data is None:
         raise cs.ColoringError("This journal has plain pages: it has no design.")
-    return Design(get_theme(data["look"]), get_preset(data["ready_made"]), plans.plan_from(data["plan"]),
-                  tuple(data.get("questions") or ()))
+    words = own.from_dict(data["words"]) if data.get("words") else None
+    return Design(get_theme(data["look"]), own.preset(words) if words else get_preset(data["ready_made"]),
+                  plans.plan_from(data["plan"]), tuple(data.get("questions") or ()), words)
 
 
 def _save(book: ColoringBook, design: Design) -> None:
@@ -106,17 +113,99 @@ def _theme(key: str) -> Theme:
     return THEMES[key]
 
 
+# --------------------------------------------------------------------------------- the owner's own readers
+
+def _brands(session: Session) -> tuple[str, ...]:
+    from kdp_autopilot.services import originality as og  # imported here: only this kind of journal needs it
+
+    return (*BUILTIN_TRADEMARKS, *BUILTIN_CHARACTERS, *og.load_watchlist(session))
+
+
+def _refuse_unsafe(session: Session, words: own.Words) -> None:
+    """The guards every text from Claude goes through: placeholders, remarks, competitors' names and titles."""
+    rows = list(session.query(Competitor.title, Competitor.author))
+    text = "\n".join([words.title, words.subtitle, *words.printed(), words.hook, words.what])
+    found = check_text(text, competitor_authors=sorted({a for _, a in rows if a}))
+    found += check_titles([words.title, f"{words.title} {words.subtitle}"], [t for t, _ in rows if t])
+    if blocking := [f.message for f in found if f.blocking]:
+        raise cs.ColoringError("The answer was refused because it " + "; it ".join(blocking[:4]) + ".")
+
+
+def words_request(session: Session, readers: str, topic: str, shape: str, title_idea: str = "") -> GenerationRequest:
+    """The prompt the owner copies into Claude."""
+    titles = tuple(t for (t,) in session.query(Competitor.title) if t)
+    try:
+        return own.prompt(readers, topic, shape, title_idea=title_idea, avoid_titles=titles)
+    except ParseError as exc:
+        raise cs.ColoringError(str(exc)) from None
+
+
+def general_words(readers: str, topic: str, shape: str = own.LOG) -> own.Words:
+    """The app's own words for any readers, without Claude."""
+    try:
+        return own.general(readers, topic, shape)
+    except ParseError as exc:
+        raise cs.ColoringError(str(exc)) from None
+
+
+def read_words(session: Session, answer: str, readers: str, topic: str, shape: str = own.LOG) -> own.Result:
+    """Claude's answer, checked. Nothing is stored; what was left out is listed for the owner."""
+    try:
+        result = own.parse(answer, readers, topic, shape, brands=_brands(session))
+    except ParseError as exc:
+        raise cs.ColoringError(str(exc)) from None
+    _refuse_unsafe(session, result.words)
+    return result
+
+
+def set_words(session: Session, book: ColoringBook, words: own.Words, *, actor: str = cs.OWNER) -> None:
+    """New words for the pages (from Claude's answer). The title, the look and a page plan the owner changed stay."""
+    design = design_of(book)
+    if design.words is None:
+        raise cs.ColoringError("A ready-made journal keeps its own words. Add your own weekly questions instead.")
+    ready = own.preset(words)
+    plan = ready.plan if design.plan == design.preset.plan else design.plan
+    _change(session, book, replace(design, words=words, preset=ready, plan=plan), "words_changed", actor,
+            {"source": words.source, "questions": len(words.questions)})
+
+
+def edit_words(session: Session, book: ColoringBook, values: dict, *, actor: str = cs.OWNER) -> None:
+    """The owner's own changes to the printed words."""
+    design = design_of(book)
+    if design.words is None:
+        raise cs.ColoringError("A ready-made journal keeps its own words.")
+    try:
+        words = own.edited(design.words, values, brands=_brands(session))
+    except ParseError as exc:
+        raise cs.ColoringError(str(exc)) from None
+    set_words(session, book, words, actor=actor)
+
+
+def word_checks(session: Session, book: ColoringBook) -> list[FileCheck]:
+    """For the file checks: the words of an own journal, read again. Nothing for a ready-made one."""
+    words = design_of(book).words
+    if words is None:
+        return []
+    found = own.problems(words, _brands(session))
+    return [FileCheck("Words on the pages", CheckStatus.FAIL if found else CheckStatus.PASS,
+                      "; ".join(found[:5]) if found else
+                      f"{len(words.questions)} questions and every heading were checked for quotations, brand names, health "
+                      "promises and letters the fonts don't have. The app can't judge whether they are good: read them.")]
+
+
+# --------------------------------------------------------------------------------- making and changing
+
 def create(session: Session, *, preset: str, title: str, author: str, subtitle: str | None = None,
-           look: str | None = None, plan: dict | Plan | None = None, questions=None, level: str | None = None,
+           words: own.Words | None = None, look: str | None = None, plan: dict | Plan | None = None, questions=None, level: str | None = None,
            trim_key: str | None = None, paper: PaperType = PaperType.STANDARD_COLOR_WHITE, actor: str = cs.OWNER,
            rng: random.Random | None = None) -> ColoringBook:
-    """A new designed journal from a ready-made one."""
+    """A new designed journal from a ready-made one, or (``words``) for readers the owner typed in."""
     info = get_kind(JOURNAL)
     try:
-        ready = get_preset(preset)
+        ready = own.preset(words) if words else get_preset(preset)
     except ValueError as exc:
         raise cs.ColoringError(str(exc)) from None
-    design = Design(_theme(look or ready.theme), ready, _plan(plan or ready.plan), clean_questions(questions))
+    design = Design(_theme(look or ready.theme), ready, _plan(plan or ready.plan), clean_questions(questions), words)
     level, trim_key = level or info.default_level, trim_key or info.trims[0]
     cs._check_choices(cs.load_spec(session), styles=tuple(plans.PAGES)[:1], level=level, trim_key=trim_key,
                       paper=paper, kind=JOURNAL, designed=True)
@@ -194,10 +283,11 @@ def cover_words(book: ColoringBook) -> CoverDesign:
 def default_back_text(book: ColoringBook) -> str:
     """Two short paragraphs for the back cover, from what is inside."""
     design = design_of(book)
-    parts = contents_words(cs.styles_of(book))
+    parts = contents_words(cs.styles_of(book), design.preset)
     months = design.plan.months
     span = f"{months} undated month{'s' if months > 1 else ''}"
-    return (f"{BACK_HOOKS[design.preset.key]}\n"
+    hook = (design.words.back or design.words.hook) if design.words else BACK_HOOKS[design.preset.key]
+    return (f"{hook}\n"
             f"Inside: {span}, with {cs._join(parts[:6])}.\n"
             "Start on any day. Skip as many as you like.")
 
@@ -212,13 +302,13 @@ BACK_HOOKS = {
 }
 
 
-def contents_words(styles) -> list[str]:
+def contents_words(styles, preset: Preset | None = None) -> list[str]:
     """What is inside in plain words, the pages that come most often first."""
-    order = ("shift_log", "baby_day", "care_day", "health_day", "daily_page", "weekly_reflection", "weekly_checkin",
+    order = ("own_day", "shift_log", "baby_day", "care_day", "health_day", "daily_page", "weekly_reflection", "weekly_checkin",
              "week_plan", "month_overview", "habit_tracker", "mood_tracker", "skills_log", "placement", "visit_notes",
-             "month_review", "photo_page", "milestones", "self_care", "letter", "contacts", "measurements",
-             "notes_dots", "notes_lined")
-    return [plans.PAGES[s][1] for s in order if s in styles]
+             "month_review", "photo_page", "own_table", "milestones", "self_care", "letter", "contacts",
+             "measurements", "notes_dots", "notes_lined")
+    return [plans.page_words(s, preset) for s in order if s in styles]
 
 
 def page_png(spec: KdpSpec, book: ColoringBook, page: int, width_px: int = 420) -> bytes:

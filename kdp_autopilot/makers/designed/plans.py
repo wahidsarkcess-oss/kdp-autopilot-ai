@@ -37,6 +37,8 @@ PAGES: dict[str, tuple[str, str, str]] = {
     "self_care": ("Self-care list", "a self-care list", "back"),
     "letter": ("Letter to myself", "a letter to myself", "back"),
     "measurements": ("My own numbers (optional)", "a page for your own numbers", "back"),
+    "own_day": ("Your own log page", "log pages", "day"),  # v0.35: its words come from the journal (makers.designed.own)
+    "own_table": ("Your own table", "record pages", "back"),
     "notes_lined": ("Notes, lined", "lined notes pages", "back"),
     "notes_dots": ("Notes, dot grid", "dot grid notes pages", "back"),
 }
@@ -47,12 +49,14 @@ SLOTS = (("front", "At the front, once"), ("month_start", "At the start of every
          ("month_end", "At the end of every month"), ("back", "At the back, once"))
 SLOT_KEYS = tuple(k for k, _ in SLOTS)
 SLOT_PAGES = {
-    "front": ("welcome", "about_me", "placement", "contacts", "milestones", "skills_log", "self_care", "photo_page"),
+    "front": ("welcome", "about_me", "placement", "contacts", "milestones", "skills_log", "self_care", "photo_page",
+              "own_table"),
     "month_start": ("month_overview", "habit_tracker", "mood_tracker", "placement", "skills_log", "visit_notes"),
     "week": ("week_plan", "weekly_checkin", "weekly_reflection", "visit_notes"),
-    "month_end": ("month_review", "photo_page", "visit_notes", "skills_log", "self_care", "letter", "measurements"),
+    "month_end": ("month_review", "photo_page", "visit_notes", "skills_log", "self_care", "letter", "measurements",
+                  "own_table"),
     "back": ("letter", "self_care", "contacts", "milestones", "skills_log", "visit_notes", "photo_page",
-             "measurements"),
+             "measurements", "own_table"),
 }
 MAX_MONTHS, MAX_WEEKS, MAX_DAYS, MAX_NOTES = 12, 5, 7, 60
 
@@ -153,18 +157,24 @@ def expand(plan: Plan, preset: "Preset", own_questions: tuple[str, ...] = ()) ->
 
 
 def week_questions(preset: "Preset", week: int, own: tuple[str, ...] = ()) -> tuple[str, ...]:
-    """Three questions for a week: two for these readers and one for everyone. The owner's own come first."""
+    """Three questions for a week: two for these readers and one for everyone. The owner's own come first. With 36 or
+    more questions for these readers (a journal Claude wrote the words for) all three are theirs."""
     i = week - 1
     readers = preset.questions
-    picked = [readers[(2 * i) % len(readers)], readers[(2 * i + 1) % len(readers)], EVERYONE[i % len(EVERYONE)]]
+    if len(readers) >= ALL_THEIRS:
+        picked = [readers[(3 * i + k) % len(readers)] for k in range(3)]
+    else:
+        picked = [readers[(2 * i) % len(readers)], readers[(2 * i + 1) % len(readers)], EVERYONE[i % len(EVERYONE)]]
     if own:
         picked = [own[i % len(own)], *picked[:2]]
     return tuple(picked)
 
 
 def weeks_before_repeat(preset: "Preset") -> int:
-    return len(preset.questions) // 2
+    return len(preset.questions) // (3 if len(preset.questions) >= ALL_THEIRS else 2)
 
+
+ALL_THEIRS = 36
 
 EVERYONE = (
     "What gave me energy this week?",
@@ -454,7 +464,9 @@ PRESETS: dict[str, Preset] = {p.key: p for p in (
         "to a professional."),
 )}
 PRESET_LABELS = {k: p.label for k, p in PRESETS.items()}
-DEFAULT_PRESET = "new_nurse"
+# The order they are offered in. The one for the most people comes first.
+OFFERED = ("self_care", "new_mother", "caregiver", "health_log", "new_nurse")
+DEFAULT_PRESET = OFFERED[0]
 
 
 def get_preset(key: str | None) -> Preset:
@@ -476,6 +488,16 @@ def preset_for(*texts: str | None) -> Preset | None:
         if hits > score:
             best, score = preset, hits
     return best
+
+
+def page_words(page: str, preset: Preset | None = None) -> str:
+    """What a page is called in a sentence about the book; a journal with its own words names its own pages."""
+    own = preset.texts.get("day") if preset else None
+    if own is not None and page == "own_day":
+        return own.day_many
+    if own is not None and page == "own_table":
+        return f"{own.table_title.lower()} pages"
+    return PAGES[page][1]
 
 
 def without(plan: Plan, page: str) -> Plan:

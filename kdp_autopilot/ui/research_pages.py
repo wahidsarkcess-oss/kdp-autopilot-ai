@@ -146,12 +146,12 @@ def _niche_picker(ctx: AppContext, key: str, *, allow_all: bool = False) -> int 
 def _create_niche_form(ctx: AppContext, *, expanded: bool) -> None:
     with st.expander("Create a niche", expanded=expanded, icon=":material/add:"):
         with st.form("create_niche", clear_on_submit=True):
-            name = st.text_input("Niche name", max_chars=200, placeholder="e.g. NCLEX practice workbooks")
+            name = st.text_input("Niche name", max_chars=200, placeholder="e.g. Bass fishing log books")
             c1, c2 = st.columns(2)
             store = c1.selectbox("Amazon store", MARKETPLACE_OPTIONS, format_func=_store_label,
                                  help="The Amazon site you research this niche on. Prices are kept in its currency.")
             category_name = c2.text_input("Amazon category (optional)", max_chars=300,
-                                          placeholder="e.g. Books > Medical Books > Nursing")
+                                          placeholder="e.g. Books > Sports & Outdoors > Fishing")
             st.caption("Your planned book (optional, used to sort competitors into direct, related, indirect "
                        "and unrelated; you can add it later)")
             c3, c4, c5 = st.columns(3)

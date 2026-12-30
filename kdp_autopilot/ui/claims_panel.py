@@ -46,7 +46,7 @@ def render_claims(ctx: AppContext, project_id: str, version_id: int) -> None:
                "decides whether one is true: you open a trusted source, confirm it says this, and record where. "
                "Health, medical, research and science claims (and every figure in clinical material) must be "
                "verified with a checked source before the book can be approved. A citation in the text is not proof.")
-    wanted = st.toggle("This book has clinical or health material (nursing, medicine, first aid, nutrition)",
+    wanted = st.toggle("This book has clinical or health material (medicine, first aid, nutrition, nursing)",
                        value=clinical, key=f"claims_clinical_{project_id}",
                        help="Then every figure in it must be verified too, not only health and research statements.")
     if wanted != clinical:

@@ -29,8 +29,9 @@ def feasibility_hints(product_type: str | None, subject: str | None) -> list[str
         return ["The app's Puzzle book maker makes word searches (with your own word lists), sudoku and mazes"]
     if kind in ("journal", "planner"):
         ready = preset_for(product_type, subject)
-        more = (f". It has a ready-made designed journal for these readers: {ready.label.lower()}" if ready else
-                ", and designed journals for nurses, new mothers, caregivers, long-term conditions and self-care")
+        more = ", and designed journals, log books and planners for any readers you type in"
+        if ready:
+            more += f". It also has a ready-made one for these readers: {ready.label.lower()}"
         return ["The app's Journal and planner maker makes lined, dotted, grid, daily and weekly pages" + more]
     if kind == "sketchbook":
         return ["Blank pages can come from the Journal and planner maker; the app does not teach or draw art"]
