@@ -179,7 +179,7 @@ class Spotlight:
 
 
 def spotlight(session: Session, limit: int = 3) -> list[Spotlight]:
-    """Scored niches, best first. Factors that could not be evaluated stay None."""
+    """Scored niches, a yes first, then by score. Factors that could not be evaluated stay None."""
     out = []
     for niche in session.scalars(select(Niche)):
         row = latest_score(session, niche.id)
@@ -187,13 +187,12 @@ def spotlight(session: Session, limit: int = 3) -> list[Spotlight]:
             continue
         result = load_result(row)
         factors = {f.factor: f.score for f in result.factors}
-        out.append(Spotlight(niche.id, niche.name, result.overall_score,
-                             plain.short(result.recommendation),
-                             CONFIDENCE_LABELS.get(result.confidence, result.confidence.value),
-                             factors.get(ScoreFactor.READER_DEMAND), factors.get(ScoreFactor.COMPETITION),
-                             result.competitor_count))
-    out.sort(key=lambda s: (s.score is None, -(s.score or 0)))
-    return out[:limit]
+        out.append((result.rank_key, Spotlight(
+            niche.id, niche.name, result.overall_score, plain.short_result(result),
+            CONFIDENCE_LABELS.get(result.confidence, result.confidence.value), factors.get(ScoreFactor.READER_DEMAND),
+            factors.get(ScoreFactor.COMPETITION), result.competitor_count)))
+    out.sort(key=lambda pair: pair[0])
+    return [spot for _, spot in out[:limit]]
 
 
 # --- AI assistant panel ----------------------------------------------------------------------------------------

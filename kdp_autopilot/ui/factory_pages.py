@@ -214,7 +214,7 @@ def _start_project(ctx: AppContext) -> None:
 
         def label(c) -> str:
             if c.eligible:
-                return f"{c.name} · {c.overall:.0f}/100 · {c.recommendation.value.replace('_', ' ')}"
+                return f"{c.name} · {c.overall:.0f}/100 · {c.verdict}"
             return f"{c.name} · no market score yet"
 
         names = {c.niche_id: label(c) for c in choices}

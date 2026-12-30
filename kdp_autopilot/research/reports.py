@@ -17,7 +17,7 @@ from typing import Any
 from kdp_autopilot.files import sanitize_filename, spreadsheet_safe
 from kdp_autopilot.research.marketplaces import format_money
 from kdp_autopilot.research.scoring import DISCLAIMER, OpportunityResult
-from kdp_autopilot.research.verdict import short
+from kdp_autopilot.research.verdict import short_result
 
 
 @dataclass(frozen=True)
@@ -114,7 +114,7 @@ def render_markdown(data: NicheReportData) -> str:
         headline = (f"**{score.overall_score:.1f} / 100**" if score.overall_score is not None
                     else "**INSUFFICIENT_DATA** (no overall score)")
         lines += [
-            f"- Verdict: {short(score.recommendation)}",
+            f"- Verdict: {short_result(score)}",
             f"- Result: {headline}",
             f"- Recommendation: {score.recommendation.value}",
             f"- Confidence: {score.confidence.value}",

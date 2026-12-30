@@ -49,7 +49,8 @@ required. Otherwise the score is withheld and the UI gives the reason.
 To budget-filter recommendations, open **Opportunities**, set a category filter and enable **Filter by budget**.
 Enter an estimated startup cost for each niche in Market Scanner's category/settings panel or when creating a
 niche. The estimate is owner-entered; niches with no saved opportunity score or no cost estimate under a budget
-filter are omitted. Returned niches are sorted by their saved opportunity score, with the saved score rationale.
+filter are omitted. Returned niches are sorted by their saved opportunity score, with the saved score rationale. A
+niche with a yes comes before one whose yes is held back because competition is hard.
 
 ## Royalty and target-price calculator
 

@@ -3,6 +3,25 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.35.0: no yes for a niche where competition is hard
+
+- **What was wrong.** Competition is a fifth of the score, so keen readers and good prices could
+  carry a very crowded niche past 70. The scanner then said yes to a list whose books have
+  thousands of ratings each.
+- **What happens now.** Such a niche gets *Maybe. Competition is too hard for a yes*, with the
+  reason and what would change it. In lists it reads *Maybe, hard competition*.
+- **When competition counts as hard.** From about 1,000 ratings for the typical (median) book.
+  That is the same line the *Competition: hard* message already used. Below it nothing changes,
+  so a small niche can still get a yes.
+- **Told earlier.** A pasted list that is hard already says that the best it can get is a maybe,
+  before you look up any Best Sellers Ranks for it.
+- **The same everywhere.** Market Scanner, Opportunities, Research a niche, the Research
+  Dashboard, Home, Create a book, Book Factory and the reports show the same verdict. Lists of
+  niches put every yes above a held-back one, even when its score is lower.
+- **Saved niches.** Their scores stay as they are, and verdicts saved earlier are read with the
+  new rule. You can still make a book in any niche.
+- The scoring sums and weights are unchanged. No database change, no new package, no cost.
+
 ## v0.34.0: back cover text and your own journal questions are no longer lost before you save them
 
 - **The same loss as on the listing page, on seven more pages.** Coloring book, Puzzle book,

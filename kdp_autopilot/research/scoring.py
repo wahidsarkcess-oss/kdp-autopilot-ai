@@ -17,6 +17,12 @@ The result is INSUFFICIENT_DATA (with no overall score) when:
 * estimated reader demand cannot be scored, or
 * the scored factors cover less than ``MIN_WEIGHT_COVERAGE`` of the weight.
 
+PURSUE needs an overall score of ``YES_SCORE``, enough confidence and
+competition that is not hard. Competition is only one of seven factors, so
+without that last rule a niche whose books have thousands of ratings each
+could still be recommended. Scores saved before the rule are read with it too;
+the saved numbers never change.
+
 Every number here is an internal decision-support estimate. Best Sellers
 Rank is used only as a relative demand signal; no sales figures are
 calculated or implied. The score bands are documented heuristics, kept in
@@ -61,6 +67,8 @@ OPEN_DIRECT_SHARE = 0.25
 CONCENTRATION_ADJUST = 5.0
 # Competition score bands for the plain competition level (higher score = easier).
 COMPETITION_LEVELS: tuple[tuple[float, str], ...] = ((65, "LOW"), (40, "MEDIUM"))
+YES_SCORE = 70.0  # the overall score a PURSUE needs
+HELD_BACK_REASON = "The score is high enough for a yes, but competition is hard, so the verdict stays at maybe"
 
 DISCLAIMER = (
     "Internal decision-support estimate based only on the evidence recorded in this app. "
@@ -78,6 +86,8 @@ REVIEW_BANDS: tuple[tuple[int, float], ...] = (
     (50, 95), (150, 80), (400, 65), (1_000, 45), (3_000, 25),
 )
 REVIEW_FLOOR = 10.0
+# From this typical (median) number of ratings on, competition is hard.
+HARD_RATINGS = max(bound for bound, score in REVIEW_BANDS if score >= COMPETITION_LEVELS[-1][0])
 WEAK_RATING = 4.0  # competitors rated below this suggest unmet reader needs
 # (minimum price in cents, score)
 EBOOK_PRICE_BANDS: tuple[tuple[int, float], ...] = ((999, 90), (699, 75), (499, 60), (299, 45))
@@ -171,6 +181,22 @@ class OpportunityResult:
         return next(f for f in self.factors if f.factor == factor)
 
     @property
+    def competition_is_hard(self) -> bool:
+        """Hard competition stands in the way of a yes, unless the owner gave the factor no weight at all."""
+        factor = self.factor(ScoreFactor.COMPETITION)
+        return factor.weight > 0 and (self.competition_level or _competition_level(factor)) == "HIGH"
+
+    @property
+    def held_back(self) -> bool:
+        """The score would be enough for a yes, but competition is hard."""
+        return self.overall_score is not None and self.overall_score >= YES_SCORE and self.competition_is_hard
+
+    @property
+    def rank_key(self) -> tuple[bool, bool, float]:
+        """Sorts niches best first: a yes before any other verdict, then by score, unscored ones last."""
+        return (self.overall_score is None, self.recommendation != Recommendation.PURSUE, -(self.overall_score or 0))
+
+    @property
     def competition_difficulty_score(self) -> float | None:
         """0..100 where higher means harder; withheld when fewer than N competitors have data."""
         if self.competitor_count < MIN_COMPETITORS:
@@ -208,7 +234,7 @@ class OpportunityResult:
         def when(v):
             return datetime.fromisoformat(v) if v else None
 
-        return cls(
+        return _hold_back(cls(
             status=ScoreStatus(data["status"]),
             overall_score=data["overall_score"],
             confidence=Confidence(data["confidence"]),
@@ -230,7 +256,17 @@ class OpportunityResult:
             market_relevance=data.get("market_relevance"),
             direct_share=data.get("direct_share"),
             scored_books=data.get("scored_books"),
-        )
+        ))
+
+
+def _hold_back(result: OpportunityResult) -> OpportunityResult:
+    """No yes while competition is hard. Also applied when a saved result is read, so every page agrees."""
+    if result.held_back:
+        if result.recommendation == Recommendation.PURSUE:
+            result.recommendation = Recommendation.INVESTIGATE_FURTHER
+        if HELD_BACK_REASON not in result.reasons:
+            result.reasons.insert(1, HELD_BACK_REASON)
+    return result
 
 
 def _jsonable(value: Any) -> Any:
@@ -708,7 +744,7 @@ def score_opportunity(
     confidence = _confidence(coverage, len(competing), freshness)
     if relevance is not None and relevance < LOW_MARKET_RELEVANCE and confidence != Confidence.LOW:
         confidence = Confidence.MEDIUM if confidence == Confidence.HIGH else Confidence.LOW
-    if overall >= 70 and confidence != Confidence.LOW:
+    if overall >= YES_SCORE and confidence != Confidence.LOW:
         rec = Recommendation.PURSUE
     elif overall >= 50:
         rec = Recommendation.INVESTIGATE_FURTHER
@@ -728,16 +764,16 @@ def score_opportunity(
     if extras["competition_level"]:
         reasons.append(f"Competition level: {extras['competition_level'].lower()}")
     reasons.extend(notes_on_list)
-    if overall >= 70 and confidence == Confidence.LOW:
+    if overall >= YES_SCORE and confidence == Confidence.LOW:
         reasons.append("The score is high but confidence is low, so check the evidence before committing")
     if freshness == Freshness.STALE:
         reasons.append(f"Newest evidence is {age} days old; refresh the research")
     elif freshness == Freshness.AGING:
         reasons.append(f"Newest evidence is {age} days old")
 
-    return OpportunityResult(
+    return _hold_back(OpportunityResult(
         status=ScoreStatus.SCORED, overall_score=overall, confidence=confidence, recommendation=rec,
         reasons=reasons, factors=factors, missing_information=missing, freshness=freshness,
         newest_evidence_at=newest, oldest_evidence_at=oldest, newest_age_days=age, weight_coverage=coverage,
         competitor_count=len(comps), scored_at=now, **extras,
-    )
+    ))

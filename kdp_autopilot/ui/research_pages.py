@@ -21,7 +21,6 @@ from kdp_autopilot.domain.enums import (
     SCORE_FACTOR_LABELS,
     BookFormat,
     BsrStore,
-    Recommendation,
     ScoreFactor,
     ScoreStatus,
     SourceType,
@@ -800,15 +799,16 @@ def _overview(ctx: AppContext) -> None:
         rows = []
         for niche in research.list_niches(session):
             latest = opportunities.latest_score(session, niche.id)
-            rows.append({
+            result = opportunities.load_result(latest) if latest else None
+            rows.append((result, {
                 "Niche": niche.name,
-                "Verdict": plain.short(latest.recommendation if latest else None),
-                "Score": latest.overall_score if latest else None,
-                "Scored": latest.scored_at.strftime("%Y-%m-%d") if latest else None,
-            })
+                "Verdict": plain.short_result(result),
+                "Score": result.overall_score if result else None,
+                "Scored": result.scored_at.strftime("%Y-%m-%d") if result else None,
+            }))
     if rows:
-        rows.sort(key=lambda r: (r["Score"] is None, -(r["Score"] or 0)))
-        st.dataframe(rows, hide_index=True, width="stretch")
+        rows.sort(key=lambda r: (r[0] is None, r[0].rank_key if r[0] else ()))
+        st.dataframe([row for _, row in rows], hide_index=True, width="stretch")
 
 
 VERDICT_MARKS = {plain.YES: "✓", plain.MAYBE: "?", plain.NO: "✕", plain.WAIT: "…"}
@@ -851,8 +851,9 @@ def _next_steps(ctx: AppContext, niche_id: int, view: niche_verdict.NicheView) -
     if verdict.needed:
         smaller = next((i for i in verdict.ideas if i.kind == plain.SMALLER), None)
         if smaller is not None:
-            st.info(f"This list already looks hard to break into. **{smaller.title}** before you spend time on the "
-                    f"steps below. {smaller.how}")
+            st.info("This list already looks hard to break into"
+                    + (", so the best it can get is a maybe" if verdict.hard else "")
+                    + f". **{smaller.title}** before you spend time on the steps below. {smaller.how}")
         st.markdown("**Add this to get a verdict**")
         for i, step in enumerate(verdict.needed, 1):
             st.markdown(f"{i}. **{step.title}.** {step.how}" if not step.title.endswith("?")
@@ -940,7 +941,8 @@ def _result_numbers(ctx: AppContext, result: OpportunityResult) -> None:
     with st.expander("The numbers behind this", icon=":material/calculate:"):
         c1, c2, c3, c4 = st.columns(4)
         c1.metric("Opportunity score", "Not scored yet" if result.overall_score is None
-                  else f"{result.overall_score:.1f} / 100", help="Higher is better. 70 or more is a yes.")
+                  else f"{result.overall_score:.1f} / 100",
+                  help="Higher is better. 70 or more is a yes, unless competition is hard.")
         c2.metric("Confidence", result.confidence.value.title())
         c3.metric("Age of the numbers", result.freshness.value.title(),
                   help=None if result.newest_age_days is None else f"The newest are {result.newest_age_days} days old")
@@ -1013,7 +1015,7 @@ def _recommendations_panel(ctx: AppContext) -> None:
     st.dataframe([{"Rank": i, "Niche": row.name, "Category": row.category,
                    "Score": round(row.score, 1), "Confidence": row.confidence, "Freshness": row.freshness,
                    "Startup estimate": None if row.startup_cost_cents is None else f"${row.startup_cost_cents / 100:,.2f}",
-                   "Verdict": plain.short(Recommendation(row.recommendation))} for i, row in enumerate(ranked, 1)],
+                   "Verdict": row.verdict} for i, row in enumerate(ranked, 1)],
                  hide_index=True, width="stretch")
     with st.expander("Recommendation rationale"):
         for row in ranked:
@@ -1098,7 +1100,8 @@ def _weights_editor(ctx: AppContext) -> None:
 def _history(ctx: AppContext, niche_id: int) -> None:
     with session_scope(ctx.session_factory) as session:
         rows = [
-            {"Scored": h.scored_at.strftime("%Y-%m-%d %H:%M"), "Verdict": plain.short(h.recommendation), "Score": h.overall_score,
+            {"Scored": h.scored_at.strftime("%Y-%m-%d %H:%M"),
+             "Verdict": plain.short_result(opportunities.load_result(h)), "Score": h.overall_score,
              "Confidence": h.confidence.value.title(),
              "Competitors": h.competitor_count, "Weight scored": f"{h.weight_coverage:.0%}"}
             for h in opportunities.score_history(session, niche_id)
