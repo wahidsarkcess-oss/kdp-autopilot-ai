@@ -24,7 +24,7 @@ from kdp_autopilot.services import studio as sd
 from kdp_autopilot.services.ai_settings import OllamaOptions, save_ollama_options
 from kdp_autopilot.services.bootstrap import bootstrap
 from kdp_autopilot.ui import appearance, theme
-from kdp_autopilot.ui.navigation import GROUPS, all_sections
+from kdp_autopilot.ui.navigation import GROUPS, all_sections, page_keys
 from tests.book_data import seed_scored_niche
 from tests.kdp_flow import ready_book
 from tests.test_home import _book
@@ -90,8 +90,8 @@ def test_switch_script_writes_streamlits_own_theme_keys():
     # never a reload loop: one reload per choice in a row, the mark cleared once the browser shows it
     assert "ss.getItem(mark)!==want" in body and "ss.setItem(mark,want)" in body and "ss.removeItem(mark)" in body
     assert "if(false)" in appearance.script("light", False) and '"\\"Light\\""' in appearance.script("light", False)
-    for section in all_sections():
-        assert f'"{section.key}"' in body  # every page address gets the choice
+    for key in page_keys():
+        assert f'"{key}"' in body  # every page address gets the choice
     with pytest.raises(ValueError):
         appearance.script("x</script><script>alert(1)", True)
 
@@ -142,12 +142,12 @@ def test_light_and_dark_switch_stays_in_the_menu_and_settings(env, monkeypatch):
 # --- menu --------------------------------------------------------------------------------------------------------
 
 def test_menu_groups_follow_the_brief_with_settings_and_help_last():
-    assert GROUPS == ("Workspace", "Publishing", "Research", "Production", "Trust & Quality", "Account & help")
+    assert GROUPS == ("", "Make a book", "Publish and sell", "Research", "Edit and check", "Settings, backups, help")
     sections = all_sections()
     assert {s.group for s in sections} <= set(GROUPS)
-    titles = [s.title for s in sections if s.group == "Account & help"]
+    titles = [s.title for s in sections if s.group == "Settings, backups, help"]
     assert titles[:2] == ["Settings", "Help"]
-    trust = [s.key for s in sections if s.group == "Trust & Quality"]
+    trust = [s.key for s in sections if s.group == "Edit and check"]
     assert "originality-guard" in trust and "quality-control" in trust
 
 

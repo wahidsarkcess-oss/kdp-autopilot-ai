@@ -3,6 +3,21 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.32.0: a short menu
+
+- **Seven entries instead of 27 pages under six headings.** *Home* and *My books* open
+  straight away. *Make a book*, *Publish and sell*, *Research*, *Edit and check* and
+  *Settings, backups, help* each open a short list of pages, with one plain line on what
+  each page is for.
+- **No page is gone or renamed.** Links between pages and saved addresses still work, and
+  an arrow at the top of a page goes back to its list.
+- **Backups is easy to find.** It has its own button under *Settings, backups, help*, which
+  opens Settings on the Backups tab.
+- **Prefer the long menu?** Turn on *Always show every page in the menu* in Settings.
+- The "View more" button is gone, and so is the older choice that went with it.
+- Needs Streamlit 1.55 or newer (free, as before). No database change: your books and
+  settings are as you left them.
+
 ## v0.31.0: one plain verdict on a niche
 
 - **One verdict instead of a wall of numbers.** After you paste a best-seller list, the app

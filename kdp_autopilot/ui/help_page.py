@@ -59,7 +59,7 @@ def render_help(ctx: AppContext) -> None:
 
     st.subheader("Every page")
     for group, sections in menu().items():
-        with st.expander(group, icon=":material/folder_open:"):
+        with st.expander(group or "Home and My books", icon=":material/folder_open:"):
             for section in sections:
                 st.markdown(f"{section.icon} **{section.title}**: {section.summary}")
                 theme.link(section.key, f"Open {section.title}")
@@ -70,8 +70,9 @@ def render_help(ctx: AppContext) -> None:
     st.subheader("Appearance and menu")
     st.markdown("- **Light or dark:** use the switch at the top of the menu on the left, or in Settings. Your "
                 "choice is saved for every device.\n"
-                "- **Menu:** every heading in the menu can be folded. On a phone, the menu opens with the button at "
-                "the top left. Settings can shorten the menu to the pages you use most.")
+                "- **Menu:** on a phone, the menu opens with the button at the top left. Home and My books open "
+                "straight away; every other entry opens a short list of pages, and the arrow at the top of a page "
+                "takes you back to that list. Settings can put every page in the menu instead.")
 
     st.subheader("Your data")
     where = ("Your books are saved in the app's database and, online, copied to your private GitHub data "

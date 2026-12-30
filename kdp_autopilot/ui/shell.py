@@ -14,13 +14,13 @@ from kdp_autopilot.db.migrations import MigrationError
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.services import ui_prefs
 from kdp_autopilot.services.bootstrap import AppContext, bootstrap
-from kdp_autopilot.ui import (ad_automation_page, analytics_pages, appearance, help_page, coloring_page,
+from kdp_autopilot.ui import (ad_automation_page, analytics_pages, appearance, help_page, hub_page, coloring_page,
                               create_book_page, dashboard_pages, device_cookie, factory_pages, kdp_pages,
                               keyword_page, library_page, login, maker_pages, pages, pricing_page,
                               production_pages, quality_pages, research_flow_page,
                               research_pages,
                               theme, tracing_page, why_book_page)
-from kdp_autopilot.ui.navigation import SHORT_MENU, Section, all_sections, menu
+from kdp_autopilot.ui.navigation import HUBS, Hub, Section, all_sections, hub_of, menu, short_menu
 
 
 @st.cache_resource(show_spinner="Starting KDP Autopilot AI…")
@@ -28,7 +28,7 @@ def _get_context() -> AppContext:
     return bootstrap()
 
 
-def _page_for(section: Section, ctx: AppContext) -> st.Page:
+def _page_for(section: Section, ctx: AppContext, *, visible: bool = True) -> st.Page:
     renderers = {
         "create-book": create_book_page.render_create_book,
         "coloring-book": coloring_page.render_coloring_book,
@@ -68,7 +68,13 @@ def _page_for(section: Section, ctx: AppContext) -> st.Page:
         icon=section.icon,
         url_path=section.key,
         default=section.key == "dashboard",
+        visibility="visible" if visible else "hidden",
     )
+
+
+def _page_for_hub(hub: Hub, *, visible: bool) -> st.Page:
+    return st.Page(partial(hub_page.render_hub, hub), title=hub.title, icon=hub.icon, url_path=hub.key,
+                   visibility="visible" if visible else "hidden")
 
 
 def run() -> None:
@@ -99,10 +105,24 @@ def run() -> None:
         appearance.switch(ctx, key="theme_switch_sidebar")
     login.sidebar_account(ctx)
 
-    built = {s.key: _page_for(s, ctx) for s in all_sections()}
-    st.session_state["_nav_pages"] = built  # lets a page link to another page of the menu
-    navigation = {group: [built[s.key] for s in sections] for group, sections in menu().items()}
     with session_scope(ctx.session_factory) as session:
-        full = ui_prefs.full_menu(session)
-    # The short menu shows the first SHORT_MENU pages, then Streamlit's "View more" button.
-    st.navigation(navigation, expanded=True if full else SHORT_MENU).run()
+        full = ui_prefs.every_page(session)
+    # Every page is always registered, so links and saved addresses work whichever menu is shown; the menu itself
+    # leaves out the hidden ones.
+    in_menu = {s.key for s in (all_sections() if full else short_menu())}
+    built = {s.key: _page_for(s, ctx, visible=s.key in in_menu) for s in all_sections()}
+    built.update({h.key: _page_for_hub(h, visible=h.key in in_menu) for h in HUBS})
+    st.session_state["_nav_pages"] = built  # lets a page link to another page of the app
+    if full:
+        navigation = {group: [built[s.key] for s in sections] for group, sections in menu().items()}
+        navigation[""] += [built[h.key] for h in HUBS]
+    else:
+        first = [built[item.key] for item in short_menu()]
+        navigation = first + [page for key, page in built.items() if key not in in_menu]
+    page = st.navigation(navigation, expanded=True)
+    if page.url_path != "settings":
+        st.session_state.pop(hub_page.SETTINGS_TAB, None)  # "Backups" was asked for one visit only
+    if not full and (hub := hub_of(page.url_path)):
+        with st.container(key="hub_back"):  # the way back to the list this page is on
+            st.page_link(built[hub.key], label=hub.title, icon=":material/arrow_back:")
+    page.run()

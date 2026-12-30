@@ -1,4 +1,4 @@
-"""The shorter path from a made book to KDP: menu order, the "show every page" choice, the "Next" buttons that
+"""The shorter path from a made book to KDP: the "Next" buttons that
 open the right book, the earnings line on the price, and two-per-row previews on phones."""
 
 from __future__ import annotations
@@ -9,107 +9,18 @@ import pytest
 import streamlit as st
 from streamlit.testing.v1 import AppTest
 
-from kdp_autopilot.config import reset_settings_cache
 from kdp_autopilot.db.session import create_db_engine, make_session_factory, session_scope
 from kdp_autopilot.domain.enums import PaperType
 from kdp_autopilot.listing.rules import ListingRules, minimum_paperback_price, paperback_royalty
 from kdp_autopilot.makers.kinds import PUZZLE
 from kdp_autopilot.services import coloring as cs
 from kdp_autopilot.services import coloring_publishing as cp
-from kdp_autopilot.services import ui_prefs
 from kdp_autopilot.ui import theme
 from kdp_autopilot.ui.coloring_kdp_pages import OPEN_BOOK_KEYS, price_line
-from kdp_autopilot.ui.navigation import GROUPS, SHORT_MENU, menu, short_menu
 from tests import coloring_flow as cf
 from tests.test_kdp_ui import LISTING, MANAGER, env, run, submit, texts  # noqa: F401  (env is a fixture)
 from tests.conftest import PROJECT_ROOT as ROOT
 from tests.test_quality_ui import widget
-
-
-# --- menu ----------------------------------------------------------------------------------------------------
-
-def test_publishing_pages_come_right_after_the_book_makers():
-    assert GROUPS[:3] == ("Workspace", "Publishing", "Research")
-    titles = [s.title for s in short_menu()]
-    assert len(titles) == SHORT_MENU
-    assert titles[:13] == ["Home", "My books", "Create a book", "Coloring book", "Puzzle book",
-                           "Journal and planner", "Tracing book", "Why book", "KDP Listing Builder", "Publishing Manager",
-                           "Sales Analytics", "Pricing and Promotions", "Ads and True Profit"]  # v0.21: the Why book maker joins the makers; v0.27: Tracing book
-    assert "Research a niche" in titles
-    # Every page is still in the menu exactly once; the rest sit behind "View more".
-    flat = [s.key for items in menu().values() for s in items]
-    assert len(flat) == len(set(flat)) > SHORT_MENU
-
-
-def test_full_menu_choice_is_stored_and_on_by_default(env):
-    # v0.18: every page shows until the owner chooses the short menu (a hidden page looked missing).
-    with session_scope(env.session_factory) as s:
-        assert ui_prefs.full_menu(s) is True
-        ui_prefs.set_full_menu(s, False)
-    with session_scope(env.session_factory) as s:
-        assert ui_prefs.full_menu(s) is False
-        ui_prefs.set_full_menu(s, True)
-    with session_scope(env.session_factory) as s:
-        assert ui_prefs.full_menu(s) is True
-
-
-SETTINGS = """
-from kdp_autopilot.services.bootstrap import bootstrap
-from kdp_autopilot.ui import pages
-pages.render_settings(bootstrap())
-"""
-
-
-def test_settings_page_turns_the_full_menu_on_and_off(env):
-    at = run(SETTINGS)
-    toggle = widget(at.toggle, "Always show every page in the menu")
-    assert toggle.value is True
-    assert "KDP Listing Builder" in " ".join(c.value for c in at.caption)
-    toggle.set_value(False).run()
-    assert not at.exception
-    with session_scope(env.session_factory) as s:
-        assert ui_prefs.full_menu(s) is False
-    widget(at.toggle, "Always show every page in the menu").set_value(True).run()
-    with session_scope(env.session_factory) as s:
-        assert ui_prefs.full_menu(s) is True
-
-
-SHELL = """
-import streamlit as st
-_real = st.navigation
-def _spy(pages, **kwargs):
-    st.session_state["nav_expanded"] = kwargs.get("expanded")
-    return _real(pages, **kwargs)
-st.navigation = _spy
-try:
-    from kdp_autopilot.ui import shell
-    shell.run()
-finally:
-    st.navigation = _real
-"""
-
-
-def test_the_app_menu_follows_the_full_menu_choice(tmp_path, monkeypatch):
-    monkeypatch.setenv("KDP_DATA_DIR", str(tmp_path / "data"))
-    monkeypatch.setenv("KDP_ENVIRONMENT", "test")
-    monkeypatch.setenv("KDP_REQUIRE_LOGIN", "false")
-    monkeypatch.chdir(tmp_path)
-    reset_settings_cache()
-    st.cache_resource.clear()
-    at = AppTest.from_string(SHELL, default_timeout=60).run()
-    assert not at.exception, at.exception
-    assert at.session_state["nav_expanded"] is True  # every page shows by default (v0.18)
-    engine = create_db_engine(tmp_path / "data" / "kdp_autopilot.db")
-    try:
-        with session_scope(make_session_factory(engine)) as s:
-            ui_prefs.set_full_menu(s, False)
-    finally:
-        engine.dispose()
-    at.run()
-    assert not at.exception, at.exception
-    # v0.21: the short menu passes its length, so the Why book maker didn't push a page behind "View more"
-    assert at.session_state["nav_expanded"] == SHORT_MENU
-    st.cache_resource.clear()
 
 
 # --- "Next" buttons open the right book ------------------------------------------------------------------------

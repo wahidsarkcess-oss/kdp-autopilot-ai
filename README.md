@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.31.0.** All eight phases of the build specification are built,
+> **Status: v0.32.0.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -32,7 +32,7 @@ Kindle promotion scenarios from your own assumptions.
    step 3; the app reads it, sorts competitors and gives one plain verdict, or says
    *No verdict yet* and what to add when there is too little to go on.
 4. **Make a book:** *Create a book* (written books), *Coloring book*, *Puzzle
-   book* or *Journal and planner* under *Workspace*.
+   book*, *Journal and planner*, *Tracing book* or *Why book*, all under *Make a book*.
 5. **Publish yourself:** the *KDP Listing Builder* and *Publishing Manager*
    prepare the listing and files and need your password to approve. The app
    never uploads or publishes anything; you do that on KDP.
@@ -63,10 +63,27 @@ Use the **Light / Dark** switch in the sidebar or in Settings. The choice is
 saved and follows you to your phone. Streamlit switches theme only when the
 page loads, so the switch reloads the page once; when you are not kept
 signed in on that device it saves the choice for the next visit instead
-(Streamlit's own ⋮ > Settings switches at once). The menu is grouped as
-Workspace, Publishing, Research, Production, Trust & Quality, and Account &
-help (Settings, **Help**, System Health). Every page is shown; Settings can
-fold the menu to the first ten.
+(Streamlit's own ⋮ > Settings switches at once).
+
+## The menu
+
+The menu has seven entries, so it fits on a phone screen without scrolling.
+**Home** and **My books** open straight away. Each of the others opens a short
+list of pages, with one line on what each page is for:
+
+* **Make a book**: Create a book, Coloring book, Puzzle book, Journal and
+  planner, Tracing book, Why book;
+* **Publish and sell**: KDP Listing Builder, Publishing Manager, Sales
+  Analytics, Pricing and Promotions, Ads and True Profit;
+* **Research**: Research a niche, Market Scanner, Research Dashboard,
+  Opportunities, Keyword Intelligence, Research Library;
+* **Edit and check**: Book Factory, Manuscript Editor, Cover Studio,
+  Originality Guard, Quality Control;
+* **Settings, backups, help**: Settings, Backups (a tab of Settings), Help,
+  System Health.
+
+The arrow at the top of a page goes back to its list. To have every page in
+the menu instead, turn on **Always show every page in the menu** in Settings.
 
 ## AI models (OpenRouter, optional)
 
@@ -138,7 +155,7 @@ and it can be restored under **Deleted books** too.
 
 ## Create a book
 
-**Create a book** is the second page in the menu, right after Home. It takes you from a topic to
+**Create a book** is the first page under *Make a book* in the menu. It takes you from a topic to
 finished book files in six steps, with one thing to do in each step:
 
 1. **Choose a topic.** Pick a niche you researched, or type a new topic. A
@@ -199,7 +216,7 @@ Manuscript Editor, Cover Studio) stay for fine control and show the same book.
 
 ## Coloring book (the app draws the pages)
 
-**Coloring book** is the third page in the menu. The app draws coloring
+**Coloring book** is under *Make a book* in the menu. The app draws coloring
 pages itself, with its own pattern engine. Nothing is downloaded, no AI model
 or account is needed, and it works on any computer.
 
@@ -276,7 +293,7 @@ book approved for KDP is kept with its history and cannot be deleted.
 
 ## Puzzle books, journals and planners
 
-Two makers under *Workspace*, built like the Coloring book page. Both are
+Two makers under *Make a book*, built like the Coloring book page. Both are
 made by the app's own code on your computer: no AI, no account, no cost.
 
 * **Puzzle book.** Pick word searches, sudoku and mazes (one or more), the
@@ -332,7 +349,7 @@ made by the app's own code on your computer: no AI, no account, no cost.
 
 ## Tracing books
 
-*Tracing book*, under *Workspace*, makes workbooks for young children with real
+*Tracing book*, under *Make a book*, makes workbooks for young children with real
 lines, shapes, letters, numbers and first words to trace. The app's own code
 draws every page and picture: no AI, no account, no cost.
 
@@ -372,7 +389,7 @@ makers stay far below it.
 
 ## Why book (Why questions, life lessons, fun facts, Would you rather)
 
-A maker under *Workspace* for books with one idea on every page, for children
+A maker under *Make a book* for books with one idea on every page, for children
 and teens. Choose the kind of book when you start a new one:
 
 | Kind | On every page | Pictures |
@@ -1186,7 +1203,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (1,914 tests at v0.31.0).
+v0.13.0 and the online mode of v0.14.0 are built and tested (1,919 tests at v0.32.0).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.
