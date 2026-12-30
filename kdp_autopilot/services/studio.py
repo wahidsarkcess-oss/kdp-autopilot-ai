@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from kdp_autopilot.db.models import Niche, Project
 from kdp_autopilot.domain.enums import (PUBLICATION_STATUS_LABELS, AssetKind, CheckStatus, Confidence,
                                         PublicationStatus, Recommendation, ScoreFactor)
+from kdp_autopilot.research import verdict as plain
 from kdp_autopilot.services import book_factory as bf
 from kdp_autopilot.services import coloring as cs
 from kdp_autopilot.services import home
@@ -27,10 +28,6 @@ from kdp_autopilot.services import workflow as wf
 from kdp_autopilot.services.opportunities import latest_score, load_result
 
 OK, WARN, BAD, TODO = "ok", "warn", "bad", "todo"
-RECOMMENDATION_LABELS = {Recommendation.PURSUE: "Worth pursuing",
-                         Recommendation.INVESTIGATE_FURTHER: "Investigate further",
-                         Recommendation.NOT_RECOMMENDED: "Not recommended",
-                         Recommendation.GATHER_MORE_DATA: "Needs more data"}
 CONFIDENCE_LABELS = {Confidence.HIGH: "High", Confidence.MEDIUM: "Medium", Confidence.LOW: "Low"}
 
 
@@ -174,7 +171,7 @@ class Spotlight:
     niche_id: int
     name: str
     score: float | None
-    recommendation: str
+    recommendation: str  # the verdict in a few words
     confidence: str
     demand: float | None  # the reader-demand factor's score, when it could be evaluated
     competition: float | None  # the competition-opportunity factor's score (higher = easier)
@@ -191,7 +188,7 @@ def spotlight(session: Session, limit: int = 3) -> list[Spotlight]:
         result = load_result(row)
         factors = {f.factor: f.score for f in result.factors}
         out.append(Spotlight(niche.id, niche.name, result.overall_score,
-                             RECOMMENDATION_LABELS.get(result.recommendation, result.recommendation.value),
+                             plain.short(result.recommendation),
                              CONFIDENCE_LABELS.get(result.confidence, result.confidence.value),
                              factors.get(ScoreFactor.READER_DEMAND), factors.get(ScoreFactor.COMPETITION),
                              result.competitor_count))

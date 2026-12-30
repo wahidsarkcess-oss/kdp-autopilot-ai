@@ -35,13 +35,14 @@ searches. Each request may incur provider charges and is limited to 12 requests 
 
 ## Competition difficulty and niche recommendations
 
-**Opportunities** shows the existing opportunity score and an optional competition difficulty score:
+**Opportunities** shows one plain verdict. Under *The numbers behind this* are the opportunity score and an optional
+competition difficulty score:
 
 ```text
 competition difficulty = 100 - competition opportunity factor
 ```
 
-Higher difficulty means harder to enter. The score uses the current saved competitor evidence and weighting; it is
+Higher difficulty means harder to enter: 100 is the hardest, so a high number is bad news, not a good score. The score uses the current saved competitor evidence and weighting; it is
 not calculated from automatically scraped Amazon results. At least three competitors with recorded market data are
 required. Otherwise the score is withheld and the UI gives the reason.
 

@@ -561,8 +561,9 @@ def test_page_creates_the_niche_from_a_pasted_list(env):
     _save_button(at).click().run()
     assert not at.exception, at.exception
     assert any("Saved to 'Nursing'" in s.value for s in at.success)
-    assert any(m.value == "**Books by list position**" for m in at.markdown)
-    assert any("To get a full score" in i.value for i in at.info)
+    assert any(e.label == "About the list you pasted" for e in at.expander)
+    assert any("No verdict yet" in str(e.value) for e in at.get("html"))
+    assert any(m.value == "**Add this to get a verdict**" for m in at.markdown)
     with session_scope(env.session_factory) as s:
         assert [n.name for n in s.query(Niche).all()] == ["Nursing"]
         assert s.query(Competitor).count() == 4
