@@ -6,6 +6,7 @@ UI only. Every control calls a service in ``kdp_autopilot.services``.
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Callable
 from datetime import date, datetime, time, timezone
 
 import streamlit as st
@@ -72,14 +73,15 @@ def _show_flash() -> None:
         st.warning(message)
 
 
-def keyword_boxes(saved: list[str], slots: int, key: str) -> list[str]:
+def keyword_boxes(saved: list[str], slots: int, box: Callable[[str, str], dict]) -> list[str]:
     """The listing's keyword boxes, two in a row. Each row has its own columns, so on a phone, where columns
-    stack, the boxes still run 1, 2, 3… ``key`` holds {} for the box number."""
+    stack, the boxes still run 1, 2, 3… ``box`` gives the widget arguments for a box number."""
     out = []
     for i in range(slots):
         if i % 2 == 0:
             cols = st.columns(2)
-        out.append(cols[i % 2].text_input(f"Keyword {i + 1}", saved[i] if i < len(saved) else "", key=key.format(i)))
+        out.append(cols[i % 2].text_input(f"Keyword {i + 1}", saved[i] if i < len(saved) else "",
+                                          **box("keywords", str(i))))
     return out
 
 

@@ -47,7 +47,7 @@ from kdp_autopilot.ui.research_pages import (
 )
 from kdp_autopilot.ui.rules_panel import rules_freshness
 from kdp_autopilot.ui import openrouter_panel as orp
-from kdp_autopilot.ui import theme
+from kdp_autopilot.ui import listing_draft, theme
 
 TOKEN_KEY = "owner_session_token"
 NO_PUBLISH = ("This app never submits or publishes anything and never connects to Amazon or KDP. You upload the "
@@ -101,6 +101,7 @@ def render_listing_builder(ctx: AppContext) -> None:
         _rules_editor(ctx)
         return
     project_id = _projects(ctx, "lb_project", approved_only=True)
+    listing_draft.others_waiting(ctx, project_id)
     if project_id is None:
         st.info("No book has an approved manuscript version yet. Approve one in the Manuscript Editor first.")
         theme.link("create-book", "Easier: Create a book takes you there step by step", icon=":material/auto_stories:")
@@ -122,6 +123,7 @@ def render_listing_builder(ctx: AppContext) -> None:
             rules = lst.load_rules(session)
     except lst.ListingError as exc:
         st.warning(str(exc))
+        listing_draft.waits_for_the_form(ctx, project_id)
         return
     st.markdown(f"**Manuscript:** {version_label} (approved)")
     if saved:
@@ -129,8 +131,11 @@ def render_listing_builder(ctx: AppContext) -> None:
         if saved["stale"]:
             st.warning("This listing is out of date: " + theme.no_images(" ".join(saved["stale"])))
     reset_key = f"lb_fresh_{project_id}"
+    ai_key = f"lb_ai_{project_id}"
     if st.button("Start again from a fresh draft", key="lb_fresh"):
         st.session_state[reset_key] = st.session_state.get(reset_key, 0) + 1
+        _drop_suggestion(ai_key)
+        listing_draft.throw_away(ctx, project_id)
         st.rerun()
     use_draft = saved is None or st.session_state.get(reset_key)
     start = draft.listing if use_draft else saved["data"]
@@ -138,18 +143,13 @@ def render_listing_builder(ctx: AppContext) -> None:
         with st.expander("Where the draft came from", expanded=saved is None):
             for note in draft.notes:
                 st.markdown(f"- {theme.no_images(note)}")
-    ai_key = f"lb_ai_{project_id}"
     if orp.is_ready(ctx):
         _ai_draft(ctx, project_id, version_id, rules, ai_key)
     _claude_draft(ctx, project_id, version_id, rules, ai_key)
-    suggestion = st.session_state.get(ai_key)
-    if suggestion is not None:
-        # The model's draft fills these three fields only; the owner must confirm the description again.
-        start = start.model_copy(update={"description": suggestion.description, "keywords": suggestion.keywords,
-                                         "categories": suggestion.categories, "description_confirmed": False})
     seed = (f"{project_id}_{st.session_state.get(reset_key, 0)}_{saved['no'] if saved else 0}"
-            f"_{st.session_state.get(ai_key + '_n', 0)}")
-    _listing_form(ctx, project_id, start, context, rules, seed)
+            f"_{st.session_state.get(ai_key + '_n', 0)}_{listing_draft.discards(project_id)}")
+    _listing_form(ctx, project_id, start, context, rules, seed, saved["no"] if saved else None,
+                  [version_id, draft.listing.model_dump(mode="json")], ai_key)
     if saved:
         st.subheader(f"Checks for listing {saved['no']}")
         _checks(saved["checks"])
@@ -170,35 +170,74 @@ def render_listing_builder(ctx: AppContext) -> None:
     _rules_editor(ctx)
 
 
-def _listing_form(ctx: AppContext, project_id: str, start: ListingData, context, rules, seed: str) -> None:
-    with st.form(f"lb_form_{seed}"):
+def _drop_suggestion(ai_key: str) -> None:
+    """Forget a drafted description, keywords and categories, and what they replaced in the form."""
+    for name in (ai_key, ai_key + "_in", ai_key + "_before"):
+        st.session_state.pop(name, None)
+
+
+def _fill_in(form: listing_draft.Form, ai_key: str, rules) -> bool:
+    """Put a new suggestion into the form, once. True while the form holds one."""
+    suggestion, number = st.session_state.get(ai_key), st.session_state.get(ai_key + "_n", 0)
+    if suggestion is None:
+        return False
+    if st.session_state.get(ai_key + "_in") != number:
+        # The model's draft fills these three fields only; the owner must confirm the description again.
+        slots = rules.keyword_slots
+        before = listing_draft.put_in(form, {
+            "description": suggestion.description, "categories": "\n".join(suggestion.categories),
+            "keywords": (list(suggestion.keywords) + [""] * slots)[:slots]})
+        st.session_state.setdefault(ai_key + "_before", before)
+        st.session_state[ai_key + "_in"] = number
+    return True
+
+
+def _listing_form(ctx: AppContext, project_id: str, start: ListingData, context, rules, seed: str,
+                  saved_no: int | None, facts: list, ai_key: str) -> None:
+    plans = [p.value for p in KindleRoyaltyPlan]
+    low, high = rules.reading_age_min, rules.reading_age_max
+    form = listing_draft.open_form(
+        ctx, project_id, prefix="lb", seed=seed, saved_no=saved_no,
+        facts=[*facts, context.ai_text, context.ai_images, context.ai_translation],
+        baseline={**listing_draft.common_values(start, rules),
+                  "sell_kindle": start.sell_kindle, "kindle_price": float(start.kindle_price or 0.0),
+                  "plan": start.kindle_royalty_plan.value, "sell_paper": start.sell_paperback,
+                  "paper_price": float(start.paperback_price or 0.0), "isbn": start.paperback_isbn or ""},
+        choices={"plan": plans},
+        limits={"age_min": (low, high), "age_max": (low, high), "kindle_price": (0.0, 1000.0),
+                "paper_price": (0.0, 1000.0)})
+    suggested = _fill_in(form, ai_key, rules)
+    v, box = form.values, form.box
+    form.notice()
+    # Not a Streamlit form: a form sends nothing before its button is pressed, so typed text could not be kept.
+    with st.container(border=True, key=f"lb_form_{seed}"):
         st.text_input("Title (from the approved manuscript)", start.title or context.version_title, disabled=True)
         st.text_input("Subtitle (from the approved manuscript)", start.subtitle or context.version_subtitle or "",
                       disabled=True)
-        author = st.text_input("Author or pen name (as on the cover)", start.author, max_chars=200)
-        description = st.text_area("Book description", start.description, height=240,
+        author = st.text_input("Author or pen name (as on the cover)", v["author"], max_chars=200, **box("author"))
+        description = st.text_area("Book description", v["description"], height=240,
                                    help="Simple HTML is allowed: " + ", ".join(f"<{t}>" for t in
-                                                                               rules.allowed_html_tags))
+                                                                               rules.allowed_html_tags),
+                                   **box("description"))
         st.markdown(f"**Keywords** (up to {rules.keyword_slots}, {rules.keyword_max_chars} characters each)")
-        keywords = keyword_boxes(start.keywords, rules.keyword_slots, f"lb_kw_{{}}_{seed}")
-        categories = st.text_area(f"Categories (one per line, up to {rules.max_categories})",
-                                  "\n".join(start.categories), height=90)
-        set_age = st.checkbox("Set a reading age", start.reading_age_min is not None)
+        keywords = keyword_boxes(v["keywords"], rules.keyword_slots, box)
+        categories = st.text_area(f"Categories (one per line, up to {rules.max_categories})", v["categories"],
+                                  height=90, **box("categories"))
+        set_age = st.checkbox("Set a reading age", v["set_age"], **box("set_age"))
         a1, a2 = st.columns(2)
-        age_min = a1.number_input("Youngest reader", rules.reading_age_min, rules.reading_age_max,
-                                  start.reading_age_min if start.reading_age_min is not None else rules.reading_age_min)
-        age_max = a2.number_input("Oldest reader", rules.reading_age_min, rules.reading_age_max,
-                                  start.reading_age_max if start.reading_age_max is not None else rules.reading_age_max)
+        age_min = a1.number_input("Youngest reader", low, high, v["age_min"], **box("age_min"))
+        age_max = a2.number_input("Oldest reader", low, high, v["age_max"], **box("age_max"))
         st.markdown(f"**Formats and prices** ({rules.marketplace}, {rules.currency}, {rules.language})")
         f1, f2 = st.columns(2)
-        sell_kindle = f1.checkbox("Sell a Kindle eBook", start.sell_kindle)
-        kindle_price = f1.number_input("Kindle price", 0.0, 1000.0, float(start.kindle_price or 0.0), step=0.5)
-        plan = f1.radio("Kindle royalty plan", [p.value for p in KindleRoyaltyPlan],
-                        index=[p.value for p in KindleRoyaltyPlan].index(start.kindle_royalty_plan.value),
-                        format_func=lambda v: f"{v}%", horizontal=True)
-        sell_paper = f2.checkbox("Sell a paperback", start.sell_paperback)
-        paper_price = f2.number_input("Paperback price", 0.0, 1000.0, float(start.paperback_price or 0.0), step=0.5)
-        isbn = f2.text_input("Your own ISBN-13 (leave empty for KDP's free ISBN)", start.paperback_isbn or "")
+        sell_kindle = f1.checkbox("Sell a Kindle eBook", v["sell_kindle"], **box("sell_kindle"))
+        kindle_price = f1.number_input("Kindle price", 0.0, 1000.0, v["kindle_price"], step=0.5,
+                                       **box("kindle_price"))
+        plan = f1.radio("Kindle royalty plan", plans, index=plans.index(v["plan"]), format_func=lambda p: f"{p}%",
+                        horizontal=True, **box("plan"))
+        sell_paper = f2.checkbox("Sell a paperback", v["sell_paper"], **box("sell_paper"))
+        paper_price = f2.number_input("Paperback price", 0.0, 1000.0, v["paper_price"], step=0.5,
+                                      **box("paper_price"))
+        isbn = f2.text_input("Your own ISBN-13 (leave empty for KDP's free ISBN)", v["isbn"], **box("isbn"))
         if context.build is not None:
             from kdp_autopilot.listing.rules import minimum_paperback_price, printing_cost
             b = context.build
@@ -207,18 +246,21 @@ def _listing_form(ctx: AppContext, project_id: str, start: ListingData, context,
                        f"${minimum_paperback_price(rules, b.paper, b.page_count, b.trim_key):.2f} (your rules; KDP shows the "
                        "real figures).")
         st.markdown("**Rights declaration checklist** (only you can tick these)")
-        rights = {key: st.checkbox(label, start.rights_checklist.get(key, False), key=f"lb_r_{key}_{seed}")
+        rights = {key: st.checkbox(label, v["rights"].get(key, False), **box("rights", key))
                   for key, label in RIGHTS_CHECKLIST}
         st.markdown("**AI disclosure checklist**")
         ai = {}
         if context.has_declaration:
             for key, label in ai_checklist(context.ai_text, context.ai_images, context.ai_translation):
-                ai[key] = st.checkbox(label, start.ai_checklist.get(key, False), key=f"lb_ai_{key}_{seed}")
+                ai[key] = st.checkbox(label, v["ai"].get(key, False), **box("ai", key))
         else:
             st.caption("Record your rights and AI declaration in Quality Control first.")
         confirmed = st.checkbox("I read the description and it describes this book accurately, with no claims "
-                                "the book cannot back up.", start.description_confirmed)
-        submitted = st.form_submit_button("Check and save listing", type="primary")
+                                "the book cannot back up.",
+                                start.description_confirmed and not form.put_back and not suggested,
+                                key=form.key("confirmed"))
+        submitted = st.button(listing_draft.SAVE_LABEL, type="primary", key=form.key("save"))
+        form.status()
     if not submitted:
         return
     try:
@@ -237,11 +279,13 @@ def _listing_form(ctx: AppContext, project_id: str, start: ListingData, context,
         with session_scope(ctx.session_factory) as session:
             row = lst.save_listing(session, ctx.settings.resolved_data_dir, project_id, data)
             number, still_open = row.listing_no, sum(c.blocks_approval for c in lst.listing_checks(row))
+            listing_draft.saved(session, project_id)
     except lst.ListingError as exc:
         st.error(str(exc))
         return
+    listing_draft.closed(project_id)
     st.session_state.pop(f"lb_fresh_{project_id}", None)
-    st.session_state.pop(f"lb_ai_{project_id}", None)
+    _drop_suggestion(ai_key)
     flash_listing_saved(number, still_open, " Run the quality checks again so they use it.")
 
 
@@ -290,11 +334,14 @@ def _claude_draft(ctx: AppContext, project_id: str, version_id: int, rules, ai_k
     suggestion = st.session_state.get(ai_key)
     if suggestion is None:
         return
-    st.success("The draft is in the form below. Nothing is saved until you press 'Check and save listing'.")
+    st.success("The draft is in the form below. It is not in your listing until you press 'Check and save listing'.")
     for note in suggestion.notes:
         st.warning(theme.no_images(note))
     if st.button("Remove the draft", key="lb_ai_clear"):
-        st.session_state.pop(ai_key, None)
+        before = st.session_state.get(ai_key + "_before")
+        _drop_suggestion(ai_key)
+        if before is not None:
+            listing_draft.take_out(ctx, project_id, before)
         st.session_state[ai_key + "_n"] = st.session_state.get(ai_key + "_n", 0) + 1
         st.rerun()
 

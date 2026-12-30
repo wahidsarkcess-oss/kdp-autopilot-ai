@@ -29,7 +29,7 @@ from kdp_autopilot.services import owner_auth as auth
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui.pages import STATUS_BADGE
 from kdp_autopilot.ui.research_pages import _flash, _validation_message, flash_listing_saved, keyword_boxes
-from kdp_autopilot.ui import kdp_upload_panel, open_items, page_look_panel, theme
+from kdp_autopilot.ui import kdp_upload_panel, listing_draft, open_items, page_look_panel, theme
 
 WRITTEN, COLORING, PUZZLE, JOURNAL, WHY = "written", "coloring", "puzzle", "journal", "why"
 MADE_KINDS = (COLORING, PUZZLE, JOURNAL, TRACING, *PAGE_KINDS)
@@ -121,6 +121,7 @@ def _token() -> str | None:
 
 def render_coloring_listing(ctx: AppContext, kind: str = COLORING) -> None:
     book_id = _pick_book(ctx, "lbc_book", kind, OPEN_BOOK_KEYS["kdp-listing-builder"])
+    listing_draft.others_waiting(ctx, book_id)
     if book_id is None:
         _none_yet(kind)
         return
@@ -138,6 +139,7 @@ def render_coloring_listing(ctx: AppContext, kind: str = COLORING) -> None:
     if not built:
         st.warning(f"Make the book files first: open the {maker_page(kind)} page and press 'Make the book files'. "
                    "The listing needs the real page count and paperback size.")
+        listing_draft.waits_for_the_form(ctx, book_id)
         return
     unit = {COLORING: "designs", PUZZLE: "puzzles", JOURNAL: "pages to write in",
             TRACING: "practice pages"}.get(kind, get_kind(kind).items)
@@ -151,6 +153,7 @@ def render_coloring_listing(ctx: AppContext, kind: str = COLORING) -> None:
     reset_key = f"lbc_fresh_{book_id}"
     if st.button("Start again from a fresh draft", key="lbc_fresh"):
         st.session_state[reset_key] = st.session_state.get(reset_key, 0) + 1
+        listing_draft.throw_away(ctx, book_id)
         st.rerun()
     use_draft = saved is None or st.session_state.get(reset_key)
     start = draft.listing if use_draft else saved["data"]
@@ -159,7 +162,8 @@ def render_coloring_listing(ctx: AppContext, kind: str = COLORING) -> None:
             for note in draft.notes:
                 st.markdown(f"- {note}")
     seed = f"{book_id}_{st.session_state.get(reset_key, 0)}_{saved['no'] if saved else 0}"
-    _listing_form(ctx, book_id, start, facts, rules, seed)
+    _listing_form(ctx, book_id, start, facts, rules, f"{seed}_{listing_draft.discards(book_id)}",
+                  saved["no"] if saved else None, draft.listing)
     if saved:
         st.subheader(f"Checks for listing {saved['no']}")
         _checks(saved["checks"])
@@ -200,57 +204,71 @@ def price_line(rules, paper, pages: int, price: float | None, trim: str | None =
     return f"{earn} · {tail}"
 
 
-def _listing_form(ctx: AppContext, book_id: str, start: ColoringListingData, facts, rules, seed: str) -> None:
+def _listing_form(ctx: AppContext, book_id: str, start: ColoringListingData, facts, rules, seed: str,
+                  saved_no: int | None, drafted: ColoringListingData) -> None:
     ai_values = [a.value for a in AIDisclosure]
-    with st.form(f"lbc_form_{seed}"):
+    low, high = rules.reading_age_min, rules.reading_age_max
+    form = listing_draft.open_form(
+        ctx, book_id, prefix="lbc", seed=seed, saved_no=saved_no,
+        facts=[facts.title, facts.subtitle, facts.page_count, facts.trim_key, facts.paper, facts.designs,
+               drafted.model_dump(mode="json")],
+        baseline={**listing_draft.common_values(start, rules),
+                  "price": float(start.paperback_price or 0.0), "isbn": start.paperback_isbn or "",
+                  "ai_text": start.ai_text.value, "ai_images": start.ai_images.value},
+        choices={"ai_text": ai_values, "ai_images": ai_values},
+        limits={"age_min": (low, high), "age_max": (low, high), "price": (0.0, 1000.0)})
+    v, box = form.values, form.box
+    form.notice()
+    # Not a Streamlit form: a form sends nothing before its button is pressed, so typed text could not be kept.
+    with st.container(border=True, key=f"lbc_form_{seed}"):
         st.text_input("Title (from the book)", facts.title, disabled=True)
         st.text_input("Subtitle (from the book)", facts.subtitle or "", disabled=True)
         st.caption(f"To change the title or subtitle, change them on the {maker_page(facts.kind)} page and make the "
                    "files again, so the cover matches.")
-        author = st.text_input("Author or pen name (as on the cover)", start.author, max_chars=200)
-        description = st.text_area("Book description", start.description, height=220,
+        author = st.text_input("Author or pen name (as on the cover)", v["author"], max_chars=200, **box("author"))
+        description = st.text_area("Book description", v["description"], height=220,
                                    help="Simple HTML is allowed: " + ", ".join(f"<{t}>" for t in
-                                                                               rules.allowed_html_tags))
+                                                                               rules.allowed_html_tags),
+                                   **box("description"))
         st.markdown(f"**Keywords** (up to {rules.keyword_slots}, {rules.keyword_max_chars} characters each)")
-        keywords = keyword_boxes(start.keywords, rules.keyword_slots, f"lbc_kw_{{}}_{seed}")
-        categories = st.text_area(f"Categories (one per line, up to {rules.max_categories})",
-                                  "\n".join(start.categories), height=90)
-        set_age = st.checkbox("Set a reading age (optional; useful for a children's book)",
-                              start.reading_age_min is not None)
+        keywords = keyword_boxes(v["keywords"], rules.keyword_slots, box)
+        categories = st.text_area(f"Categories (one per line, up to {rules.max_categories})", v["categories"],
+                                  height=90, **box("categories"))
+        set_age = st.checkbox("Set a reading age (optional; useful for a children's book)", v["set_age"],
+                              **box("set_age"))
         a1, a2 = st.columns(2)
-        age_min = a1.number_input("Youngest reader", rules.reading_age_min, rules.reading_age_max,
-                                  start.reading_age_min if start.reading_age_min is not None else rules.reading_age_min)
-        age_max = a2.number_input("Oldest reader", rules.reading_age_min, rules.reading_age_max,
-                                  start.reading_age_max if start.reading_age_max is not None else rules.reading_age_max)
+        age_min = a1.number_input("Youngest reader", low, high, v["age_min"], **box("age_min"))
+        age_max = a2.number_input("Oldest reader", low, high, v["age_max"], **box("age_max"))
         st.markdown(f"**Paperback price** ({rules.marketplace}, {rules.currency}). This book is sold as a "
                     "paperback only.")
-        price = st.number_input("Paperback price", 0.0, 1000.0, float(start.paperback_price or 0.0), step=0.5)
-        st.caption(price_line(rules, facts.paper, facts.page_count, start.paperback_price, facts.trim_key))
+        price = st.number_input("Paperback price", 0.0, 1000.0, v["price"], step=0.5, **box("price"))
+        st.caption(price_line(rules, facts.paper, facts.page_count, v["price"] or None, facts.trim_key))
         isbn_help = ("Your own ISBN-13 (KDP gives no free ISBN to journals and planners; leave empty to publish "
                      "without one)" if facts.kind == JOURNAL else "Your own ISBN-13 (leave empty for KDP's free ISBN)")
-        isbn = st.text_input(isbn_help, start.paperback_isbn or "")
+        isbn = st.text_input(isbn_help, v["isbn"], **box("isbn"))
         st.markdown("**KDP's AI content questions**")
         st.caption(ai_note(facts.kind, designed=bool(facts.preset)))
         q1, q2 = st.columns(2)
-        ai_text = q1.selectbox("Text (description, title page)", ai_values, index=ai_values.index(start.ai_text.value),
-                               format_func=lambda v: AI_DISCLOSURE_LABELS[AIDisclosure(v)], key=f"lbc_ait_{seed}")
-        ai_images = q2.selectbox("Images (the pages and cover)", ai_values,
-                                 index=ai_values.index(start.ai_images.value),
-                                 format_func=lambda v: AI_DISCLOSURE_LABELS[AIDisclosure(v)], key=f"lbc_aii_{seed}")
+        ai_text = q1.selectbox("Text (description, title page)", ai_values, index=ai_values.index(v["ai_text"]),
+                               format_func=lambda a: AI_DISCLOSURE_LABELS[AIDisclosure(a)], **box("ai_text"))
+        ai_images = q2.selectbox("Images (the pages and cover)", ai_values, index=ai_values.index(v["ai_images"]),
+                                 format_func=lambda a: AI_DISCLOSURE_LABELS[AIDisclosure(a)], **box("ai_images"))
         st.markdown("**Rights declaration checklist** (only you can tick these)")
-        rights = {key: st.checkbox(label, start.rights_checklist.get(key, False), key=f"lbc_r_{key}_{seed}")
+        rights = {key: st.checkbox(label, v["rights"].get(key, False), **box("rights", key))
                   for key, label in rights_items(facts.kind)}
         st.markdown("**AI disclosure checklist** (it follows your answers above after you save)")
-        ai = {key: st.checkbox(label, start.ai_checklist.get(key, False), key=f"lbc_ai_{key}_{seed}")
-              for key, label in ai_items(start.ai_text, start.ai_images)}
+        shown = AIDisclosure(v["ai_text"]), AIDisclosure(v["ai_images"])  # the answers these lines are worded for
+        ai = {key: st.checkbox(label, v["ai"].get(key, False), **box("ai", key)) for key, label in ai_items(*shown)}
         confirmed = st.checkbox("I read the description and it describes this book accurately, with no claims "
-                                "the book cannot back up.", start.description_confirmed)
-        submitted = st.form_submit_button("Check and save listing", type="primary")
+                                "the book cannot back up.", start.description_confirmed and not form.put_back,
+                                key=form.key("confirmed"))
+        submitted = st.button(listing_draft.SAVE_LABEL, type="primary", key=form.key("save"))
+        form.status()
     if not submitted:
         return
     try:
         new_text, new_images = AIDisclosure(ai_text), AIDisclosure(ai_images)
-        if (new_text, new_images) != (start.ai_text, start.ai_images):
+        if (new_text, new_images) != shown:
             ai = {}  # the answers changed, so the checklist must be ticked again for the new answers
         data = ColoringListingData(
             title=facts.title, subtitle=facts.subtitle, author=author, description=description, keywords=keywords,
@@ -266,12 +284,14 @@ def _listing_form(ctx: AppContext, book_id: str, start: ColoringListingData, fac
         with session_scope(ctx.session_factory) as session:
             row = cp.save_listing(session, ctx.settings.resolved_data_dir, book_id, data)
             number, still_open = row.listing_no, sum(c.blocks_approval for c in cp.listing_checks(row))
+            listing_draft.saved(session, book_id)
     except cp.ColoringKdpError as exc:
         st.error(str(exc))
         return
+    listing_draft.closed(book_id)
     st.session_state.pop(f"lbc_fresh_{book_id}", None)
     extra = " You changed the AI answers: tick the AI checklist for the new answers and save again." \
-        if not ai and (new_text, new_images) != (start.ai_text, start.ai_images) else ""
+        if not ai and (new_text, new_images) != shown else ""
     flash_listing_saved(number, still_open, extra)
 
 

@@ -23,7 +23,7 @@ from kdp_autopilot import APP_NAME, cloud_sync
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.services import owner_auth as auth
 from kdp_autopilot.services.bootstrap import AppContext
-from kdp_autopilot.ui import device_cookie, theme
+from kdp_autopilot.ui import device_cookie, listing_draft, theme
 from kdp_autopilot.ui.kdp_pages import TOKEN_KEY
 
 NOTICE_KEY = "login_notice"
@@ -137,6 +137,9 @@ def render_gate(ctx: AppContext) -> None:
                           else "Everything stays on this computer."))
             if notice := st.session_state.get(NOTICE_KEY):
                 st.success(notice)
+            if st.session_state.get(listing_draft.HELD_KEY):
+                st.info("You were signed out. The listing text you typed is still here: sign in on this page and it "
+                        "is put back.")
             if exists:
                 _sign_in_form(ctx)
             else:

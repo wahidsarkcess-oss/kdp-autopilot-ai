@@ -3,6 +3,30 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.33.0: listing text is no longer lost before you save it
+
+- **Why it was lost.** The listing boxes were one Streamlit form, and a form sends nothing to
+  the app until its button is pressed. The app didn't know you were typing, so it signed you
+  out after 30 minutes, and a reload, another page or the sign-in page threw the text away.
+- **What happens now.** Each box is kept when you leave it: description, keywords, categories,
+  author, prices, reading age, ISBN, AI answers and ticks, for every kind of book. After a
+  sign-out, a reload, a visit to another page or a restart of the app, the text is back.
+- **Clearly not saved.** The form says *Not saved yet* and when the text was typed. Your saved
+  listing and an approval change only when you press *Check and save listing*. *Throw away the
+  unsaved text* goes back to what was saved.
+- **Asked again.** The line that says you read the description is never ticked for you. If the
+  book or the saved listing changed after you typed, the app says so and the checklists start
+  unticked.
+- **Several books?** The page names every other book with unsaved listing text and opens it.
+- **Private.** The text is kept with your own data, behind the sign-in, like the drafts of
+  chapters. A tab that was signed out writes nothing until you sign in again in that tab.
+- **What it can't keep.** The words in the box you are still typing in, if the page goes away
+  before you tap outside the box. A restart of the online app within about 90 seconds after
+  typing can lose those last changes too.
+- Claude's draft of a written book's listing is kept in the same way, and *Remove the draft*
+  now puts back only the three boxes it filled.
+- No database change, no new package, no cost.
+
 ## v0.32.0: a short menu
 
 - **Seven entries instead of 27 pages under six headings.** *Home* and *My books* open
