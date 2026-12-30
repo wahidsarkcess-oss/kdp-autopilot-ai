@@ -144,7 +144,9 @@ def test_the_safety_note_is_the_apps_own():
     cases = {("anglers", "bass fishing"): "", ("widows", "the first year alone"): "helpline",
              ("runners", "marathon training"): "Go at your own pace", ("teachers", "the school year"): "never write a name",
              ("adults", "blood pressure"): "medical advice", ("couples", "paying off debt"): "financial advice",
-             ("kids", "dinosaurs"): "grown-up", ("mothers of kids", "family trips"): ""}
+             ("kids", "dinosaurs"): "grown-up", ("mothers of kids", "family trips"): "",
+             ("collectors", "trading cards"): "", ("storm watchers", "weather conditions"): "",
+             ("poets", "words from the heart"): ""}
     for (readers, topic), part in cases.items():
         note = own.note_for(readers, topic)
         assert part in note and bool(part) == bool(note), (readers, topic, note)

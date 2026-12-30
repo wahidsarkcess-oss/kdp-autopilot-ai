@@ -112,9 +112,9 @@ _NOTES: tuple[tuple[str, str], ...] = (
     (r"pregnan\w*|postpartum|newborn\w*|breastfeed\w*|fertility|ivf|trying to conceive",
      "This journal is a place to write, not medical advice. If you are worried about yourself or your baby, call your "
      "midwife, nurse or doctor."),
-    (r"health|medical|medicines?|medications?|pills?|symptoms?|disease|illness|conditions?|cancer|chemo\w*|diabet\w*|"
-     r"blood (?:pressure|sugar)|insulin|heart|asthma|allerg\w+|pain|migraines?|headaches?|epilep\w+|seizures?|arthritis|"
-     r"adhd|autis\w+|menopaus\w*|period|sleep|insomnia|diet\w*|weight|calori\w+|keto|fasting|nutrition|macros|surgery|"
+    (r"health|medical|medicines?|medications?|pills?|symptoms?|disease|illness|chronic|cancer|chemo\w*|diabet\w*|"
+     r"blood (?:pressure|sugar)|insulin|heart (?:disease|failure|attack|health)|asthma|allerg\w+|pain|migraines?|headaches?|epilep\w+|seizures?|arthritis|"
+     r"adhd|autis\w+|menopaus\w*|menstrua\w*|sleep|insomnia|diet\w*|weight|calori\w+|keto|fasting|nutrition|macros|surgery|"
      r"rehab\w*|therapy",
      "This journal is for your own notes. It does not give medical advice. Talk to your doctor before you change a "
      "treatment, a medicine or the way you eat, and call for help when something feels wrong."),
@@ -125,7 +125,7 @@ _NOTES: tuple[tuple[str, str], ...] = (
      r"crossfit|boxing|martial arts|swim\w*|div(?:ing|ers?)|climb\w*|hik\w+",
      "Go at your own pace. This journal is for your notes and gives no training or medical advice: ask a doctor first if "
      "you are unsure what is safe for you."),
-    (r"budget\w*|money|debts?|financ\w*|invest\w*|trad(?:ing|ers?)|stocks?|crypto\w*|forex|savings?|expens\w+|tax(?:es)?",
+    (r"budget\w*|money|debts?|financ\w*|invest\w*|trad(?:ing|ers?)(?! cards?)|stock market|crypto\w*|forex|savings?|expens\w+|tax(?:es)?",
      "This journal is for your own notes. It gives no financial advice. Keep account numbers and passwords out of it."),
     (_KIDS, "This journal is yours. If something you write about worries you, tell a grown-up you trust."),
 )
