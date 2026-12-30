@@ -857,6 +857,26 @@ def book_font(text: str) -> str:
     return min((LORA, FIRA), key=lacks).key
 
 
+def last_choices(session: Session, project_id: str) -> dict:
+    """What step 5 starts from: this book's newest cover design and files, so that making the files again keeps the
+    owner's own back cover text. Before the first files: the app's suggestions."""
+    out = {"author": "", "back": default_back_text(session, project_id), "colors": "ocean",
+           "style": COVER_STYLES[0].key, "trim": "6x9", "paper": PaperType.BW_WHITE}
+    row = prod.latest_cover_design(session, project_id)
+    if row is None:
+        return out
+    design = prod.design_model(row)
+    out |= {"author": design.author, "back": design.back_text, "colors": design.color_set or out["colors"]}
+    look = (design.art,) if design.art else (design.template, design.background_color, design.text_color)
+    for style in COVER_STYLES:
+        if look == ((style.art,) if style.art else (style.template, style.background, style.text)):
+            out["style"] = style.key
+    if build := next(iter(prod.project_builds(session, project_id)), None):
+        options = prod.PrintOptions.model_validate_json(build.settings_json)
+        out |= {"trim": options.trim_key, "paper": options.paper}
+    return out
+
+
 def make_files(session: Session, files_root: Path, project_id: str, *, author: str, style_key: str = "horizon",
                colors: str = "ocean", back_text: str = "", trim_key: str = "6x9", paper: PaperType = PaperType.BW_WHITE,
                actor: str = OWNER):

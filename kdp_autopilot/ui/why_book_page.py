@@ -19,13 +19,14 @@ from kdp_autopilot.makers import why_book as wb
 from kdp_autopilot.makers.kinds import FACTS, LESSONS, PAGE_KINDS, WHY, WYR, get_kind
 from kdp_autopilot.quality.reference_lists import check_first_note
 from kdp_autopilot.services import coloring as cs
+from kdp_autopilot.services import kept_forms as kf
 from kdp_autopilot.services import library as lib
 from kdp_autopilot.services import openrouter as orr
 from kdp_autopilot.services import why_books as wbs
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.services.production import load_spec
 from kdp_autopilot.ui import openrouter_panel as orp
-from kdp_autopilot.ui import theme
+from kdp_autopilot.ui import kept_form, theme
 from kdp_autopilot.ui.book_header import render_book_header
 from kdp_autopilot.ui.coloring_kdp_pages import open_book_button
 from kdp_autopilot.ui.cover_panel import render_cover_panel
@@ -135,6 +136,7 @@ def render_why_book(ctx: AppContext) -> None:
         st.session_state[f"{P}_book"] = options[1] if len(options) > 1 else NEW_BOOK
     choice = st.selectbox("Your book", options, key=f"{P}_book",
                           format_func=lambda o: "Start a new book" if o == NEW_BOOK else names[o])
+    kept_form.others_waiting(ctx, books, choice, f"{P}_select_next")
     if choice == NEW_BOOK:
         _new_book(ctx)
     else:
@@ -280,34 +282,40 @@ def _details(ctx: AppContext, book_id: str, data: dict, trims: dict[str, str]) -
     theme.section(1, "Book details")
     info = get_kind(data["kind"])
     papers = list(info.papers)
+    levels, trim_keys, palettes = [k for k, _ in info.levels], list(trims), list(PALETTES)
+    form = kept_form.open_form(
+        ctx, kf.DETAILS + book_id, prefix=f"{P}_d", save_label="Save changes",
+        saved={"title": data["title"], "subtitle": data["subtitle"], "author": data["author"], "level": data["level"],
+               "trim": data["trim"], "paper": data["paper"], "palette": data["palette"],
+               "style": data["options"]["picture_style"], "back": data["back_text"]},
+        choices={"level": levels, "trim": trim_keys, "paper": papers, "palette": palettes})
     with st.expander("Change the title, author, reading age, size, paper, colors or picture style",
-                     icon=":material/edit:"):
-        with st.form(f"{P}_details_{book_id}"):
-            title = st.text_input("Title", value=data["title"])
-            subtitle = st.text_input("Subtitle (optional)", value=data["subtitle"])
-            author = st.text_input("Author name", value=data["author"])
-            levels = [k for k, _ in info.levels]
-            level = st.radio("Reading age", levels, index=levels.index(data["level"]), horizontal=True,
-                             format_func=info.level_labels.get)
-            trim_keys = list(trims)
-            trim = st.selectbox("Book size", trim_keys, format_func=trims.get,
-                                index=trim_keys.index(data["trim"]) if data["trim"] in trim_keys else 0)
+                     icon=":material/edit:", expanded=form.put_back):
+        form.notice()
+        with st.container(border=True):  # not a Streamlit form: a form sends nothing before its button is pressed
+            title = st.text_input("Title", form["title"], **form.box("title"))
+            subtitle = st.text_input("Subtitle (optional)", form["subtitle"], **form.box("subtitle"))
+            author = st.text_input("Author name", form["author"], **form.box("author"))
+            level = st.radio("Reading age", levels, horizontal=True, format_func=info.level_labels.get,
+                             **form.pick("level", levels))
+            trim = st.selectbox("Book size", trim_keys, format_func=trims.get, **form.pick("trim", trim_keys))
             paper = st.selectbox("Paper", papers, format_func=lambda q: PAPER_TYPE_LABELS[q],
-                                 index=papers.index(data["paper"]) if data["paper"] in papers else 0)
-            palettes = list(PALETTES)
+                                 **form.pick("paper", papers))
             palette = st.selectbox("Colors", palettes, format_func=lambda k: PALETTES[k][0],
-                                   index=palettes.index(data["palette"]) if data["palette"] in palettes else 0)
-            style = st.text_input("Picture style (added to every picture prompt)",
-                                  value=data["options"]["picture_style"], max_chars=300)
-            back = st.text_area("Back cover text (leave empty to use the text below)", value=data["back_text"],
-                                max_chars=1500)
+                                   **form.pick("palette", palettes))
+            style = st.text_input("Picture style (added to every picture prompt)", form["style"], max_chars=300,
+                                  **form.box("style"))
+            back = st.text_area("Back cover text (leave empty to use the text below)", form["back"], max_chars=1500,
+                                **form.box("back"))
             st.caption("Default: " + theme.md(data["default_back"]))
-            if st.form_submit_button("Save changes"):
+            if st.button("Save changes", key=form.key("save")):
                 def change(session, book):
                     cs.update_details(session, book, title=title, subtitle=subtitle, author=author, level=level,
                                       trim_key=trim, paper=paper, back_text=back)
                     wbs.set_style(session, book, picture_style=style, palette=palette)
+                    form.saved(session)
                 _act(ctx, book_id, change, "Saved. Make the book files again when you are ready.")
+            form.status()
 
 
 def _label(i: int, page: wb.WhyPage, fmt: wb.Format) -> str:

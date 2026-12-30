@@ -19,6 +19,7 @@ from kdp_autopilot.production.kdp_specs import DEFAULT_SPEC
 from kdp_autopilot.quality import picture_books
 from kdp_autopilot.quality.reference_lists import check_first_note
 from kdp_autopilot.services import book_factory as bf
+from kdp_autopilot.services import kept_forms as kf
 from kdp_autopilot.services import manuscripts as ms
 from kdp_autopilot.services import production as prod
 from kdp_autopilot.services import quality as qc
@@ -27,7 +28,7 @@ from kdp_autopilot.services import templates as tpl
 from kdp_autopilot.services import openrouter as orr
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui import openrouter_panel as orp
-from kdp_autopilot.ui import theme
+from kdp_autopilot.ui import kept_form, theme
 from kdp_autopilot.ui.drafts import draft_text_area, forget
 from kdp_autopilot.ui.factory_pages import _provider
 from kdp_autopilot.ui.research_pages import _flash, _show_flash
@@ -84,6 +85,7 @@ def render_create_book(ctx: AppContext) -> None:
         st.session_state["cb_project"] = options[1] if len(options) > 1 else NEW_BOOK
     project_id = st.selectbox("Book", options, key="cb_project",
                               format_func=lambda k: "➕ Start a new book" if k == NEW_BOOK else names[k])
+    kept_form.others_waiting(ctx, books, project_id, "cb_select_next", kf.FILES)
     if project_id == NEW_BOOK:
         _steps(qb.STEP_START)
         _step_topic(ctx)
@@ -99,6 +101,8 @@ def render_create_book(ctx: AppContext) -> None:
         _picture_warning(found)
     if note := check_first_note(*about[1:]):
         st.warning(theme.no_images(note + "."), icon=":material/gavel:")
+    if progress.step not in (qb.STEP_FILES, qb.STEP_DONE) and kept_form.is_waiting(ctx, kf.FILES + project_id):
+        st.info("The author name and back cover text you typed and didn't save are kept. They come back in step 5.")
     if progress.step == qb.STEP_PLAN:
         _step_plan(ctx, project_id)
     elif progress.step == qb.STEP_WRITE:
@@ -106,7 +110,7 @@ def render_create_book(ctx: AppContext) -> None:
     elif progress.step == qb.STEP_APPROVE:
         _step_approve(ctx, project_id, progress)
     elif progress.step == qb.STEP_FILES:
-        _step_files(ctx, project_id)
+        _step_files(ctx, project_id, _files_form(ctx, project_id))
     else:
         _step_done(ctx, project_id)
     st.divider()
@@ -584,30 +588,41 @@ def _redo_chapters(ctx: AppContext, project_id: str, problems: list[tuple[int, s
 
 # --- step 5 ----------------------------------------------------------------------------------
 
-def _step_files(ctx: AppContext, project_id: str) -> None:
+def _files_form(ctx: AppContext, project_id: str) -> kept_form.Form:
+    """The boxes of step 5: as this book's files were last made, or the app's own suggestions."""
+    with session_scope(ctx.session_factory) as session:
+        saved = qb.last_choices(session, project_id)
+        spec = prod.load_spec(session)
+    return kept_form.open_form(
+        ctx, kf.FILES + project_id, prefix="cb_f", save_label="Make the book files", saved=saved,
+        choices={"colors": list(SETS), "style": [s.key for s in qb.COVER_STYLES],
+                 "trim": [t.key for t in spec.trim_sizes], "paper": [p for p in PaperType if p in spec.paper]})
+
+
+def _step_files(ctx: AppContext, project_id: str, form: kept_form.Form) -> None:
     st.subheader("5. Make the cover and book files")
     st.caption("This makes the paperback interior PDF, the full cover PDF, the Kindle eBook (EPUB), the Kindle "
                "cover picture and a Word file. You can fine-tune any of them later in Cover Studio.")
     with session_scope(ctx.session_factory) as session:
-        back = qb.default_back_text(session, project_id)
         spec = prod.load_spec(session)
     trims = [t.key for t in spec.trim_sizes]
     trim_labels = {t.key: t.label for t in spec.trim_sizes}
     papers = [p for p in PaperType if p in spec.paper]
-    author = st.text_input("Author name on the cover", key="cb_author", max_chars=120,
-                           help="Your name or a pen name.")
+    form.notice()
+    author = st.text_input("Author name on the cover", form["author"], max_chars=120,
+                           help="Your name or a pen name.", **form.box("author"))
     styles = {s.key: s.label for s in qb.COVER_STYLES}
-    colors = st.selectbox("Cover colors", list(SETS), index=list(SETS).index("ocean"), format_func=lambda k: SETS[k].label,
-                          key="cb_colors")
+    colors = st.selectbox("Cover colors", list(SETS), format_func=lambda k: SETS[k].label,
+                          **form.pick("colors", list(SETS)))
     _cover_pictures(ctx, project_id, colors, author)
-    style = st.radio("Cover design", list(styles), format_func=styles.get, key="cb_style",
-                     help="The plain designs have colors of their own.")
+    style = st.radio("Cover design", list(styles), format_func=styles.get,
+                     help="The plain designs have colors of their own.", **form.pick("style", list(styles)))
     cols = st.columns(2)
-    trim = cols[0].selectbox("Paperback size", trims, format_func=trim_labels.get, key="cb_trim",
-                             index=trims.index("6x9") if "6x9" in trims else 0)
-    paper = cols[1].selectbox("Paper", papers, format_func=PAPER_TYPE_LABELS.get, key="cb_paper",
-                              index=papers.index(PaperType.BW_WHITE) if PaperType.BW_WHITE in papers else 0)
-    back_text = st.text_area("Back cover text", value=back, key="cb_back", max_chars=2000, height=150)
+    trim = cols[0].selectbox("Paperback size", trims, format_func=trim_labels.get,
+                             **form.pick("trim", trims))
+    paper = cols[1].selectbox("Paper", papers, format_func=PAPER_TYPE_LABELS.get,
+                              **form.pick("paper", papers))
+    back_text = st.text_area("Back cover text", form["back"], max_chars=2000, height=150, **form.box("back"))
     if st.button("Make the book files", type="primary", key="cb_make", icon=":material/menu_book:"):
         try:
             with st.spinner("Laying out the book, cover and eBook…"):
@@ -615,10 +630,12 @@ def _step_files(ctx: AppContext, project_id: str) -> None:
                     build = qb.make_files(session, ctx.settings.resolved_data_dir, project_id, author=author,
                                           style_key=style, colors=colors, back_text=back_text, trim_key=trim, paper=paper)
                     pages = build.page_count
+                    form.saved(session)
         except qb.QuickBookError as exc:
             st.error(str(exc))
         else:
             _flash(f"Book files ready: {pages} pages.")
+    form.status()
 
 
 @st.cache_data(max_entries=60, show_spinner=False)
@@ -672,8 +689,9 @@ def _downloads(ctx: AppContext, project_id: str) -> None:
 def _step_done(ctx: AppContext, project_id: str) -> None:
     st.subheader("6. Your book files are ready")
     _downloads(ctx, project_id)
-    with st.expander("Make the files again (new cover style, author name or size)"):
-        _step_files(ctx, project_id)
+    form = _files_form(ctx, project_id)
+    with st.expander("Make the files again (new cover style, author name or size)", expanded=form.put_back):
+        _step_files(ctx, project_id, form)
     st.divider()
     st.markdown("#### Before you publish on KDP")
     with session_scope(ctx.session_factory) as session:

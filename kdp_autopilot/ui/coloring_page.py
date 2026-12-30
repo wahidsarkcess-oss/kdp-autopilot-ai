@@ -13,10 +13,11 @@ from kdp_autopilot.coloring.patterns import LEVELS, STYLE_KEYS
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.domain.enums import PAPER_TYPE_LABELS, CheckStatus, PaperType
 from kdp_autopilot.services import coloring as cs
+from kdp_autopilot.services import kept_forms as kf
 from kdp_autopilot.services import library as lib
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.services.production import load_spec
-from kdp_autopilot.ui import theme
+from kdp_autopilot.ui import kept_form, theme
 from kdp_autopilot.ui.book_header import render_book_header
 from kdp_autopilot.ui.coloring_kdp_pages import open_book_button
 from kdp_autopilot.ui.cover_panel import render_cover_panel
@@ -91,6 +92,7 @@ def render_coloring_book(ctx: AppContext) -> None:
         st.session_state["cl_book"] = options[1] if len(options) > 1 else NEW_BOOK
     choice = st.selectbox("Coloring book", options, key="cl_book",
                           format_func=lambda o: "Start a new coloring book" if o == NEW_BOOK else names[o])
+    kept_form.others_waiting(ctx, books, choice, "cl_select_next")
     if choice == NEW_BOOK:
         _new_book_form(ctx, trims)
     else:
@@ -172,34 +174,44 @@ def _book_view(ctx: AppContext, book_id: str, trims: dict[str, str]) -> None:
 def _details(ctx: AppContext, book_id: str, info: dict, styles: tuple[str, ...], count: int,
              trims: dict[str, str]) -> None:
     theme.section(1, "Book details")
-    with st.expander("Change the title, author, styles, size or paper", icon=":material/edit:", expanded=False):
-        with st.form(f"cl_details_{book_id}"):
-            title = st.text_input("Title", value=info["title"])
-            subtitle = st.text_input("Subtitle (optional)", value=info["subtitle"])
-            author = st.text_input("Author name", value=info["author"])
-            new_styles = st.multiselect("Pattern styles", STYLE_KEYS, default=list(styles),
+    trim_keys, papers = list(trims), list(cs.COLORING_PAPERS)
+    form = kept_form.open_form(
+        ctx, kf.DETAILS + book_id, prefix="cl_d", save_label="Save changes",
+        saved={"title": info["title"], "subtitle": info["subtitle"], "author": info["author"], "styles": list(styles),
+               "level": info["level"], "count": count, "trim": info["trim"], "paper": info["paper"],
+               "back": info["back_text"]},
+        choices={"styles": STYLE_KEYS, "level": LEVEL_KEYS, "trim": trim_keys, "paper": papers},
+        limits={"count": (1, MAX_DESIGNS)})
+    with st.expander("Change the title, author, styles, size or paper", icon=":material/edit:",
+                     expanded=form.put_back):
+        form.notice()
+        with st.container(border=True):  # not a Streamlit form: a form sends nothing before its button is pressed
+            title = st.text_input("Title", form["title"], **form.box("title"))
+            subtitle = st.text_input("Subtitle (optional)", form["subtitle"], **form.box("subtitle"))
+            author = st.text_input("Author name", form["author"], **form.box("author"))
+            new_styles = st.multiselect("Pattern styles", STYLE_KEYS, default=form["styles"],
                                         format_func=lambda k: cs.STYLE_LABELS[k],
-                                        help="Changing the styles draws every page again.")
-            level = st.radio("Detail", LEVEL_KEYS, index=LEVEL_KEYS.index(info["level"]),
-                             format_func=lambda k: cs.LEVEL_LABELS[k])
-            designs = st.number_input("Number of designs", min_value=1, max_value=MAX_DESIGNS, value=count, step=1,
-                                      help="More designs are added at the end; fewer removes designs from the end.")
-            trim_keys = list(trims)
-            trim = st.selectbox("Book size", trim_keys, format_func=lambda k: trims[k],
-                                index=trim_keys.index(info["trim"]) if info["trim"] in trim_keys else 0)
-            papers = list(cs.COLORING_PAPERS)
+                                        help="Changing the styles draws every page again.", **form.box("styles"))
+            level = st.radio("Detail", LEVEL_KEYS, format_func=lambda k: cs.LEVEL_LABELS[k],
+                             **form.pick("level", LEVEL_KEYS))
+            designs = st.number_input("Number of designs", min_value=1, max_value=MAX_DESIGNS, value=form["count"],
+                                      step=1, help="More designs are added at the end; fewer removes designs from "
+                                                   "the end.", **form.box("count"))
+            trim = st.selectbox("Book size", trim_keys, format_func=lambda k: trims[k], **form.pick("trim", trim_keys))
             paper = st.selectbox("Paper", papers, format_func=lambda p: PAPER_TYPE_LABELS[p],
-                                 index=papers.index(info["paper"]) if info["paper"] in papers else 0)
-            back = st.text_area("Back cover text (leave empty to use the text below)", value=info["back_text"],
-                                max_chars=1500)
+                                 **form.pick("paper", papers))
+            back = st.text_area("Back cover text (leave empty to use the text below)", form["back"], max_chars=1500,
+                                **form.box("back"))
             st.caption("Default: " + info["default_back"])
-            if st.form_submit_button("Save changes"):
+            if st.button("Save changes", key=form.key("save")):
                 def change(session, book):
                     cs.update_details(session, book, title=title, subtitle=subtitle, author=author, level=level,
                                       trim_key=trim, paper=PaperType(paper), back_text=back)
                     cs.set_styles(session, book, new_styles)
                     cs.set_design_count(session, book, int(designs))
+                    form.saved(session)
                 _act(ctx, book_id, change, "Saved.")
+            form.status()
 
 
 def _designs(ctx: AppContext, book_id: str, pages, level: str, width_pt: float, height_pt: float) -> None:

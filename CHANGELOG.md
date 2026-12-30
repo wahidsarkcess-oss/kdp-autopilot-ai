@@ -3,6 +3,31 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.34.0: back cover text and your own journal questions are no longer lost before you save them
+
+- **The same loss as on the listing page, on seven more pages.** Coloring book, Puzzle book,
+  Journal and planner, Tracing book, Why book, Create a book (step 5) and Cover Studio forgot
+  what you typed after a sign-out, a reload or a visit to another page.
+- **What happens now.** Each box is kept when you leave it, and it comes back marked *Not saved
+  yet*. That covers the back cover text and every other box beside it (title, subtitle, author,
+  size, paper, colors, your own puzzle words and so on), and your own weekly questions in a
+  designed journal. The panel they are in opens by itself, so you see them.
+- **Your book changes only when you press the button.** The saved book, its files and an
+  approval stay as they are until then. *Throw away the unsaved text* goes back to the saved book.
+- **Only what you changed is kept.** Any other box shows the book as it is saved now. If a box
+  you typed in was saved again since, on another phone say, the app tells you to read it first.
+- **Several books?** The page names every other book with unsaved text and opens it.
+- **Making the files again keeps your words.** *Make the files again* on Create a book used to
+  start from the app's own suggestion, so your back cover text was replaced unless you typed it
+  again. It now starts from the author, back cover text, design, colors, size and paper you used
+  last.
+- **What it can't keep.** The words in the box you are still typing in, if the page goes away
+  before you tap outside the box. A restart of the online app within about 90 seconds after
+  typing can lose those last changes too.
+- **Not covered yet:** the forms that start a new book, the words of one page of a Why book, the
+  journal page plan, Cover Studio's print settings, and Book Factory's title and reader forms.
+- No database change, no new package, no cost.
+
 ## v0.33.0: listing text is no longer lost before you save it
 
 - **Why it was lost.** The listing boxes were one Streamlit form, and a form sends nothing to

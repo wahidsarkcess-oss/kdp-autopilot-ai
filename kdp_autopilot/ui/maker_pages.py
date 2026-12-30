@@ -15,10 +15,11 @@ from kdp_autopilot.makers import wordlists
 from kdp_autopilot.makers.kinds import JOURNAL, PUZZLE, TRACING, get_kind
 from kdp_autopilot.services import coloring as cs
 from kdp_autopilot.services import designed_journals
+from kdp_autopilot.services import kept_forms as kf
 from kdp_autopilot.services import library as lib
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.services.production import load_spec
-from kdp_autopilot.ui import designed_journal_page, theme
+from kdp_autopilot.ui import designed_journal_page, kept_form, theme
 from kdp_autopilot.ui.book_header import render_book_header
 from kdp_autopilot.ui.coloring_kdp_pages import open_book_button
 from kdp_autopilot.ui.cover_panel import render_cover_panel
@@ -44,6 +45,7 @@ PLACEHOLDERS = {
     PUZZLE: ("Big Book of Puzzles", "100 word searches, sudoku and mazes for adults"),
     JOURNAL: ("My Gratitude Journal", "A simple daily journal to write in"),
 }
+PRINT_SIZES = ["normal", "large"]
 THEME_CHOICES = list(wordlists.THEME_KEYS) + [wordlists.CUSTOM]
 
 
@@ -121,6 +123,7 @@ def _render(ctx: AppContext, kind: str) -> None:
         st.session_state[f"{p}_book"] = options[1] if len(options) > 1 else NEW_BOOK
     choice = st.selectbox(info.label, options, key=f"{p}_book",
                           format_func=lambda o: f"Start a new {info.label.lower()}" if o == NEW_BOOK else names[o])
+    kept_form.others_waiting(ctx, books, choice, f"{p}_select_next")
     if kind == JOURNAL and choice == NEW_BOOK:
         designed, simple = st.tabs(["Designed journal", "Simple pages"])
         with designed:
@@ -140,9 +143,9 @@ def _designed(ctx: AppContext, book_id: str) -> bool:
         return designed_journals.is_designed(cs.get_book(session, book_id, JOURNAL))
 
 
-def _print_size(key: str, trims: dict[str, str], large: bool = False) -> tuple[bool, dict[str, str]]:
+def _print_size(trims: dict[str, str], **box) -> tuple[bool, dict[str, str]]:
     """(large print chosen, the book sizes it can have). Outside the form, so the sizes follow the choice at once."""
-    picked = st.radio("Print size", ["normal", "large"], index=int(large), key=key,
+    picked = st.radio("Print size", PRINT_SIZES, **box,
                       format_func={"normal": "Normal print", "large": "Large print - easier to read"}.get)
     if picked == "normal":
         return False, trims
@@ -151,13 +154,12 @@ def _print_size(key: str, trims: dict[str, str], large: bool = False) -> tuple[b
     return True, {k: v for k, v in trims.items() if k in lp.TRIMS}
 
 
-def _word_list_inputs(kind: str, key: str, themes: list[str], words: list[str]):
+def _word_list_inputs(themes: list[str], words: str, themes_box: dict, words_box: dict):
     st.markdown("**Word lists for the word searches**")
     picked = st.multiselect("Word lists (each word search uses one list)", THEME_CHOICES,
-                            default=[t for t in themes if t in THEME_CHOICES], key=f"{key}_themes",
-                            format_func=wordlists.theme_label)
+                            default=themes, format_func=wordlists.theme_label, **themes_box)
     own = st.text_area("Your own words (optional, separated by commas or new lines; letters only, 3 to 14 "
-                       "letters)", value=", ".join(words), key=f"{key}_words",
+                       "letters)", value=words, **words_box,
                        help="Use your own words for a theme of your choice, for example a holiday or a subject. "
                             "Don't use brand or character names you don't own.")
     return picked, own
@@ -170,7 +172,7 @@ def _new_book_form(ctx: AppContext, kind: str, trims: dict[str, str]) -> None:
     levels = [k for k, _ in info.levels]
     large = False
     if kind == PUZZLE:
-        large, trims = _print_size(f"{p}_new_print", trims)
+        large, trims = _print_size(trims, key=f"{p}_new_print")
     with st.form(f"{p}_new"):
         st.subheader(f"New {info.label.lower()}")
         title = st.text_input("Title", placeholder=PLACEHOLDERS[kind][0])
@@ -187,7 +189,8 @@ def _new_book_form(ctx: AppContext, kind: str, trims: dict[str, str]) -> None:
                                 if kind == JOURNAL else None)
         themes, own = ([wordlists.THEME_KEYS[0]], "")
         if kind == PUZZLE:
-            themes, own = _word_list_inputs(kind, f"{p}_new", ["animals", "fruit", "ocean"], [])
+            themes, own = _word_list_inputs(["animals", "fruit", "ocean"], "", {"key": f"{p}_new_themes"},
+                                            {"key": f"{p}_new_words"})
         trim = st.selectbox("Book size", list(trims), format_func=lambda k: trims[k])
         paper = st.selectbox("Paper", list(info.papers), format_func=lambda q: PAPER_TYPE_LABELS[q])
         button = "Make the puzzles" if kind == PUZZLE else "Make the pages"
@@ -273,39 +276,50 @@ def _details(ctx: AppContext, kind: str, book_id: str, data: dict, count: int, t
     levels = [k for k, _ in info.levels]
     theme.section(1, "Book details")
     types = "puzzle types" if kind == PUZZLE else "page types"
-    with st.expander(f"Change the title, author, {types}, size or paper", icon=":material/edit:", expanded=False):
+    saved = {"title": data["title"], "subtitle": data["subtitle"], "author": data["author"],
+             "styles": list(data["styles"]), "level": data["level"], "count": count, "trim": data["trim"],
+             "paper": data["paper"], "back": data["back_text"]}
+    if kind == PUZZLE:
+        saved |= {"print": PRINT_SIZES[int(data["large"])], "words": ", ".join(data["options"]["custom_words"]),
+                  "themes": [t for t in data["options"]["themes"] if t in THEME_CHOICES]}
+    papers = list(info.papers)
+    form = kept_form.open_form(
+        ctx, kf.DETAILS + book_id, prefix=f"{p}_d", save_label="Save changes", saved=saved,
+        choices={"styles": styles_all, "level": levels, "trim": list(trims), "paper": papers, "print": PRINT_SIZES,
+                 "themes": THEME_CHOICES},
+        limits={"count": (info.min_count, info.max_count)})
+    with st.expander(f"Change the title, author, {types}, size or paper", icon=":material/edit:",
+                     expanded=form.put_back):
+        form.notice()
         large = False
         if kind == PUZZLE:
-            large, trims = _print_size(f"{p}_print_{book_id}", trims, data["large"])
+            large, trims = _print_size(trims, **form.pick("print", PRINT_SIZES))
             if large != data["large"]:
                 st.info("Press “Save changes” below to change the print size. The sudoku stay the same; the word "
                         "searches and mazes are made again to fit it.")
-        with st.form(f"{p}_details_{book_id}"):
-            title = st.text_input("Title", value=data["title"])
-            subtitle = st.text_input("Subtitle (optional)", value=data["subtitle"])
-            author = st.text_input("Author name", value=data["author"])
+        with st.container(border=True):  # not a Streamlit form: a form sends nothing before its button is pressed
+            title = st.text_input("Title", form["title"], **form.box("title"))
+            subtitle = st.text_input("Subtitle (optional)", form["subtitle"], **form.box("subtitle"))
+            author = st.text_input("Author name", form["author"], **form.box("author"))
             what = "Puzzle types" if kind == PUZZLE else "Page types"
-            new_styles = st.multiselect(what, styles_all, default=list(data["styles"]),
+            new_styles = st.multiselect(what, styles_all, default=form["styles"],
                                         format_func=lambda k: info.style_labels[k],
-                                        help="Changing the types makes every page again.")
-            level = st.radio(info.level_word, levels, index=levels.index(data["level"]),
-                             format_func=lambda k: info.level_labels[k])
+                                        help="Changing the types makes every page again.", **form.box("styles"))
+            level = st.radio(info.level_word, levels, format_func=lambda k: info.level_labels[k],
+                             **form.pick("level", levels))
             new_count = st.number_input(f"Number of {info.items}", min_value=info.min_count,
-                                        max_value=info.max_count, value=count, step=1)
+                                        max_value=info.max_count, value=form["count"], step=1, **form.box("count"))
             themes, own = None, None
             if kind == PUZZLE:
-                themes, own = _word_list_inputs(kind, f"{p}_d_{book_id}", data["options"]["themes"],
-                                                data["options"]["custom_words"])
+                themes, own = _word_list_inputs(form["themes"], form["words"], form.box("themes"), form.box("words"))
             trim_keys = list(trims)
-            trim = st.selectbox("Book size", trim_keys, format_func=lambda k: trims[k],
-                                index=trim_keys.index(data["trim"]) if data["trim"] in trim_keys else 0)
-            papers = list(info.papers)
+            trim = st.selectbox("Book size", trim_keys, format_func=lambda k: trims[k], **form.pick("trim", trim_keys))
             paper = st.selectbox("Paper", papers, format_func=lambda q: PAPER_TYPE_LABELS[q],
-                                 index=papers.index(data["paper"]) if data["paper"] in papers else 0)
-            back = st.text_area("Back cover text (leave empty to use the text below)", value=data["back_text"],
-                                max_chars=1500)
+                                 **form.pick("paper", papers))
+            back = st.text_area("Back cover text (leave empty to use the text below)", form["back"], max_chars=1500,
+                                **form.box("back"))
             st.caption("Default: " + data["default_back"])
-            if st.form_submit_button("Save changes"):
+            if st.button("Save changes", key=form.key("save")):
                 def change(session, book):
                     cs.update_details(session, book, title=title, subtitle=subtitle, author=author, level=level,
                                       trim_key=trim, paper=PaperType(paper), back_text=back,
@@ -314,7 +328,9 @@ def _details(ctx: AppContext, kind: str, book_id: str, data: dict, count: int, t
                     cs.set_design_count(session, book, int(new_count))
                     if kind == PUZZLE:
                         cs.set_word_lists(session, book, themes, own)
+                    form.saved(session)
                 _act(ctx, kind, book_id, change, "Saved.")
+            form.status()
 
 
 def _puzzles(ctx: AppContext, book_id: str, pages, data: dict) -> None:

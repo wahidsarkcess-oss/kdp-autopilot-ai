@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.33.0.** All eight phases of the build specification are built,
+> **Status: v0.34.0.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -259,6 +259,9 @@ or account is needed, and it works on any computer.
    open another page before saving, it is back when you return, marked **Not
    saved yet**. Tap outside a box before you leave, so its last words are kept
    too. Your saved listing and an approval change only when you press the button.
+   The same goes (v0.34) for a book's title, author and **back cover text**, for
+   your own weekly questions in a designed journal, for step 5 of **Create a
+   book** and for the cover design in **Cover Studio**.
 6. **Approve and publish.** Press **Next: approve it in Publishing Manager**
    under the saved listing (or open **Publishing Manager** and choose
    **Coloring book**) and sign in as the owner. Look at the cover and every
@@ -1207,7 +1210,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (1,944 tests at v0.33.0).
+v0.13.0 and the online mode of v0.14.0 are built and tested (1,971 tests at v0.34.0).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.
