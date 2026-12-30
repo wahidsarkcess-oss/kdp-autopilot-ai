@@ -22,10 +22,11 @@ from kdp_autopilot.production.cover import CoverDesign
 from kdp_autopilot.production.kdp_specs import DEFAULT_SPEC
 from kdp_autopilot.services import coloring as cs
 from kdp_autopilot.services import coloring_publishing as cp
+from kdp_autopilot.services import kept_forms as kf
 from kdp_autopilot.services import tracing_books as trb
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.services.production import load_spec
-from kdp_autopilot.ui import maker_pages, theme
+from kdp_autopilot.ui import kept_form, maker_pages, theme
 from kdp_autopilot.ui.book_header import render_book_header
 from kdp_autopilot.ui.coloring_kdp_pages import price_line
 
@@ -79,6 +80,7 @@ def render_tracing_book(ctx: AppContext) -> None:
     if books:
         choice = st.selectbox("Your tracing books", options, key="tr_book", format_func=lambda o: (
             "Start a new tracing book" if o == maker_pages.NEW_BOOK else names[o]))
+    kept_form.others_waiting(ctx, books, choice, "tr_select_next")
     if choice == maker_pages.NEW_BOOK:
         _new(ctx, trims)
     else:
@@ -152,20 +154,30 @@ def _book(ctx: AppContext, book_id: str, trims: dict[str, str]) -> None:
 
 def _details(ctx: AppContext, book_id: str, data: dict, trims: dict[str, str]) -> None:
     theme.section(1, "Book details")
-    with st.expander("Change the title, author or size", icon=":material/edit:"):
-        with st.form(f"tr_details_{book_id}"):
-            title = st.text_input("Title", data["title"])
-            subtitle = st.text_input("Subtitle (optional)", data["subtitle"])
-            author = st.text_input("Author name", data["author"])
-            keys = list(trims)
-            trim = st.selectbox("Book size", keys, format_func=lambda k: trims[k],
-                                index=keys.index(data["trim"]) if data["trim"] in keys else 0)
-            back = st.text_area("Back cover text (leave empty to use the text below)", data["back_text"], max_chars=1500)
+    keys = list(trims)
+    form = kept_form.open_form(
+        ctx, kf.DETAILS + book_id, prefix="tr_d", save_label="Save changes",
+        saved={"title": data["title"], "subtitle": data["subtitle"], "author": data["author"], "trim": data["trim"],
+               "back": data["back_text"]},
+        choices={"trim": keys})
+    with st.expander("Change the title, author or size", icon=":material/edit:", expanded=form.put_back):
+        form.notice()
+        with st.container(border=True):  # not a Streamlit form: a form sends nothing before its button is pressed
+            title = st.text_input("Title", form["title"], **form.box("title"))
+            subtitle = st.text_input("Subtitle (optional)", form["subtitle"], **form.box("subtitle"))
+            author = st.text_input("Author name", form["author"], **form.box("author"))
+            trim = st.selectbox("Book size", keys, format_func=lambda k: trims[k], **form.pick("trim", keys))
+            back = st.text_area("Back cover text (leave empty to use the text below)", form["back"], max_chars=1500,
+                                **form.box("back"))
             st.caption("Default: " + data["default_back"])
-            if st.form_submit_button("Save changes"):
-                _act(ctx, book_id, lambda s, b: cs.update_details(
-                    s, b, title=title, subtitle=subtitle, author=author, level=data["level"], trim_key=trim,
-                    paper=PaperType(data["paper"]), back_text=back), "Saved.")
+            if st.button("Save changes", key=form.key("save")):
+                def change(session, book):
+                    cs.update_details(session, book, title=title, subtitle=subtitle, author=author,
+                                      level=data["level"], trim_key=trim, paper=PaperType(data["paper"]),
+                                      back_text=back)
+                    form.saved(session)
+                _act(ctx, book_id, change, "Saved.")
+            form.status()
 
 
 def _pages(ctx: AppContext, book_id: str, data: dict, parts: tuple[str, ...], total: int) -> None:

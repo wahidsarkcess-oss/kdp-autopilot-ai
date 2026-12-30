@@ -29,6 +29,8 @@ from kdp_autopilot.production.cover import CoverDesign, design_warnings, preview
 from kdp_autopilot.production.fonts import available_families, get_family
 from kdp_autopilot.production.kdp_specs import calculate, spec_from_json
 from kdp_autopilot.services import epubcheck
+from kdp_autopilot.services import book_factory as bf
+from kdp_autopilot.services import kept_forms as kf
 from kdp_autopilot.services import page_look
 from kdp_autopilot.services import production as prod
 from kdp_autopilot.services.audit import record_audit
@@ -39,7 +41,8 @@ from kdp_autopilot.ui.pages import STATUS_BADGE
 from kdp_autopilot.ui.quality_pages import _project_with_versions, _version_picker
 from kdp_autopilot.ui.research_pages import _flash, _show_flash, _validation_message
 from kdp_autopilot.ui.rules_panel import rules_freshness
-from kdp_autopilot.ui import theme
+from kdp_autopilot.ui import kept_form, theme
+from kdp_autopilot.ui.open_items import next_key
 
 NOTICE = ("Cover Studio makes files for you to check and download. It never uploads to KDP or publishes anything. "
           "The KDP numbers it uses are an editable profile: compare them with KDP's current help pages before you "
@@ -56,6 +59,9 @@ def render_cover_studio(ctx: AppContext) -> None:
         theme.link("create-book", "Easier: Create a book takes you there step by step", icon=":material/auto_stories:")
         _spec_editor(ctx)
         return
+    with session_scope(ctx.session_factory) as session:
+        books = [(p.id, bf.book_title(p)) for p in bf.list_projects(session)]
+    kept_form.others_waiting(ctx, books, project_id, next_key("cs_project"), kf.COVER)
     version_id = _version_picker(ctx, project_id, "cs_version")
     design_tab, build_tab, files_tab, spec_tab = st.tabs(
         ["Cover design", "Print settings and build", "Files and checks", "KDP spec profile"])
@@ -133,34 +139,42 @@ def _cover_design(ctx: AppContext, project_id: str, version_id: int) -> None:
     base = current or CoverDesign(title=title, subtitle=subtitle, author="Author name")
     picture_options = [None] + [i for i, _ in images]
     picture_labels = {None: "No picture (solid colour)", **dict(images)}
-    with st.form("cs_design"):
-        new_title = st.text_input("Title", value=base.title if current else title, max_chars=200, key="cs_title")
-        new_subtitle = st.text_input("Subtitle", value=(base.subtitle or "") if current else (subtitle or ""),
-                                     max_chars=300, key="cs_subtitle")
-        author = st.text_input("Author name as it appears on the cover", value=base.author if current else "",
-                               max_chars=120, key="cs_author")
-        back_text = st.text_area("Back cover text (paperback)", value=base.back_text, max_chars=2000,
-                                 key="cs_back")
-        arts = {"": "Plain layout, or my own picture", **layouts_for("written")}
-        art = st.selectbox("Cover design", list(arts), index=list(arts).index(base.art if current else "horizon"),
-                           format_func=arts.get, key="cs_art",
-                           help="The drawn designs don't use an uploaded picture or the layout below.")
-        sets = {**{k: s.label for k, s in SETS.items()}, "": "The three colours below"}
-        color_set = st.selectbox("Colours of a drawn design", list(sets), format_func=sets.get, key="cs_color_set",
-                                 index=list(sets).index(base.color_set if current else "ocean"))
-        template = st.selectbox("Layout (plain covers)", templates, index=templates.index(base.template),
-                                format_func=COVER_TEMPLATE_LABELS.get, key="cs_template")
+    arts = {"": "Plain layout, or my own picture", **layouts_for("written")}
+    sets = {**{k: s.label for k, s in SETS.items()}, "": "The three colours below"}
+    form = kept_form.open_form(
+        ctx, kf.COVER + project_id, prefix="cs_d", save_label="Save cover design",
+        saved={"title": base.title if current else title, "subtitle": (base.subtitle if current else subtitle) or "",
+               "author": base.author if current else "", "back": base.back_text,
+               "art": base.art if current else "horizon", "color_set": base.color_set if current else "ocean",
+               "template": base.template, "background": base.background_color, "text": base.text_color,
+               "accent": base.accent_color, "font": base.font_key,
+               "picture": current_bg if current_bg in picture_options else None},
+        choices={"art": list(arts), "color_set": list(sets), "template": templates, "font": family_keys,
+                 "picture": picture_options})
+    form.notice()
+    with st.container(border=True):  # not a Streamlit form: a form sends nothing before its button is pressed
+        new_title = st.text_input("Title", form["title"], max_chars=200, **form.box("title"))
+        new_subtitle = st.text_input("Subtitle", form["subtitle"], max_chars=300, **form.box("subtitle"))
+        author = st.text_input("Author name as it appears on the cover", form["author"], max_chars=120,
+                               **form.box("author"))
+        back_text = st.text_area("Back cover text (paperback)", form["back"], max_chars=2000, **form.box("back"))
+        art = st.selectbox("Cover design", list(arts), format_func=arts.get,
+                           help="The drawn designs don't use an uploaded picture or the layout below.",
+                           **form.pick("art", list(arts)))
+        color_set = st.selectbox("Colours of a drawn design", list(sets), format_func=sets.get,
+                                 **form.pick("color_set", list(sets)))
+        template = st.selectbox("Layout (plain covers)", templates, format_func=COVER_TEMPLATE_LABELS.get,
+                                **form.pick("template", templates))
         cols = st.columns(3)
-        bg_color = cols[0].color_picker("Background", base.background_color, key="cs_bg")
-        text_color = cols[1].color_picker("Text", base.text_color, key="cs_text")
-        accent = cols[2].color_picker("Band and accent", base.accent_color, key="cs_accent")
-        font_key = st.selectbox("Font", family_keys, format_func=labels.get, key="cs_font",
-                                index=family_keys.index(base.font_key) if base.font_key in family_keys else 0)
-        picture = st.selectbox("Cover picture", picture_options, format_func=picture_labels.get, key="cs_picture",
-                               index=picture_options.index(current_bg) if current_bg in picture_options else 0)
+        bg_color = cols[0].color_picker("Background", form["background"], **form.box("background"))
+        text_color = cols[1].color_picker("Text", form["text"], **form.box("text"))
+        accent = cols[2].color_picker("Band and accent", form["accent"], **form.box("accent"))
+        font_key = st.selectbox("Font", family_keys, format_func=labels.get, **form.pick("font", family_keys))
+        picture = st.selectbox("Cover picture", picture_options, format_func=picture_labels.get,
+                               **form.pick("picture", picture_options))
         rights = st.checkbox("I own this picture or have a licence to use it on a book cover sold commercially.",
                              key="cs_rights")
-        if st.form_submit_button("Save cover design", type="primary"):
+        if st.button("Save cover design", type="primary", key="cs_save_design"):
             try:
                 design = CoverDesign(title=new_title, subtitle=new_subtitle or None, author=author,
                                      back_text=back_text, template=template, background_color=bg_color,
@@ -171,12 +185,14 @@ def _cover_design(ctx: AppContext, project_id: str, version_id: int) -> None:
                     saved = prod.save_cover_design(session, project_id, design, background_asset_id=picture,
                                                    image_rights_confirmed=rights)
                     number = saved.design_no
+                    form.saved(session)
             except ValidationError as exc:
                 st.error(f"Not saved. {_validation_message(exc)}")
             except prod.ProductionError as exc:
                 st.error(f"Not saved. {exc}")
             else:
                 _flash(f"Cover design {number} saved.")
+        form.status()
 
 
 # --- print settings and build -------------------------------------------------------------------

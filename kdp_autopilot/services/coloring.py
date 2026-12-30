@@ -672,10 +672,11 @@ def delete_book(session: Session, book: ColoringBook, files_root: Path, *, actor
     session.query(MakerIdentifier).filter(MakerIdentifier.book_id == book.id).delete()
     from kdp_autopilot.db.models import UserSetting
 
-    from kdp_autopilot.services import drafts, listing_drafts
+    from kdp_autopilot.services import drafts, kept_forms, listing_drafts
 
     session.query(UserSetting).filter(UserSetting.key == BASED_ON_KEY + book.id).delete()
     drafts.clear_draft(session, listing_drafts.scope(book.id))  # listing text typed and never saved
+    kept_forms.forget_book(session, book.id)  # and the same on the book's own page
     record_audit(session, _act(book, "book_deleted"), actor=actor, entity_type="coloring_book", entity_id=book.id,
                  details={"title": book.title})
     session.delete(book)

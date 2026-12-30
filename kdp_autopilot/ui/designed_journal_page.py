@@ -24,9 +24,10 @@ from kdp_autopilot.production.kdp_specs import DEFAULT_SPEC
 from kdp_autopilot.services import coloring as cs
 from kdp_autopilot.services import coloring_publishing as cp
 from kdp_autopilot.services import designed_journals as dj
+from kdp_autopilot.services import kept_forms as kf
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.services.production import load_spec
-from kdp_autopilot.ui import theme
+from kdp_autopilot.ui import kept_form, theme
 from kdp_autopilot.ui.book_header import render_book_header
 from kdp_autopilot.ui.coloring_kdp_pages import price_line
 from kdp_autopilot.ui.series import render_make_another
@@ -160,8 +161,13 @@ def render_book(ctx: AppContext, book_id: str, trims: dict[str, str]) -> None:
                        f"the book will have **{total} pages**{more}", cover_png)
     st.caption(price_line(rules, data["paper"], total, None, data["trim"]))
 
+    questions = kept_form.open_form(ctx, kf.QUESTIONS + book_id, prefix="jd_q", save_label="Save my questions",
+                                    saved={"own": "\n".join(design.questions)})
+    if questions.put_back:  # their panel is far down the page
+        st.info("The weekly questions you typed and didn't save are back, under “Add your own weekly questions” "
+                "below.", icon=":material/restore:")
     _details(ctx, book_id, data, trims, info)
-    _pages(ctx, book_id, data, design, styles, total)
+    _pages(ctx, book_id, data, design, styles, total, questions)
     _cover(ctx, book_id, data, cover_png)
     maker_pages._files(ctx, JOURNAL, book_id, data)
     render_make_another(ctx, JOURNAL, book_id, trims)
@@ -170,32 +176,38 @@ def render_book(ctx: AppContext, book_id: str, trims: dict[str, str]) -> None:
 
 def _details(ctx: AppContext, book_id: str, data: dict, trims: dict[str, str], info) -> None:
     theme.section(1, "Book details")
-    with st.expander("Change the title, author, size or paper", icon=":material/edit:"):
-        with st.form(f"jd_details_{book_id}"):
-            title = st.text_input("Title", data["title"])
-            subtitle = st.text_input("Subtitle (optional)", data["subtitle"])
-            author = st.text_input("Author name", data["author"])
-            keys = list(trims)
-            trim = st.selectbox("Book size", keys, format_func=lambda k: trims[k],
-                                index=keys.index(data["trim"]) if data["trim"] in keys else 0)
-            papers = [*PAPERS[COLOR], *PAPERS[INK]]
+    keys, papers, levels = list(trims), [*PAPERS[COLOR], *PAPERS[INK]], [k for k, _ in info.levels]
+    form = kept_form.open_form(
+        ctx, kf.DETAILS + book_id, prefix="jd_d", save_label="Save changes",
+        saved={"title": data["title"], "subtitle": data["subtitle"], "author": data["author"], "trim": data["trim"],
+               "paper": data["paper"], "level": data["level"], "back": data["back_text"]},
+        choices={"trim": keys, "paper": papers, "level": levels})
+    with st.expander("Change the title, author, size or paper", icon=":material/edit:", expanded=form.put_back):
+        form.notice()
+        with st.container(border=True):  # not a Streamlit form: a form sends nothing before its button is pressed
+            title = st.text_input("Title", form["title"], **form.box("title"))
+            subtitle = st.text_input("Subtitle (optional)", form["subtitle"], **form.box("subtitle"))
+            author = st.text_input("Author name", form["author"], **form.box("author"))
+            trim = st.selectbox("Book size", keys, format_func=lambda k: trims[k], **form.pick("trim", keys))
             paper = st.selectbox("Paper", papers, format_func=lambda q: PAPER_TYPE_LABELS[q],
-                                 index=papers.index(data["paper"]),
                                  help="Color paper prints the painted flowers. Black-and-white paper prints ink "
-                                      "drawings of the same flowers and costs less.")
-            levels = [k for k, _ in info.levels]
-            level = st.radio(info.level_word, levels, index=levels.index(data["level"]),
-                             format_func=lambda k: info.level_labels[k])
-            back = st.text_area("Back cover text (leave empty to use the text below)", data["back_text"],
-                                max_chars=1500)
+                                      "drawings of the same flowers and costs less.", **form.pick("paper", papers))
+            level = st.radio(info.level_word, levels, format_func=lambda k: info.level_labels[k],
+                             **form.pick("level", levels))
+            back = st.text_area("Back cover text (leave empty to use the text below)", form["back"], max_chars=1500,
+                                **form.box("back"))
             st.caption("Default: " + data["default_back"])
-            if st.form_submit_button("Save changes"):
-                _act(ctx, book_id, lambda s, b: cs.update_details(
-                    s, b, title=title, subtitle=subtitle, author=author, level=level, trim_key=trim,
-                    paper=PaperType(paper), back_text=back), "Saved.")
+            if st.button("Save changes", key=form.key("save")):
+                def change(session, book):
+                    cs.update_details(session, book, title=title, subtitle=subtitle, author=author, level=level,
+                                      trim_key=trim, paper=PaperType(paper), back_text=back)
+                    form.saved(session)
+                _act(ctx, book_id, change, "Saved.")
+            form.status()
 
 
-def _pages(ctx: AppContext, book_id: str, data: dict, design: dj.Design, styles: list[str], total: int) -> None:
+def _pages(ctx: AppContext, book_id: str, data: dict, design: dj.Design, styles: list[str], total: int,
+           questions: kept_form.Form) -> None:
     theme.section(2, "Look and pages")
     looks = list(THEME_LABELS)
     look = st.selectbox("Look", looks, index=looks.index(design.theme.key), key=f"jd_blook_{book_id}",
@@ -224,14 +236,20 @@ def _pages(ctx: AppContext, book_id: str, data: dict, design: dj.Design, styles:
                  caption=f"Page {int(page)} of {total}")
     with st.expander("Change the page plan", icon=":material/view_list:"):
         _plan_form(ctx, book_id, design)
-    with st.expander("Add your own weekly questions", icon=":material/help:"):
+    with st.expander("Add your own weekly questions", icon=":material/help:", expanded=questions.put_back):
         repeat = plans.weeks_before_repeat(design.preset)
         st.caption(f"Each weekly reflection asks three questions. The app's own questions for these readers start to "
                    f"repeat after {repeat} weeks. Yours come first, one a week, in the order you write them.")
-        with st.form(f"jd_questions_{book_id}"):
-            own = st.text_area("Your questions, one on each line", "\n".join(design.questions), height=160)
-            if st.form_submit_button("Save my questions"):
-                _act(ctx, book_id, lambda s, b: dj.set_questions(s, b, own), "Your questions are in the journal.")
+        questions.notice()
+        with st.container(border=True):  # not a Streamlit form: a form sends nothing before its button is pressed
+            own = st.text_area("Your questions, one on each line", questions["own"], height=160,
+                               **questions.box("own"))
+            if st.button("Save my questions", key=questions.key("save")):
+                def change(session, book):
+                    dj.set_questions(session, book, own)
+                    questions.saved(session)
+                _act(ctx, book_id, change, "Your questions are in the journal.")
+            questions.status()
 
 
 def _plan_form(ctx: AppContext, book_id: str, design: dj.Design) -> None:
