@@ -21,6 +21,7 @@ from kdp_autopilot.research.scoring import (
     OpportunityResult,
     score_opportunity,
 )
+from kdp_autopilot.research.verdict import short_result
 from kdp_autopilot.services.audit import record_audit
 from kdp_autopilot.services.research import OWNER, get_niche
 
@@ -143,11 +144,12 @@ class NicheRecommendation:
     startup_cost_cents: int | None
     recommendation: str
     rationale: tuple[str, ...]
+    verdict: str  # the verdict in a few words
 
 
 def recommend_niches(session: Session, *, category_query: str | None = None,
                      budget_cents: int | None = None) -> list[NicheRecommendation]:
-    """Rank scored niches by existing opportunity evidence and owner-entered startup cost.
+    """Rank scored niches by existing opportunity evidence and owner-entered startup cost, a yes first.
 
     Budget filtering is conservative: a niche with no cost estimate is excluded
     when a budget is supplied. No production cost or market value is inferred.
@@ -155,7 +157,7 @@ def recommend_niches(session: Session, *, category_query: str | None = None,
     if budget_cents is not None and (isinstance(budget_cents, bool) or budget_cents < 0):
         raise ValueError("budget_cents must be zero or more")
     category = (category_query or "").strip().casefold()
-    rows: list[NicheRecommendation] = []
+    rows: list[tuple[OpportunityResult, NicheRecommendation]] = []
     for niche in session.scalars(select(Niche).order_by(Niche.id)):
         if category and category not in (niche.category_name or "").casefold():
             continue
@@ -171,12 +173,14 @@ def recommend_niches(session: Session, *, category_query: str | None = None,
         rationale.extend(result.reasons[:3])
         if budget_cents is not None and cost is not None:
             rationale.append(f"Owner-entered startup estimate ${cost / 100:,.2f} is within the ${budget_cents / 100:,.2f} budget.")
-        rows.append(NicheRecommendation(
+        rows.append((result, NicheRecommendation(
             niche_id=niche.id, name=niche.name, category=niche.category_name, score=result.overall_score,
             confidence=result.confidence.value, freshness=result.freshness.value, startup_cost_cents=cost,
             recommendation=result.recommendation.value, rationale=tuple(rationale),
-        ))
-    return sorted(rows, key=lambda row: (-row.score, row.name.casefold(), row.niche_id))
+            verdict=short_result(result),
+        )))
+    rows.sort(key=lambda row: (row[0].rank_key, row[1].name.casefold(), row[1].niche_id))
+    return [row for _, row in rows]
 
 
 def build_report_data(session: Session, niche_id: int, *, now: datetime | None = None):

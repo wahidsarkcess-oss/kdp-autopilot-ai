@@ -522,7 +522,7 @@ Amazon: you open the page in your own browser and copy the text.
 | Unknown stays unknown | A field that is not on the page stays empty, never zero. Blocks with no readable title are listed as unread, never guessed. Rounded counts ("12.3K"), prices shown as a range and prices in another currency than the niche's store are flagged; the last two are left empty and never converted. Repeated books are flagged and left out unless you tick them. |
 | Check before saving | An editable table: fix titles, authors, stars, ratings, prices and formats, untick rows, and optionally type each book's **Amazon BSR** (from its own page). Rows with a problem are listed and nothing is saved until they are fixed or unticked. |
 | Saving | Books are saved as competitors in a niche you pick or a new one, with one research source (the optional page link is checked to be on the niche's Amazon store and stored without tracking parts, never opened) and a dated snapshot each. Pasting the same list again matches books by title, author and format and adds a new observation instead of a duplicate. The pasted text itself is not stored, and nothing from reviews or descriptions is kept. |
-| Result | The niche is scored straight away and the page shows one plain verdict (`research/verdict.py`): yes, maybe, no, or no verdict yet, with the reasons and what to add next. Missing ranks and notes can be typed right there; the app picks books from across the list and gives a plain link that finds each on Amazon. A quick read of the list (median ratings, how many books have under 400 ratings, how many are under 4 stars, price range, formats) and the books in list order are under *About the list you pasted*. |
+| Result | The niche is scored straight away and the page shows one plain verdict (`research/verdict.py`): yes, maybe, no, or no verdict yet, with the reasons and what to add next. There is no yes while competition is hard. Missing ranks and notes can be typed right there; the app picks books from across the list and gives a plain link that finds each on Amazon. A quick read of the list (median ratings, how many books have under 400 ratings, how many are under 4 stars, price range, formats) and the books in list order are under *About the list you pasted*. |
 | Up to 50 books | The first 50 books are ticked to keep; more can be ticked by hand. |
 | Rank is not sales | The list position (#1, #2 ...) is stored as the book's **List #**, **not** as its Best Sellers Rank, because the demand bands expect Amazon's overall rank ("#12,345 in Books"). A list alone therefore scores competition and pricing but not reader demand. The verdict then says what is missing: usually the Amazon BSR of 3 books and one research note (for example on content gaps). No sales figures are calculated. |
 
@@ -818,6 +818,15 @@ The score is weighted over the factors that could be scored.
 70+ with medium or high confidence is PURSUE, 50+ is INVESTIGATE FURTHER,
 anything lower is NOT RECOMMENDED; an unscored niche is GATHER MORE DATA.
 Evidence older than 90 days gives low confidence.
+
+**No yes while competition is hard.** Competition is a fifth of the score, so a
+niche with keen readers and good prices can pass 70 even when its books have
+thousands of ratings. Such a niche stays at INVESTIGATE FURTHER, shown as
+*Maybe, hard competition*. Competition is hard from a typical (median) 1,000
+ratings a book on; a competition note of your own can move that a little. The
+score itself doesn't change, scores saved earlier are read with the same rule,
+and lists put every yes above these niches. If you give competition a weight of
+0, the rule is off.
 
 Since engine 3.0, competition, demand and pricing are measured on the books
 that compete with your planned book: direct competitors count fully, related
@@ -1221,7 +1230,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (2,032 tests at v0.36.0).
+v0.13.0 and the online mode of v0.14.0 are built and tested (2,055 tests at v0.36.0).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.
