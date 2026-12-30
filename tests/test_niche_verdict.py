@@ -107,7 +107,7 @@ def test_yes_maybe_and_no():
     yes = verdict_for([book(i) for i in range(1, 11)], [note()])
     assert yes.kind == plain.YES and "70 or more is a yes" in yes.summary and yes.ideas[0].kind == plain.MAKE
     hard = verdict_for([book(i, review_count=20_000, best_sellers_rank=1_000) for i in range(1, 11)], [note()])
-    assert hard.kind == plain.YES and [i.kind for i in hard.ideas][:2] == [plain.MAKE, plain.SMALLER]  # says so too
+    assert hard.kind == plain.MAYBE and hard.ideas[0].kind == plain.SMALLER  # see test_stricter_yes.py
     middling = [book(i, review_count=2_000, best_sellers_rank=60_000, price_cents=1099) for i in range(1, 11)]
     maybe = verdict_for(middling, [note(rating=3)])
     assert maybe.kind == plain.MAYBE and "under 50 is a no" in maybe.summary

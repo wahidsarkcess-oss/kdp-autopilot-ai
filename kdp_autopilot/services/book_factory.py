@@ -54,8 +54,10 @@ from kdp_autopilot.factory import prompts
 from kdp_autopilot.factory.guards import GuardFinding, check_text, check_titles
 from kdp_autopilot.factory.parsing import ParseError, parse_model
 from kdp_autopilot.factory.schemas import ChapterBriefSet, ConceptSet, Outline, ReaderProfile, TitleCandidate, TitleSet
+from kdp_autopilot.research.verdict import short_result
 from kdp_autopilot.services import manuscripts
 from kdp_autopilot.services.audit import record_audit
+from kdp_autopilot.services.opportunities import load_result
 
 OWNER = "owner"
 _NOTE_FACTORS = (ScoreFactor.CONTENT_GAPS, ScoreFactor.READER_DEMAND, ScoreFactor.LONG_TERM_RELEVANCE)
@@ -99,6 +101,7 @@ class NicheChoice:
     status: ScoreStatus | None
     overall: float | None
     recommendation: Recommendation | None
+    verdict: str  # the verdict in a few words
 
     @property
     def eligible(self) -> bool:
@@ -109,8 +112,10 @@ def niche_choices(session: Session) -> list[NicheChoice]:
     out = []
     for niche in session.scalars(select(Niche).order_by(Niche.name)):
         score = latest_score(session, niche.id)
+        result = load_result(score) if score else None
         out.append(NicheChoice(niche.id, niche.name, score.id if score else None, score.status if score else None,
-                               score.overall_score if score else None, score.recommendation if score else None))
+                               score.overall_score if score else None, result.recommendation if result else None,
+                               short_result(result)))
     return out
 
 
@@ -127,12 +132,13 @@ def create_project(session: Session, niche_id: int, *, accept_not_recommended: b
         raise FactoryError(f"Niche {niche_id} does not exist")
     score = latest_score(session, niche_id)
     usable = score is not None and score.status == ScoreStatus.SCORED
+    recommendation = load_result(score).recommendation if usable else None
     if not usable and not accept_unscored:
         raise FactoryError(
             f"'{niche.name}' has no usable opportunity score yet. Score it on the Opportunities page first "
             "(a niche with INSUFFICIENT_DATA has no score), or confirm that you want to start without one."
         )
-    if usable and score.recommendation == Recommendation.NOT_RECOMMENDED and not accept_not_recommended:
+    if recommendation == Recommendation.NOT_RECOMMENDED and not accept_not_recommended:
         raise FactoryError(f"'{niche.name}' is scored NOT RECOMMENDED. Confirm that you want to go ahead anyway.")
     project = Project(working_title=f"Untitled book: {niche.name}"[:500], niche_id=niche_id,
                       opportunity_score_id=score.id if usable else None, status=PublicationStatus.RESEARCH_APPROVED)
@@ -142,8 +148,8 @@ def create_project(session: Session, niche_id: int, *, accept_not_recommended: b
     session.flush()
     record_audit(session, "project_created", actor=actor, entity_type="project", entity_id=project.id,
                  details={"niche_id": niche_id, "score_id": score.id if usable else None,
-                          "recommendation": score.recommendation.value if usable else None,
-                          "accepted_not_recommended": usable and score.recommendation == Recommendation.NOT_RECOMMENDED,
+                          "recommendation": recommendation.value if recommendation else None,
+                          "accepted_not_recommended": recommendation == Recommendation.NOT_RECOMMENDED,
                           "started_without_score": not usable})
     return project
 

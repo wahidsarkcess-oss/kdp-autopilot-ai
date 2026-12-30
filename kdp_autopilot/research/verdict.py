@@ -2,7 +2,8 @@
 
 Nothing is scored here. The verdict only puts the scoring engine's own result (``research/scoring.py``) into
 everyday words: its recommendation becomes yes, maybe, no or "no verdict yet", and the information it is
-missing becomes a short list of things to do. The limits (three books, 70% of the weight) are the engine's.
+missing becomes a short list of things to do. The limits (three books, 70% of the weight, no yes while
+competition is hard) are the engine's.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from kdp_autopilot.domain.enums import (
 )
 from kdp_autopilot.research.marketplaces import format_money
 from kdp_autopilot.research.scoring import (
+    HARD_RATINGS,
     MIN_COMPETITORS,
     MIN_WEIGHT_COVERAGE,
     CompetitorObservation,
@@ -44,6 +46,10 @@ HEADLINES = {
     NO: "No, try another niche",
     WAIT: "No verdict yet",
 }
+
+# A niche that scores enough for a yes while its competition is hard.
+HELD_SHORT = "Maybe, hard competition"
+HELD_HEADLINE = "Maybe. Competition is too hard for a yes"
 
 # How a line of the "so far" list is marked.
 GOOD, MIDDLE, BAD, UNKNOWN = "ok", "warn", "bad", "todo"
@@ -95,6 +101,7 @@ class Verdict:
     ideas: list[NextStep] = field(default_factory=list)  # worth doing, not needed for a verdict
     ranks_needed: int = 0
     rank_store: BsrStore | None = None
+    hard: bool = False  # competition is hard, so the niche can't get a yes as it is
 
 
 def kind_of(recommendation: Recommendation) -> str:
@@ -104,6 +111,13 @@ def kind_of(recommendation: Recommendation) -> str:
 def short(recommendation: Recommendation | None) -> str:
     """The verdict in a few words, for tables and cards."""
     return "Not scored yet" if recommendation is None else SHORT[kind_of(recommendation)]
+
+
+def short_result(result: OpportunityResult | None) -> str:
+    """The same for a whole result, which also knows when a yes was held back."""
+    if result is None:
+        return short(None)
+    return HELD_SHORT if result.held_back else short(result.recommendation)
 
 
 def counted_books(books: Sequence[CompetitorObservation]) -> list[CompetitorObservation]:
@@ -253,6 +267,18 @@ def _ideas(result: OpportunityResult, books, kind: str) -> list[NextStep]:
     return out[:3]
 
 
+def _held_summary(result: OpportunityResult, books: Sequence[CompetitorObservation], score: float) -> str:
+    counts = _measure(books, "review_count")
+    if len(counts) and weighted_median(counts.values) >= HARD_RATINGS:
+        change = f"A yes needs a niche where the typical book has fewer than {HARD_RATINGS:,} ratings."
+    else:  # few ratings, so the owner's own competition note made it hard
+        change = "Your own research note rates the competition as hard, and that counts too."
+    extra = (" There is also too little or too old information behind it." if result.confidence == Confidence.LOW
+             else "")
+    return (f"It scores {score:.0f} out of 100, which is enough, but the app gives no yes while competition is hard. "
+            f"{change}{extra}")
+
+
 def explain(result: OpportunityResult, books: Sequence[CompetitorObservation]) -> Verdict:
     """The verdict for a scored niche. ``books`` are the niche's saved books, as given to the engine."""
     kind = kind_of(result.recommendation)
@@ -266,15 +292,20 @@ def explain(result: OpportunityResult, books: Sequence[CompetitorObservation]) -
         summary = f"{count} missing. " if n else ""
         summary += ("A pasted list alone can't give a verdict." if books else
                     "The app has no books to judge this niche by.")
-        return Verdict(kind, HEADLINES[kind], summary, signals, needed, ideas, ranks, store)
+        return Verdict(kind, HEADLINES[kind], summary, signals, needed, ideas, ranks, store, result.competition_is_hard)
     score = result.overall_score or 0
+    if result.held_back:
+        return Verdict(kind, HELD_HEADLINE, _held_summary(result, books, score), signals, [], ideas, hard=True)
     if kind == YES:
         summary = f"It scores {score:.0f} out of 100, and 70 or more is a yes."
     elif kind == MAYBE and score >= 70 and result.confidence == Confidence.LOW:
         summary = (f"It scores {score:.0f} out of 100, which would be a yes, but there is too little or too old "
                    "information behind it.")
+    elif kind == MAYBE and result.competition_is_hard:
+        summary = (f"It scores {score:.1f} out of 100. A yes needs 70 or more and easier competition, and under 50 "
+                   "is a no.")
     elif kind == MAYBE:
         summary = f"It scores {score:.1f} out of 100. 70 or more is a yes, and under 50 is a no."
     else:
         summary = f"It scores {score:.1f} out of 100, and under 50 is a no."
-    return Verdict(kind, HEADLINES[kind], summary, signals, [], ideas)
+    return Verdict(kind, HEADLINES[kind], summary, signals, [], ideas, hard=result.competition_is_hard)

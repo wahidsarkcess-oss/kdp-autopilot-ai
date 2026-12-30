@@ -56,12 +56,14 @@ from kdp_autopilot.makers.covers.fronts import layouts_for
 from kdp_autopilot.production.cover import CoverDesign
 from kdp_autopilot.production.fonts import FIRA, LORA, FontFamily
 from kdp_autopilot.quality.page_check import missing_characters
+from kdp_autopilot.research.verdict import short_result
 from kdp_autopilot.services import book_factory as bf
 from kdp_autopilot.services import manuscripts as ms
 from kdp_autopilot.services import production as prod
 from kdp_autopilot.services import research
 from kdp_autopilot.services import templates as tpl
 from kdp_autopilot.services.audit import record_audit
+from kdp_autopilot.services.opportunities import load_result
 
 OWNER = "owner"
 PLAN_NOTE = "Whole book plan from the Create a book page"
@@ -115,6 +117,7 @@ class TopicStatus:
     scored: bool
     overall: float | None = None
     recommendation: Recommendation | None = None
+    verdict: str = "Not scored yet"  # in a few words
 
     @property
     def not_recommended(self) -> bool:
@@ -124,8 +127,7 @@ class TopicStatus:
         if not self.scored:
             return ("This topic has no market score yet, so the app can't say how well it may sell. "
                     "You can still write the book.")
-        label = self.recommendation.value.replace("_", " ").lower() if self.recommendation else "scored"
-        return f"Market score {self.overall:.0f} out of 100 ({label})."
+        return f"Market score {self.overall:.0f} out of 100. Verdict: {self.verdict[0].lower()}{self.verdict[1:]}."
 
 
 def topic_status(session: Session, niche_id: int) -> TopicStatus:
@@ -133,7 +135,8 @@ def topic_status(session: Session, niche_id: int) -> TopicStatus:
     score = bf.latest_score(session, niche_id)
     if score is None or score.status != ScoreStatus.SCORED:
         return TopicStatus(niche.id, niche.name, False)
-    return TopicStatus(niche.id, niche.name, True, score.overall_score, score.recommendation)
+    result = load_result(score)
+    return TopicStatus(niche.id, niche.name, True, score.overall_score, result.recommendation, short_result(result))
 
 
 def find_niche(session: Session, name: str) -> Niche | None:

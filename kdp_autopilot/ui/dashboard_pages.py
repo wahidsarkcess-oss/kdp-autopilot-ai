@@ -6,9 +6,8 @@ import plotly.express as px
 import streamlit as st
 
 from kdp_autopilot.db.session import session_scope
-from kdp_autopilot.domain.enums import RELEVANCE_LABELS, Recommendation
+from kdp_autopilot.domain.enums import RELEVANCE_LABELS
 from kdp_autopilot.research import history
-from kdp_autopilot.research import verdict as plain
 from kdp_autopilot.research.marketplaces import format_money, get_marketplace
 from kdp_autopilot.services import dashboard
 from kdp_autopilot.services.bootstrap import AppContext
@@ -61,7 +60,7 @@ def _overview(board: dashboard.NicheDashboard) -> None:
         if board.score_status is None:
             st.caption("Not scored yet. Score it on the Opportunities page.")
         else:
-            st.markdown(f"**Verdict: {plain.short(Recommendation(board.recommendation))}**")
+            st.markdown(f"**Verdict: {board.verdict}**")
             s1, s2, s3 = st.columns(3)
             s1.metric("Score", "Not scored yet" if board.score is None else f"{board.score:.1f} / 100")
             s2.metric("Confidence", (board.confidence or "").title())

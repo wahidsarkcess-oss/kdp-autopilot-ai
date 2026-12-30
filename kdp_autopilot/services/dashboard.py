@@ -13,6 +13,7 @@ from kdp_autopilot.db.models import Competitor, CompetitorSnapshot, Niche, Niche
 from kdp_autopilot.domain.enums import BSR_STORE_LABELS, RELEVANCE_LABELS, BsrStore, Relevance, ScoreStatus
 from kdp_autopilot.research.history import Observation, session_key
 from kdp_autopilot.research.scoring import MIN_COMPETITORS
+from kdp_autopilot.research.verdict import short_result
 from kdp_autopilot.services.opportunities import latest_score, load_result
 from kdp_autopilot.services.research import get_niche, niche_profile
 
@@ -59,6 +60,7 @@ class NicheDashboard:
     score: float | None = None
     confidence: str | None = None
     recommendation: str | None = None
+    verdict: str | None = None  # the verdict in a few words
     competition_level: str | None = None
     scored_at: datetime | None = None
     missing: list[str] = field(default_factory=list)
@@ -134,6 +136,7 @@ def niche_dashboard(session: Session, niche_id: int) -> NicheDashboard:
         board.score = result.overall_score
         board.confidence = result.confidence.value
         board.recommendation = result.recommendation.value
+        board.verdict = short_result(result)
         board.competition_level = result.competition_level
         board.scored_at = result.scored_at
         board.missing = list(result.missing_information)
@@ -177,15 +180,16 @@ def research_card(session: Session) -> ResearchCard:
     """What the Home page shows about research: counts and the best scored niche."""
     niches = session.scalar(select(func.count()).select_from(Niche)) or 0
     books = session.scalar(select(func.count()).select_from(Competitor)) or 0
-    best_name = best_score = last = None
+    best_name = best_score = best_key = last = None
     for niche in session.scalars(select(Niche)):
         row = latest_score(session, niche.id)
         if row is None:
             continue
         when = _aware(row.scored_at)
         last = when if last is None or when > last else last
-        if row.overall_score is not None and (best_score is None or row.overall_score > best_score):
-            best_name, best_score = niche.name, row.overall_score
+        key = load_result(row).rank_key
+        if row.overall_score is not None and (best_key is None or key < best_key):
+            best_name, best_score, best_key = niche.name, row.overall_score, key
     return ResearchCard(niches, books, best_name, best_score, last)
 
 
