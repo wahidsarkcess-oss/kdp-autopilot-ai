@@ -3,6 +3,25 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.31.0: one plain verdict on a niche
+
+- **One verdict instead of a wall of numbers.** After you paste a best-seller list, the app
+  says *Yes*, *Maybe*, *No* or *No verdict yet*, with the reasons in everyday words: how hard
+  the competition is, whether readers are buying, and the prices. The same verdict stands on
+  the Market Scanner, Opportunities and Research a niche.
+- **What to add next, and a place to add it.** A pasted list alone can't give a verdict. The
+  app now names what is missing, usually the Best Sellers Rank of three books and one sentence
+  on what readers miss. It picks the books, gives a button that finds each one on Amazon, and
+  you type the numbers right under the verdict. The buttons are plain links that your own
+  browser opens; the app still never visits Amazon.
+- **The "90 out of 100" that looked like a good score** was *Competition difficulty*, where 100
+  is the hardest. Best-seller lists nearly always reach about 90 there. It is now folded away
+  under *The numbers behind this* and says that a high number is bad news.
+- **A hard list says so first,** and suggests a smaller category before you spend time on it.
+- **When something changed after a verdict was made,** the app says so and offers to update it.
+- **The scoring itself is the same.** No sums, limits or weights changed, your saved niches
+  keep their scores, and there is no database change, new package or cost.
+
 ## v0.30.0: large-print puzzle books, and right maze answers
 
 - **Large print for puzzle books.** Choose *Large print* under *Print size* on the Puzzle

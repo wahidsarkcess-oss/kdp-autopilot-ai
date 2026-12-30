@@ -44,19 +44,14 @@ from kdp_autopilot.research.schemas import (
     PublicSourceInput,
     ScoringWeights,
 )
+from kdp_autopilot.research import verdict as plain
 from kdp_autopilot.research.scoring import DISCLAIMER, OpportunityResult
-from kdp_autopilot.services import opportunities, research, trends
+from kdp_autopilot.services import niche_verdict, opportunities, research, trends
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui import theme
 
 FORMAT_OPTIONS = [None] + list(BookFormat)
 BSR_STORE_OPTIONS = [None] + list(BsrStore)
-REC_TEXT = {
-    Recommendation.PURSUE: ":green-badge[PURSUE]",
-    Recommendation.INVESTIGATE_FURTHER: ":orange-badge[INVESTIGATE FURTHER]",
-    Recommendation.NOT_RECOMMENDED: ":red-badge[NOT RECOMMENDED]",
-    Recommendation.GATHER_MORE_DATA: ":gray-badge[GATHER MORE DATA]",
-}
 COMPLIANCE_NOTE = (
     "Research comes only from lists and links you paste, your own entries and CSV files you upload. "
     "The app never visits Amazon, and it stores book metadata only: no reviews, descriptions or book content."
@@ -400,8 +395,8 @@ def _bestseller_paste(ctx: AppContext, niche_id: int | None) -> None:
     rows = edited.to_dict(orient="records") if hasattr(edited, "to_dict") else list(edited)
     st.caption(
         "Empty cells are unknown, not zero. **List #** is the book's place on this list, not Amazon's "
-        "Best Sellers Rank, and neither is a sales figure. To score reader demand, open at least 3 of these books "
-        "on Amazon and type the Best Sellers Rank from their Product details into **Amazon BSR**."
+        "Best Sellers Rank, and neither is a sales figure. You don't need to know the **Amazon BSR** now: save the "
+        "list first, and the app asks for the few ranks it needs."
     )
 
     with session_scope(ctx.session_factory) as session:
@@ -430,7 +425,7 @@ def _bestseller_paste(ctx: AppContext, niche_id: int | None) -> None:
     save_key = f"{digest}:{rows_key}:{target}:{niche_id if target == 'selected' else new_name.strip().lower()}"
     if save_key in done:
         st.success(f"This list is saved in '{theme.md(done[save_key]['niche'])}'. Change the table to save it again.")
-        _show_paste_result(done[save_key])
+        _show_paste_result(ctx, done[save_key])
         return
     if not st.button(f"Save {kept} books and score the niche", type="primary", disabled=kept == 0,
                      icon=":material/save:"):
@@ -481,6 +476,7 @@ def _bestseller_paste(ctx: AppContext, niche_id: int | None) -> None:
     saved_niches[digest] = (niche_id_saved, niche_name)
     done[save_key] = {
         "niche": niche_name,
+        "niche_id": niche_id_saved,
         "summary": summary,
         "result": result.to_dict(),
         "quick": paste.summarize_inputs([item for _, item in items]).lines(),
@@ -492,27 +488,31 @@ def _bestseller_paste(ctx: AppContext, niche_id: int | None) -> None:
             for row, item in ranked
         ],
     }
+    # After the first save the page opens on this niche, so the same list then stands under "the selected niche".
+    done[f"{digest}:{rows_key}:selected:{niche_id_saved}"] = done[save_key]
     st.success(
         f"Saved to '{niche_name}': {summary.created} new books, {summary.updated} already recorded and updated, "
         f"{summary.history_only} added to history, {summary.skipped_rows} rows left out."
     )
-    _show_paste_result(done[save_key])
+    _show_paste_result(ctx, done[save_key])
 
 
-def _show_paste_result(saved: dict) -> None:
-    result = OpportunityResult.from_dict(saved["result"])
+def _show_paste_result(ctx: AppContext, saved: dict) -> None:
+    """The verdict on the niche a list was saved in (its newest score), then the list itself."""
+    with session_scope(ctx.session_factory) as session:
+        latest = (opportunities.latest_score(session, saved["niche_id"])
+                  if session.get(research.Niche, saved["niche_id"]) is not None else None)
+        result = opportunities.load_result(latest) if latest else None
+    if result is None:
+        st.info("This niche was deleted. Paste the list again to save it.")
+        return
     st.subheader("Is this niche worth it?")
-    st.markdown("\n".join(f"- {line}" for line in saved["quick"]))
-    _show_result(result)
-    if result.status == ScoreStatus.INSUFFICIENT_DATA:
-        st.info(
-            "To get a full score: type the Amazon Best Sellers Rank for at least 3 books (from each book's page) "
-            "and save the list again, then add your notes on reader problems and content gaps on the "
-            "Opportunities page."
-        )
-    st.markdown("**Books by list position**")
-    st.dataframe(saved["books"], hide_index=True, width="stretch")
-    st.caption("Empty cells are unknown, not zero.")
+    _show_result(ctx, saved["niche_id"], result)
+    st.caption("You find this verdict again on the Opportunities page.")
+    with st.expander("About the list you pasted"):
+        st.markdown("\n".join(f"- {line}" for line in saved["quick"]))
+        st.dataframe(saved["books"], hide_index=True, width="stretch")
+        st.caption("Books in list order. Empty cells are unknown, not zero.")
 
 
 def _add_competitor_form(ctx: AppContext, niche_id: int) -> None:
@@ -784,7 +784,7 @@ def render_opportunities(ctx: AppContext) -> None:
     if result is None:
         st.info("This niche has not been scored yet.")
     else:
-        _show_result(result, competitor_difficulty_enabled=ctx.settings.feature_competitor_difficulty)
+        _show_result(ctx, niche_id, result)
 
     st.divider()
     _evidence_section(ctx, niche_id)
@@ -800,10 +800,8 @@ def _overview(ctx: AppContext) -> None:
             latest = opportunities.latest_score(session, niche.id)
             rows.append({
                 "Niche": niche.name,
+                "Verdict": plain.short(latest.recommendation if latest else None),
                 "Score": latest.overall_score if latest else None,
-                "Status": latest.status.value if latest else "NOT SCORED",
-                "Recommendation": latest.recommendation.value if latest else None,
-                "Confidence": latest.confidence.value if latest else None,
                 "Scored": latest.scored_at.strftime("%Y-%m-%d") if latest else None,
             })
     if rows:
@@ -811,56 +809,180 @@ def _overview(ctx: AppContext) -> None:
         st.dataframe(rows, hide_index=True, width="stretch")
 
 
-def _show_result(result: OpportunityResult, *, competitor_difficulty_enabled: bool = True) -> None:
-    c1, c2, c3, c4 = st.columns(4)
-    if result.status == ScoreStatus.INSUFFICIENT_DATA:
-        c1.metric("Opportunity score", "INSUFFICIENT_DATA")
-    else:
-        c1.metric("Opportunity score", f"{result.overall_score:.1f} / 100")
-    c2.metric("Confidence", result.confidence.value)
-    c3.metric("Freshness", result.freshness.value,
-              help=None if result.newest_age_days is None else f"Newest evidence is {result.newest_age_days} days old")
-    c4.metric("Weight scored", f"{result.weight_coverage:.0%}")
-    difficulty = result.competition_difficulty_score if competitor_difficulty_enabled else None
-    if difficulty is not None:
-        st.metric("Competition difficulty", f"{difficulty:.1f} / 100",
-                  help="100 means harder; this is the inverse of the existing competition-opportunity factor.")
-    else:
-        reason = ("Disabled by KDP_FEATURE_COMPETITOR_DIFFICULTY" if not competitor_difficulty_enabled
-                  else result.competition_difficulty_reason)
-        st.metric("Competition difficulty", "Disabled" if not competitor_difficulty_enabled else "Not scored",
-                  help=reason)
-    if result.competition_level or result.market_relevance is not None or result.scored_books is not None:
-        d1, d2, d3 = st.columns(3)
-        d1.metric("Competition level", result.competition_level or "NOT SCORED",
-                  help="From the competition factor: low is easier to enter, high is harder")
-        d2.metric("Direct or related", "Not sorted" if result.market_relevance is None
-                  else f"{result.market_relevance:.0%}",
-                  help="Share of the sorted books that compete with your planned book")
-        d3.metric("Books measured", "0" if not result.scored_books else f"{result.scored_books:g}",
-                  help="Direct competitors count 1, related ones 0.5; indirect and unrelated are not scored")
-    st.markdown(f"Recommendation: {REC_TEXT[result.recommendation]}  \nScored {result.scored_at:%Y-%m-%d %H:%M} UTC")
-    for reason in result.reasons:
-        st.markdown(f"- {theme.no_images(reason)}")
-    if result.demand_indicators:
-        with st.expander(f"Demand indicators ({len(result.demand_indicators)})", expanded=True):
-            st.caption("Signals that readers are buying in this niche. None of them is a sales figure.")
-            for line in result.demand_indicators:
-                st.markdown(f"- {theme.no_images(line)}")
-    st.dataframe(
-        [{"Factor": f.label, "Weight": f"{f.weight}%",
-          "Score": None if f.score is None else round(f.score, 1),
-          "Status": "SCORED" if f.evaluated else "NOT_EVALUABLE", "Method": f.method}
-         for f in result.factors],
-        hide_index=True, width="stretch",
-    )
+VERDICT_MARKS = {plain.YES: "✓", plain.MAYBE: "?", plain.NO: "✕", plain.WAIT: "…"}
+SIGNAL_MARKS = {plain.GOOD: "✓", plain.MIDDLE: "~", plain.BAD: "!", plain.UNKNOWN: "?"}
+
+
+def _show_result(ctx: AppContext, niche_id: int, result: OpportunityResult) -> None:
+    """One plain verdict, why, and what to add next. The numbers behind it are folded away underneath."""
+    with session_scope(ctx.session_factory) as session:
+        view = niche_verdict.view(session, niche_id, result)
+    verdict = view.verdict
+    if message := st.session_state.pop(f"verdict_saved_{niche_id}", None):
+        st.success(message)
+        st.toast(message)  # seen from anywhere on a phone, where the verdict may be off the screen
+    with st.container(border=True, key=f"verdict_{niche_id}"):
+        st.html(f'<div class="kdp-verdict {verdict.kind}"><span class="m">{VERDICT_MARKS[verdict.kind]}</span><div>'
+                f'<div class="h">{theme.esc(verdict.headline)}</div><div class="s">{theme.esc(verdict.summary)}</div>'
+                "</div></div>")
+        if view.outdated:
+            st.warning("You added or changed something after this verdict was made.")
+            if st.button("Update the verdict", type="primary", icon=":material/refresh:", key=f"verdict_again_{niche_id}"):
+                with session_scope(ctx.session_factory) as session:
+                    opportunities.run_scoring(session, niche_id)
+                st.session_state[f"verdict_saved_{niche_id}"] = "The verdict is up to date."
+                st.rerun()
+        if verdict.signals:
+            st.markdown("**What the app sees so far**" if verdict.kind == plain.WAIT else "**Why**")
+            st.html("".join(
+                f'<div class="kdp-check"><span class="dot {s.state}">{SIGNAL_MARKS[s.state]}</span><div>'
+                f'<div class="name">{theme.esc(s.name)}</div><div class="why">{theme.esc(s.text)}</div></div></div>'
+                for s in verdict.signals))
+        st.caption("This rates the whole niche, not one book.")
+        if not view.outdated:
+            _next_steps(ctx, niche_id, view)
+    _result_numbers(ctx, result)
+
+
+def _next_steps(ctx: AppContext, niche_id: int, view: niche_verdict.NicheView) -> None:
+    verdict = view.verdict
+    if verdict.needed:
+        smaller = next((i for i in verdict.ideas if i.kind == plain.SMALLER), None)
+        if smaller is not None:
+            st.info(f"This list already looks hard to break into. **{smaller.title}** before you spend time on the "
+                    f"steps below. {smaller.how}")
+        st.markdown("**Add this to get a verdict**")
+        for i, step in enumerate(verdict.needed, 1):
+            st.markdown(f"{i}. **{step.title}.** {step.how}" if not step.title.endswith("?")
+                        else f"{i}. **{step.title}** {step.how}")
+        here = [s for s in verdict.needed if s.kind in (plain.RANKS, plain.NOTE)]
+        if here and not any(s.kind == plain.BOOKS for s in verdict.needed):
+            _add_here_form(ctx, niche_id, view, here)
+    ideas = [i for i in verdict.ideas if not (verdict.needed and i.kind == plain.SMALLER)]
+    if ideas:
+        st.markdown("**What to do next**" if verdict.kind != plain.WAIT else "**Also worth doing**")
+        for idea in ideas:
+            st.markdown(f"- **{idea.title}{'' if idea.title.endswith('?') else '.'}** {idea.how}")
+        if any(i.kind == plain.NOTE for i in ideas):
+            st.caption("Add your answers under Your research notes on the Opportunities page.")
+        if any(i.kind == plain.MAKE for i in ideas):
+            theme.link("create-book", "Open Create a book", icon=":material/auto_stories:")
+
+
+def _add_here_form(ctx: AppContext, niche_id: int, view: niche_verdict.NicheView, steps: list[plain.NextStep]) -> None:
+    """The missing ranks and notes, typed right under the verdict. Any part can be left empty."""
+    verdict = view.verdict
+    with st.form(f"verdict_add_{niche_id}"):
+        ranks: dict[int, int | None] = {}
+        if any(s.kind == plain.RANKS for s in steps):
+            where = BSR_STORE_LABELS[verdict.rank_store or BsrStore.BOOKS]
+            if len(view.rank_books) < verdict.ranks_needed:
+                st.caption("Not enough saved books of this kind are left to look up. Paste a longer list.")
+            else:
+                spare = len(view.rank_books) > verdict.ranks_needed
+                n = verdict.ranks_needed
+                st.markdown(f"**Best Sellers Rank in {where}**"
+                            + (f"  \nAny {n} of these {len(view.rank_books)} will do." if spare else ""))
+            for book in view.rank_books:
+                name = book.title if len(book.title) <= 60 else book.title[:59].rstrip() + "…"
+                place = f"#{book.list_position} " if book.list_position else ""
+                c1, c2 = st.columns([3, 2], vertical_alignment="bottom")
+                ranks[book.competitor_id] = c1.number_input(
+                    theme.md(f"{place}{name}"), min_value=1, value=None, step=1, placeholder="e.g. 12345",
+                    key=f"verdict_rank_{book.competitor_id}")
+                c2.link_button("Open it on Amazon" if book.is_page else "Find it on Amazon", book.url,
+                               icon=":material/open_in_new:")
+        answers: dict[ScoreFactor, tuple[int | None, str]] = {}
+        for step in steps:
+            if step.kind == plain.NOTE and step.factor is not None:
+                key = f"{niche_id}_{step.factor.value}"
+                text = st.text_area(step.title, max_chars=2000, key=f"verdict_note_{key}",
+                                    placeholder="One sentence is enough")
+                rating = st.radio("Your rating, 1 (poor) to 5 (excellent)", [1, 2, 3, 4, 5], index=None,
+                                  horizontal=True, key=f"verdict_rating_{key}")
+                answers[step.factor] = (rating, text)
+        if not st.form_submit_button("Save and check again", type="primary", icon=":material/check:"):
+            return
+    typed = {book_id: int(rank) for book_id, rank in ranks.items() if rank}
+    notes, problems = [], []
+    for factor, (rating, text) in answers.items():
+        if rating is None and not text.strip():
+            continue
+        if rating is None:
+            problems.append("Pick a rating from 1 to 5 for your answer.")
+        elif len(text.strip()) < 10:
+            problems.append("Write a few more words in your answer (at least 10 characters).")
+        else:
+            notes.append(EvidenceInput(factor=factor, rating=rating, note=text))
+    if problems:
+        st.error("Not saved. " + " ".join(dict.fromkeys(problems)))
+        return
+    if not typed and not notes:
+        st.warning("Type at least one rank or an answer first.")
+        return
+    try:
+        with session_scope(ctx.session_factory) as session:
+            result = niche_verdict.add_missing(session, niche_id, ranks=typed, store=verdict.rank_store, notes=notes)
+    except (ValidationError, research.ResearchError) as exc:
+        st.error(f"Not saved. {_validation_message(exc) if isinstance(exc, ValidationError) else exc}")
+        return
+    st.session_state[f"verdict_saved_{niche_id}"] = (
+        "Saved. Here is your verdict." if result.status == ScoreStatus.SCORED
+        else "Saved. A little more is needed, see below.")
+    st.rerun()
+
+
+def _result_numbers(ctx: AppContext, result: OpportunityResult) -> None:
+    """The scoring engine's own numbers, for when the owner wants to see them."""
+    with st.expander("The numbers behind this", icon=":material/calculate:"):
+        c1, c2, c3, c4 = st.columns(4)
+        c1.metric("Opportunity score", "Not scored yet" if result.overall_score is None
+                  else f"{result.overall_score:.1f} / 100", help="Higher is better. 70 or more is a yes.")
+        c2.metric("Confidence", result.confidence.value.title())
+        c3.metric("Age of the numbers", result.freshness.value.title(),
+                  help=None if result.newest_age_days is None else f"The newest are {result.newest_age_days} days old")
+        c4.metric("Information you have", f"{result.weight_coverage:.0%}",
+                  help="A verdict needs at least 70% of it, reader demand included")
+        difficulty = (result.competition_difficulty_score if ctx.settings.feature_competitor_difficulty else None)
+        if difficulty is not None:
+            st.metric("Competition difficulty (100 is the hardest)", f"{difficulty:.1f} / 100")
+            st.caption("A high number here is bad news, not a good score. Best-seller lists often reach 90, because "
+                       "their books already have thousands of ratings.")
+        else:
+            st.metric("Competition difficulty (100 is the hardest)",
+                      "Not scored" if ctx.settings.feature_competitor_difficulty else "Switched off",
+                      help=result.competition_difficulty_reason if ctx.settings.feature_competitor_difficulty
+                      else "Switched off by KDP_FEATURE_COMPETITOR_DIFFICULTY")
+        if result.competition_level or result.market_relevance is not None or result.scored_books is not None:
+            d1, d2, d3 = st.columns(3)
+            d1.metric("Competition level", (result.competition_level or "Not scored").capitalize(),
+                      help="Low is easier to enter, high is harder")
+            d2.metric("Direct or related", "Not sorted" if result.market_relevance is None
+                      else f"{result.market_relevance:.0%}",
+                      help="Share of the sorted books that compete with your planned book")
+            d3.metric("Books measured", "0" if not result.scored_books else f"{result.scored_books:g}",
+                      help="Direct competitors count 1, related ones 0.5; indirect and unrelated are not scored")
+        for reason in result.reasons:
+            st.markdown(f"- {theme.no_images(reason)}")
+        st.dataframe(
+            [{"Factor": f.label, "Score": None if f.score is None else round(f.score, 1), "Weight": f"{f.weight}%",
+              "How it is scored": f.method}
+             for f in result.factors],
+            hide_index=True, width="stretch",
+        )
+        st.caption(f"Every factor runs from 0 to 100 and higher is better. Empty means not scored yet. "
+                   f"Scored {result.scored_at:%Y-%m-%d %H:%M} UTC.")
     with st.expander("Evidence behind each factor"):
         for f in result.factors:
             st.markdown(f"**{f.label}**")
             for line in f.evidence or ["No evidence recorded."]:
                 st.markdown(f"- {theme.no_images(line)}")
-    if result.missing_information:
-        with st.expander(f"Missing information ({len(result.missing_information)})", expanded=True):
+        if result.demand_indicators:
+            st.markdown("**Other signs that readers are active** (none of them is a sales figure)")
+            for line in result.demand_indicators:
+                st.markdown(f"- {theme.no_images(line)}")
+        if result.missing_information:
+            st.markdown("**Everything that could still be added**")
             for line in result.missing_information:
                 st.markdown(f"- {theme.no_images(line)}")
 
@@ -888,7 +1010,7 @@ def _recommendations_panel(ctx: AppContext) -> None:
     st.dataframe([{"Rank": i, "Niche": row.name, "Category": row.category,
                    "Score": round(row.score, 1), "Confidence": row.confidence, "Freshness": row.freshness,
                    "Startup estimate": None if row.startup_cost_cents is None else f"${row.startup_cost_cents / 100:,.2f}",
-                   "Recommendation": row.recommendation} for i, row in enumerate(ranked, 1)],
+                   "Verdict": plain.short(Recommendation(row.recommendation))} for i, row in enumerate(ranked, 1)],
                  hide_index=True, width="stretch")
     with st.expander("Recommendation rationale"):
         for row in ranked:
@@ -973,8 +1095,8 @@ def _weights_editor(ctx: AppContext) -> None:
 def _history(ctx: AppContext, niche_id: int) -> None:
     with session_scope(ctx.session_factory) as session:
         rows = [
-            {"Scored": h.scored_at.strftime("%Y-%m-%d %H:%M"), "Score": h.overall_score, "Status": h.status.value,
-             "Recommendation": h.recommendation.value, "Confidence": h.confidence.value,
+            {"Scored": h.scored_at.strftime("%Y-%m-%d %H:%M"), "Verdict": plain.short(h.recommendation), "Score": h.overall_score,
+             "Confidence": h.confidence.value.title(),
              "Competitors": h.competitor_count, "Weight scored": f"{h.weight_coverage:.0%}"}
             for h in opportunities.score_history(session, niche_id)
         ]

@@ -6,8 +6,9 @@ import plotly.express as px
 import streamlit as st
 
 from kdp_autopilot.db.session import session_scope
-from kdp_autopilot.domain.enums import RELEVANCE_LABELS
+from kdp_autopilot.domain.enums import RELEVANCE_LABELS, Recommendation
 from kdp_autopilot.research import history
+from kdp_autopilot.research import verdict as plain
 from kdp_autopilot.research.marketplaces import format_money, get_marketplace
 from kdp_autopilot.services import dashboard
 from kdp_autopilot.services.bootstrap import AppContext
@@ -60,11 +61,12 @@ def _overview(board: dashboard.NicheDashboard) -> None:
         if board.score_status is None:
             st.caption("Not scored yet. Score it on the Opportunities page.")
         else:
-            s1, s2, s3, s4 = st.columns(4)
-            s1.metric("Score", "INSUFFICIENT DATA" if board.score is None else f"{board.score:.1f} / 100")
-            s2.metric("Confidence", board.confidence or "")
-            s3.metric("Competition", board.competition_level or "NOT SCORED")
-            s4.metric("Advice", (board.recommendation or "").replace("_", " ").title())
+            st.markdown(f"**Verdict: {plain.short(Recommendation(board.recommendation))}**")
+            s1, s2, s3 = st.columns(3)
+            s1.metric("Score", "Not scored yet" if board.score is None else f"{board.score:.1f} / 100")
+            s2.metric("Confidence", (board.confidence or "").title())
+            s3.metric("Competition", (board.competition_level or "Not scored").capitalize(),
+                      help="Low is easier to enter, high is harder")
             st.caption(f"Scored {board.scored_at:%Y-%m-%d %H:%M} UTC. "
                        + (f"{len(board.missing)} piece(s) of information missing." if board.missing else ""))
 

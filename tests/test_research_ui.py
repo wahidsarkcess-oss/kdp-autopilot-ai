@@ -148,7 +148,7 @@ def test_opportunities_scores_and_shows_evidence(env):
     assert not at.exception, at.exception
     score_metric = widget(at.metric, "Opportunity score")
     assert score_metric.value.endswith("/ 100")
-    assert widget(at.metric, "Weight scored").value == "100%"
+    assert widget(at.metric, "Information you have").value == "100%"
     assert count(env, OpportunityScore) == 1
 
 
@@ -156,8 +156,9 @@ def test_opportunities_insufficient_data_is_shown_plainly(env):
     seed(env, competitors=1, notes=False)
     at = page("opportunities").run()
     widget(at.button, "Score this niche now").click().run()
-    assert widget(at.metric, "Opportunity score").value == "INSUFFICIENT_DATA"
-    assert any("GATHER MORE DATA" in m.value for m in at.markdown)
+    assert widget(at.metric, "Opportunity score").value == "Not scored yet"
+    shown = " ".join(str(e.value) for e in at.get("html"))
+    assert "No verdict yet" in shown and any("Add 2 more books" in m.value for m in at.markdown)
 
 
 def test_add_research_note_and_validation(env):

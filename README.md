@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.30.0.** All eight phases of the build specification are built,
+> **Status: v0.31.0.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -29,8 +29,8 @@ Kindle promotion scenarios from your own assumptions.
    signed in on this device for 7 days** so a reload doesn't ask again.
 3. **Research a niche:** open *Research > Research a niche* and follow the 8
    steps. Copy an Amazon Best Sellers page in your own browser and paste it in
-   step 3; the app reads it, sorts competitors and scores the niche, or says
-   INSUFFICIENT DATA when there is too little to go on.
+   step 3; the app reads it, sorts competitors and gives one plain verdict, or says
+   *No verdict yet* and what to add when there is too little to go on.
 4. **Make a book:** *Create a book* (written books), *Coloring book*, *Puzzle
    book* or *Journal and planner* under *Workspace*.
 5. **Publish yourself:** the *KDP Listing Builder* and *Publishing Manager*
@@ -463,8 +463,9 @@ delete what you saved.
    Sellers Rank or price. Type what you copy from each book's own page; only
    empty values are filled, and they join the same research session in the
    history.
-7. **Analysis:** score the niche (opportunity score or INSUFFICIENT DATA,
-   competition level, demand indicators, confidence, missing information).
+7. **Analysis:** score the niche for one plain verdict (yes, maybe, no, or no
+   verdict yet), why, and what to add next. The score, competition level,
+   demand indicators and confidence are under *The numbers behind this*.
 8. **Save or export:** Markdown, CSV, JSON or PDF. The report now includes the
    category, the planned book, each book's class and list position, the store
    of each rank, the demand indicators and, when the niche has two research
@@ -488,9 +489,9 @@ Amazon: you open the page in your own browser and copy the text.
 | Unknown stays unknown | A field that is not on the page stays empty, never zero. Blocks with no readable title are listed as unread, never guessed. Rounded counts ("12.3K"), prices shown as a range and prices in another currency than the niche's store are flagged; the last two are left empty and never converted. Repeated books are flagged and left out unless you tick them. |
 | Check before saving | An editable table: fix titles, authors, stars, ratings, prices and formats, untick rows, and optionally type each book's **Amazon BSR** (from its own page). Rows with a problem are listed and nothing is saved until they are fixed or unticked. |
 | Saving | Books are saved as competitors in a niche you pick or a new one, with one research source (the optional page link is checked to be on the niche's Amazon store and stored without tracking parts, never opened) and a dated snapshot each. Pasting the same list again matches books by title, author and format and adds a new observation instead of a duplicate. The pasted text itself is not stored, and nothing from reviews or descriptions is kept. |
-| Result | The niche is scored straight away with the scoring engine, with a quick read of the list (median ratings, how many books have under 400 ratings, how many are under 4 stars, price range, formats) and the books in list order. |
+| Result | The niche is scored straight away and the page shows one plain verdict (`research/verdict.py`): yes, maybe, no, or no verdict yet, with the reasons and what to add next. Missing ranks and notes can be typed right there; the app picks books from across the list and gives a plain link that finds each on Amazon. A quick read of the list (median ratings, how many books have under 400 ratings, how many are under 4 stars, price range, formats) and the books in list order are under *About the list you pasted*. |
 | Up to 50 books | The first 50 books are ticked to keep; more can be ticked by hand. |
-| Rank is not sales | The list position (#1, #2 ...) is stored as the book's **List #**, **not** as its Best Sellers Rank, because the demand bands expect Amazon's overall rank ("#12,345 in Books"). A list alone therefore scores competition and pricing but not reader demand. Type the Amazon BSR for at least 3 books and add one research note (for example on content gaps) for a full score. No sales figures are calculated. |
+| Rank is not sales | The list position (#1, #2 ...) is stored as the book's **List #**, **not** as its Best Sellers Rank, because the demand bands expect Amazon's overall rank ("#12,345 in Books"). A list alone therefore scores competition and pricing but not reader demand. The verdict then says what is missing: usually the Amazon BSR of 3 books and one research note (for example on content gaps). No sales figures are calculated. |
 
 ### Copying a list
 
@@ -1185,7 +1186,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (1,886 tests at v0.30.0).
+v0.13.0 and the online mode of v0.14.0 are built and tested (1,886 tests at v0.31.0).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.

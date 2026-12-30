@@ -272,6 +272,15 @@ button[data-testid^="stBaseButton"] { transition: all 0.18s var(--kdp-ease); fon
 .kdp-check .dot.todo { background: var(--kdp-surface-2); color: var(--kdp-muted); border: 1px solid var(--kdp-line); }
 .kdp-check .name { font-weight: 650; color: var(--kdp-ink); font-size: 0.93rem; }
 .kdp-check .why { color: var(--kdp-muted); font-size: 0.82rem; line-height: 1.4; }
+.kdp-verdict { display: flex; gap: 0.8rem; align-items: center; border-radius: 14px; padding: 0.9rem 1rem; }
+.kdp-verdict .m { flex: 0 0 auto; width: 2.3rem; height: 2.3rem; border-radius: 999px; display: inline-flex;
+  align-items: center; justify-content: center; font-weight: 800; font-size: 1.25rem; color: #FFFFFF; }
+.kdp-verdict .h { font-weight: 800; font-size: 1.25rem; line-height: 1.25; color: var(--kdp-ink); }
+.kdp-verdict .s { color: var(--kdp-ink); font-size: 0.95rem; line-height: 1.45; margin-top: 0.15rem; }
+.kdp-verdict.yes { background: var(--kdp-success-soft); } .kdp-verdict.yes .m { background: var(--kdp-success); }
+.kdp-verdict.maybe { background: var(--kdp-warning-soft); } .kdp-verdict.maybe .m { background: var(--kdp-warning); }
+.kdp-verdict.no { background: var(--kdp-error-soft); } .kdp-verdict.no .m { background: var(--kdp-error); }
+.kdp-verdict.wait { background: var(--kdp-info-soft); } .kdp-verdict.wait .m { background: #3B82F6; }
 .kdp-status { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; font-weight: 650; }
 .kdp-status .led { width: 0.55rem; height: 0.55rem; border-radius: 999px; display: inline-block; }
 .kdp-status .led.on { background: var(--kdp-success); box-shadow: 0 0 0 3px var(--kdp-success-soft); }

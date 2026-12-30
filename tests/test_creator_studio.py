@@ -17,6 +17,7 @@ from kdp_autopilot.config import Settings, reset_settings_cache
 from kdp_autopilot.db.models import Project
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.domain.enums import PublicationStatus
+from kdp_autopilot.research import verdict as plain
 from kdp_autopilot.services import home, ui_prefs
 from kdp_autopilot.services import quality as qsvc
 from kdp_autopilot.services import studio as sd
@@ -185,7 +186,7 @@ def test_spotlight_shows_the_recorded_score_only(session_factory):
         [spot] = sd.spotlight(s)
         k = sd.kpis(s, home.overview(s))
     assert k.niches_scored == 1
-    assert spot.recommendation in sd.RECOMMENDATION_LABELS.values()
+    assert spot.recommendation in plain.SHORT.values()
     assert spot.score is None or 0 <= spot.score <= 100
     for factor in (spot.demand, spot.competition):
         assert factor is None or 0 <= factor <= 100

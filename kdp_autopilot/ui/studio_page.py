@@ -221,7 +221,7 @@ def _spotlight(ctx: AppContext) -> None:
             demand = "not evaluated" if n.demand is None else f"{n.demand:.0f}/100"
             competition = "not evaluated" if n.competition is None else f"{n.competition:.0f}/100"
             st.markdown(f"**{theme.md(n.name)}** · {theme.md(n.recommendation)}")
-            st.caption(f"Score {score} · demand {demand} · competition opportunity {competition} · "
+            st.caption(f"Score {score} · demand {demand} · room to compete {competition} · "
                        f"{n.confidence.lower()} confidence · {n.competitors} competitor book(s) recorded")
         st.caption("From your own research only; the app never reads Amazon for you.")
         a, b = st.columns(2)

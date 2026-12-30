@@ -37,7 +37,8 @@ STEP_HELP: tuple[str, ...] = (
     "The app sorts books into direct, related, indirect and unrelated competitors. Correct any it got wrong.",
     "Type in the Best Sellers Rank or price for books where the list did not show one. Copy them from each "
     "book's own Amazon page.",
-    "Score the niche. With too little information the result says INSUFFICIENT DATA, never a guess.",
+    "Score the niche to get one plain verdict. With too little information it says No verdict yet and what to add, "
+    "never a guess.",
     "Download the research report as Markdown, CSV, JSON or PDF. Everything is already saved in the app.",
 )
 

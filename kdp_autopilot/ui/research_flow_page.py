@@ -342,12 +342,10 @@ def _step_analysis(ctx: AppContext, niche_id: int, state: flow.FlowState) -> Non
         latest = opportunities.latest_score(session, niche_id)
         result = opportunities.load_result(latest) if latest else None
     if result is None:
-        st.info("Press Score this niche now to see the analysis.")
+        st.info("Press Score this niche now to see the verdict.")
     else:
-        _show_result(result)
-        st.caption("Reader problems, content gaps and how long the subject stays popular come from your own notes. "
-                   "Add them on the Opportunities page, then score again.")
-        theme.link("opportunities", "Add research notes on Opportunities", icon=":material/insights:")
+        _show_result(ctx, niche_id, result)
+        theme.link("opportunities", "See your research notes on Opportunities", icon=":material/insights:")
     if st.button("Continue to the report", type="primary", icon=":material/arrow_forward:",
                  key="flow_analysis_next", disabled=result is None,
                  help=None if result else "Score the niche first"):
