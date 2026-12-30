@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.32.0.** All eight phases of the build specification are built,
+> **Status: v0.33.0.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -255,6 +255,10 @@ or account is needed, and it works on any computer.
    and page numbers must match the book, no Kindle or "printable" claims, no
    trademarks, KDP's keyword and category rules, and a price above the
    printing cost. The text originality checks for written books are skipped.
+   What you type here is kept as you go (v0.33): if you are signed out, reload or
+   open another page before saving, it is back when you return, marked **Not
+   saved yet**. Tap outside a box before you leave, so its last words are kept
+   too. Your saved listing and an approval change only when you press the button.
 6. **Approve and publish.** Press **Next: approve it in Publishing Manager**
    under the saved listing (or open **Publishing Manager** and choose
    **Coloring book**) and sign in as the owner. Look at the cover and every
@@ -1203,7 +1207,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (1,919 tests at v0.32.0).
+v0.13.0 and the online mode of v0.14.0 are built and tested (1,944 tests at v0.33.0).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.
