@@ -450,8 +450,9 @@ def apply_plan(session: Session, project_id: str, request: GenerationRequest, an
         default_words = options.words_per_chapter if options else 1800
         reader = ReaderProfile(
             target_reader=_pad(plan.reader.target_reader, 20),
-            reader_needs=plan.reader.reader_needs or [c.summary[:300] for c in plan.chapters[:2]],
-            learning_outcomes=plan.reader.learning_outcomes or [c.title for c in plan.chapters[:3]],
+            reader_needs=_at_least(plan.reader.reader_needs, 2, [c.summary[:300] for c in plan.chapters]),
+            learning_outcomes=_at_least(plan.reader.learning_outcomes, 3, [
+                *(plan.reader.reader_needs if named and bk.get(named).fiction else []), *(c.title for c in plan.chapters)]),
             reading_level=plan.reader.reading_level or "general adult", age_range=plan.reader.age_range or None,
             tone=plan.reader.tone or "clear and friendly")
         outline = Outline(chapters=[{"title": c.title, "summary": _pad(c.summary, 20),
@@ -527,6 +528,11 @@ def apply_plan(session: Session, project_id: str, request: GenerationRequest, an
                           "book_type": concept.book_type.value, "kind": named, "provider": provider.value,
                           "replaced_chapters": len(old_ids)})
     return record
+
+
+def _at_least(items: list[str], fewest: int, more: list[str]) -> list[str]:
+    """The items, filled up from ``more`` when Claude gave fewer than the book record needs."""
+    return items if len(items) >= fewest else (items + [x for x in more if x and x not in items])[:fewest]
 
 
 def _pad(text: str, minimum: int) -> str:

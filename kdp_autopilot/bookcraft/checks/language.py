@@ -120,6 +120,7 @@ def empty_sentences(book: BookText) -> Outcome | None:
 @check("rhythm", "Sentences vary", k.READABILITY, MINOR, not_kinds=("childrens", "activity", "journal", "reference"))
 def rhythm(book: BookText) -> Outcome | None:
     found, spreads = [], []
+    limit = 60 if book.kind.fiction else 42  # a storyteller may run on
     for c in book.chapters:
         text = w.straight(w.prose(c.content))
         lengths = [w.count(s) for s in w.sentence_list(text)]
@@ -130,7 +131,7 @@ def rhythm(book: BookText) -> Outcome | None:
         if spread < 0.38:
             found.append(Finding("Nearly all sentences have the same length.", c.title,
                                  fix="Mix short sentences with longer ones."))
-        long = [s for s in w.sentence_list(text) if w.count(s) > 42]
+        long = [s for s in w.sentence_list(text) if w.count(s) > limit]
         found += [Finding(f"A sentence of {w.count(s)} words.", c.title, s[:240], "Cut it in two.") for s in long[:3]]
         starts = Counter(s.split()[0].lower().strip('"') for s in w.sentence_list(text) if s.split())
         word, n = starts.most_common(1)[0]

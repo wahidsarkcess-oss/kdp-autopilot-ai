@@ -453,7 +453,25 @@ def _file_results(session: Session, project: Project, approved: ManuscriptVersio
         score = {Status.PASS: 100.0, Status.WARN: 72.0, Status.FAIL: 20.0}.get(status, 0.0)
         out.append(Result(f"file_{c['key']}", f"Files: {c['name'].lower()}", k.PUBLISHING, CRITICAL if status == Status.FAIL else MAJOR, status, score,
                           c["detail"], () if status == Status.PASS else (Finding(c["detail"], fix="Make the files again."),)))
-    return out, not any(r.status == Status.FAIL for r in out)
+    ok = not any(r.status == Status.FAIL for r in out)
+    if cr.stored(session, project.id) is not None:
+        out.append(_design_result(session, project, build, ok))
+    return out, ok
+
+
+def _design_result(session: Session, project: Project, build, ok: bool) -> Result:
+    """Whether the pages were made with a design that suits this kind of book."""
+    from kdp_autopilot.production import layouts
+
+    kind = cr.kind_of(session, project)
+    used = layouts.get(prod.PrintOptions.model_validate_json(build.settings_json).layout)
+    fits = used.key == kind.layout or {used.key, kind.layout} <= {"novel", "stories"}
+    detail = f"'{used.label}' design, {build.trim_key.replace('x', ' x ')} in, {build.page_count} pages."
+    if ok and fits:
+        return Result("page_design", "The page design suits the book", k.VISUAL, MAJOR, Status.PASS, 95.0, detail)
+    fix = "Make the files again and look at every page." if not ok else f"Choose the '{layouts.get(kind.layout).label}' design in step 5."
+    return Result("page_design", "The page design suits the book", k.VISUAL, MAJOR, Status.FAIL if not ok else Status.WARN, 20.0 if not ok else 70.0, detail,
+                  (Finding(detail, fix=fix),))
 
 
 def _extra_results(session: Session, project: Project, log: EditLog, approved: ManuscriptVersion | None) -> list[Result]:

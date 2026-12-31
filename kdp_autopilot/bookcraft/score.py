@@ -50,6 +50,7 @@ class CategoryScore:
     weight: float
     note: str  # why it is not higher, in a few words
     results: tuple[Result, ...] = ()
+    judged: bool = True  # False: nothing could be looked at yet, so the score only holds a place
 
 
 @dataclass(frozen=True)
@@ -94,7 +95,8 @@ def _category(key: str, results: Sequence[Result], rating: float | None, read: f
     mine = [r for r in results if r.category == key]
     judged = [r for r in mine if r.status != Status.SKIP]
     if not judged:
-        return CategoryScore(key, LABELS[key], NOTHING_JUDGED, weight, "Nothing could be checked yet.", tuple(mine))
+        return CategoryScore(key, LABELS[key], NOTHING_JUDGED, weight, "It is judged when the book files are made." if key == k.VISUAL else "Nothing could be checked yet.",
+                             tuple(mine), False)
     total = sum(SEVERITY_WEIGHT[r.severity] for r in judged)
     measured = sum(r.score * SEVERITY_WEIGHT[r.severity] for r in judged) / total
     score, note = measured, ""
@@ -133,7 +135,7 @@ def build(kind: k.WrittenKind, results: Sequence[Result], *, ratings: Sequence[R
         status = STOPPED
     elif critical:  # only work that is still to come, not a fault in what is there
         status = UNFINISHED
-    elif overall < READY_OVERALL - 5 or any(c.score < READY_EACH - 5 for c in categories):
+    elif overall < READY_OVERALL - 5 or any(c.judged and c.score < READY_EACH - 5 for c in categories):
         status = WORK
     elif unfinished or overall < READY_OVERALL or any(c.score < READY_EACH for c in categories):
         status = UNFINISHED
