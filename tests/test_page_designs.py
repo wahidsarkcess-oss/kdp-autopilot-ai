@@ -170,3 +170,10 @@ def test_a_drawing_that_loads_or_runs_something_is_refused_or_harmless(inner):
 def test_broken_or_empty_drawings_say_why(source):
     with pytest.raises(ValueError):
         svg_art.check(source)
+
+
+def test_the_first_cover_suits_the_kind():
+    from kdp_autopilot.bookcraft import kinds as bk
+    from kdp_autopilot.services import quick_book as qb
+    offered = {s.key for s in qb.COVER_STYLES}
+    assert set(qb.FIRST_COVER) <= set(bk.KINDS) and set(qb.FIRST_COVER.values()) <= offered

@@ -30,7 +30,7 @@ using the app; this file keeps the history.
 - **Pages that look like the kind of book.** Eight page designs with chapter openings, names at the
   top of the page, boxes, tick boxes, writing lines, letters a) b) c), and eleven kinds of figure the
   app draws itself (steps, charts, number lines, dot plots and more). The Word file and the Kindle
-  file follow the same design.
+  file follow the same design. The cover starts from a design that suits the kind; you can pick any other.
 - **Pictures for a picture story, free.** Claude writes each drawing as code and the app turns it into
   a print picture (or upload your own). They fill the left pages, and one can go on the cover.
 - **A theme for every word search.** The puzzle book page has a prompt for word lists on any topic;

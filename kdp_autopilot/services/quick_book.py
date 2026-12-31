@@ -1003,6 +1003,11 @@ def book_layout(session: Session, project_id: str) -> layouts.Layout:
     return layouts.get(craft.spec.layout if craft else "classic")
 
 
+# The cover design step 5 starts from; the owner can pick any other.
+FIRST_COVER = {"nonfiction": "bold", "business": "bold", "reference": "bold", "textbook": "shapes", "workbook": "shapes", "activity": "shapes",
+               "self_help": "waves", "novel": "waves", "stories": "waves", "journal": "leaves"}
+
+
 def last_choices(session: Session, project_id: str) -> dict:
     """What step 5 starts from: this book's newest cover design and files, so that making the files again keeps the
     owner's own back cover text. Before the first files: the app's suggestions."""
@@ -1012,6 +1017,8 @@ def last_choices(session: Session, project_id: str) -> dict:
     if design_of_pages.key != "classic":
         out |= {"trim": design_of_pages.trim, "layout": design_of_pages.key,
                 "paper": PaperType.PREMIUM_COLOR_WHITE if design_of_pages.picture_book else PaperType.BW_WHITE}
+    if stored := cr.stored(session, project_id):
+        out["style"] = FIRST_COVER.get(stored.kind, out["style"])
     if any(s.key == FROM_THE_BOOK for s in cover_styles(session, project_id)):
         out["style"] = FROM_THE_BOOK
     row = prod.latest_cover_design(session, project_id)
