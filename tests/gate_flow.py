@@ -20,6 +20,7 @@ from kdp_autopilot.services import gate
 from kdp_autopilot.services import listing as lst
 from kdp_autopilot.services import manuscripts as ms
 from kdp_autopilot.services import quality as qc
+from kdp_autopilot.services import second_opinion as so
 from tests import kdp_flow as kf
 from tests.test_sample_books import BLUE, SAMPLES, edit, files, walk
 
@@ -34,6 +35,13 @@ def settle(factory, pid: str) -> None:
             gate.confirm_facts(s, pid, keys, SOURCE)
         if hand := [e.key for e in report.made.evidence.sums_by_hand]:
             gate.confirm_answers(s, pid, hand, confirmed=True)
+
+
+def read_again(factory, pid: str) -> None:
+    """The second reading of the finished text, which found nothing (test data)."""
+    with session_scope(factory) as s:
+        while (job := so.reading_request(s, pid)) is not None:
+            so.apply_reading(s, pid, job.chapter_ids, "=== NOTHING FOUND ===")
 
 
 def list_and_review(factory, root: Path, pid: str) -> None:
@@ -53,6 +61,7 @@ def finish(factory, root: Path, name: str, *, declared: bool = True) -> str:
     pid = walk(factory, name)
     edit(factory, pid, name)
     settle(factory, pid)
+    read_again(factory, pid)
     if name == "otter":
         draw(factory, root, pid)
     files(factory, root, pid, name)

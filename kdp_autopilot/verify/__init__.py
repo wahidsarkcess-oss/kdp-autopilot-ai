@@ -8,7 +8,7 @@ the files a buyer gets are the book the owner approved:
 * ``facts``: the statements a reader could look up, and which of them somebody did look up;
 * ``story``: people, ages, families, marks and years that change;
 * ``manuscript``: the text against the approved outline, the edits that were agreed, and what came in with them;
-* ``second_read``: an optional cold reading by copy and paste, without the scores or edits of the first;
+* ``second_read``: a cold reading by copy and paste, without the scores or edits of the first;
 * ``contents``, ``pdf_file``, ``epub_file``, ``docx_file``: the real files against the approved text;
 * ``puzzle_file``: a puzzle book's printed pages, solved again from the PDF.
 

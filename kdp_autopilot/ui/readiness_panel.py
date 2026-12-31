@@ -34,11 +34,11 @@ _PAGES = {"step_rights": ("quality-control", "Declare rights and AI use"), "step
           "step_quality": ("quality-control", "Open Quality Control"), "step_quality_look": ("quality-control", "Open Quality Control"),
           "step_files": ("create-book", "Make the book files"), "step_approve": ("create-book", "Read and approve the text"),
           "step_edit": ("edit-and-score", "Open the editing"), "step_write": ("create-book", "Go on writing"), "step_halfway": ("create-book", "Go on writing"),
-          "step_plan": ("create-book", "Plan the book")}
+          "step_plan": ("create-book", "Plan the book"), "cold_reading": ("edit-and-score", "Open the second reading")}
 
 
 def _plain(text: object) -> str:
-    return theme.md(" ".join(str(text).split()))
+    return theme.md(md.grammar(" ".join(str(text).split())))
 
 
 def _say(kind: str, text: str) -> None:
@@ -124,7 +124,7 @@ def render_card(ctx: AppContext, project_id: str, r: gate.GateReport, *, prefix:
 def _first(r: gate.GateReport) -> Problem | None:
     hard = [i.problem for i in r.blockers if i.problem.severity == BLOCKER]
     hard.sort(key=lambda p: p.check.startswith(("pdf_", "epub_", "docx_", "file_")))
-    rest = [*hard, *r.steps, *(i.problem for i in r.blockers if i.problem.severity == STEP)]
+    rest = [*hard, *r.to_do]
     return rest[0] if rest else None
 
 
@@ -217,11 +217,14 @@ def render_facts(ctx: AppContext, project_id: str, r: gate.GateReport, *, prefix
         st.caption("The app can't tell whether these are true. Look them up in a source you trust, tick the ones that are right, and say where you looked. A wrong one is "
                    "corrected in its chapter.")
         chosen = []
+        doubted = {i.problem.quote: i.problem.detail for i in r.blockers if i.problem.check == "fact_wrong"}
         for s in left[:40]:
             sign = {fc.FOUND: ":blue[Claude named a source]", fc.SAID: ":orange[no source yet]"}.get(s.state, "")
+            if s.text[:300] in doubted:
+                sign = ":red[Claude doubts it, see 'What stops it']"
             if st.checkbox(f"{_plain(s.text[:300])}", key=f"{prefix}_look_{s.key[:16]}", help=None):
                 chosen.append(s.key)
-            st.caption(f"{_plain(s.chapter or 'From your plan')} · {fc.KIND_LABELS[s.kind].lower()}" + (f" · {sign}" if sign else "") + (f": {_plain(s.source[:200])}" if s.source else ""))
+            st.caption(_plain(s.chapter or "From your plan") + (f" · {fc.KIND_LABELS[s.kind].lower()}" if s.kind != fc.PLAN else "") + (f" · {sign}" if sign else "") + (f": {_plain(s.source[:200])}" if s.source else ""))
         if len(left) > 40:
             st.caption(f"{len(left) - 40} more come when these are done.")
         where = st.text_input("Where did you look?", key=f"{prefix}_look_where", max_chars=400, placeholder="for example: Royal Horticultural Society website, page on basil")
@@ -277,8 +280,8 @@ def render_reading(ctx: AppContext, project_id: str, r: gate.GateReport, *, pref
         job = so.reading_request(session, project_id)
     if job is None:
         return
-    with st.expander("A second, cold reading (optional)", icon=":material/menu_book:"):
-        st.caption("A new chat reads the finished text and lists only problems. It knows nothing of the edit and gives no scores. It stops nothing if you skip it; it makes the scores surer.")
+    with st.expander("A second, cold reading", icon=":material/menu_book:", expanded=any(i.problem.check == "cold_reading" for i in r.blockers) and r.to_do[:1] == [p for p in r.to_do if p.check == "cold_reading"][:1]):
+        st.caption("A new chat reads the finished text and lists only problems. It knows nothing of the edit and gives no scores. If somebody you trust read the finished text instead, say so under 'What stops it'.")
         if job.left_after:
             st.caption(f"This message holds {theme.plural(len(job.titles), 'chapter')}; {job.left_after} will be left.")
         st.caption(COPY)

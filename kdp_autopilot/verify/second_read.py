@@ -1,4 +1,4 @@
-"""An optional cold reading, by one copy and paste for a short book.
+"""A cold reading, by one copy and paste for a short book.
 
 The editing round knows the app's findings, gives scores and proposes changes: it helps to improve a text. This reading
 does the opposite job. The prompt shows only the finished text and what the buyer was promised, asks for problems and
@@ -90,6 +90,6 @@ def read(answer: str) -> tuple[list[Found], bool]:
 def problem(found: Found, title: str) -> Problem:
     names = {"contradiction": "It contradicts another place", "fact": "This may be wrong", "sum": "This calculation may be wrong", "unfinished": "Something is missing here",
              "reader": "This may not suit your reader", "repeat": "This was said before", "language": "This does not say what it means"}
-    return Problem("second_read", KINDS[found.kind], BLOCKER if found.serious else WARNING, f"{names[found.kind]}: {found.why[:180]}" if found.why else names[found.kind],
-                   "The second reading marked it as serious." if found.serious else "The second reading noticed it.", found.fix or "Look at it, and change it if the reader is right.",
+    return Problem("second_read", KINDS[found.kind], BLOCKER if found.serious else WARNING, names[found.kind],
+                   (found.why + " " if found.why else "") + ("The second reading marked it as serious." if found.serious else "The second reading noticed it."), found.fix or "Look at it, and change it if the reader is right.",
                    title, quote=found.find, keeps="why it is right as it is", old_books=False, mark=f"read {found.find}")

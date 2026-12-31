@@ -13,7 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections import OrderedDict
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -33,7 +33,7 @@ from kdp_autopilot.services import epubcheck as ec
 from kdp_autopilot.services import manuscripts as ms
 from kdp_autopilot.services import production as prod
 from kdp_autopilot.verify import contents, docx_file, epub_file, exercises, facts, manuscript, pdf_file, second_read, story
-from kdp_autopilot.verify.model import (BLOCKED, BLOCKER, CONSISTENCY, FACTS, FILES, LAYOUT, NOT_ASSESSED, NOTE, PASSED, PICTURES, STEP, SUMS, WARNING, Basis, Problem)
+from kdp_autopilot.verify.model import (BLOCKED, BLOCKER, CONSISTENCY, FACTS, FILES, LAYOUT, NOT_ASSESSED, NOTE, PASSED, PICTURES, STAGES, STEP, SUMS, WARNING, Basis, Problem)
 
 OUTLINE, EDITS, FOUND_FACTS, ANSWERS, READING, FILE_CHECKS, EPUBCHECK = (
     "gate-outline:", "gate-edits:", "gate-facts:", "gate-answers:", "gate-reads:", "gate-files:", "gate-epubcheck:")
@@ -286,18 +286,26 @@ class _Read:
     problems: tuple[Problem, ...]
 
 
-_KEPT: OrderedDict[str, _Read] = OrderedDict()
+_KEPT: OrderedDict[str, object] = OrderedDict()
+
+
+def _once(key: str, make: Callable[[], object]):
+    """``make()``, kept in memory for the last few texts: a page of the app asks more than once."""
+    key = hashlib.sha256(key.encode()).hexdigest()
+    if (kept := _KEPT.get(key)) is None:
+        kept = _KEPT[key] = make()
+        while len(_KEPT) > 24:
+            _KEPT.popitem(last=False)
+    return kept
 
 
 def _read(book: BookText) -> _Read:
-    """What the text alone tells. Kept in memory for the last few texts: a page of the app asks more than once."""
-    key = hashlib.sha256(repr(book).encode()).hexdigest()
-    if key not in _KEPT:
-        _KEPT[key] = _Read(tuple(exercises.solve_book(book)), tuple(facts.find(book)), tuple(story.problems(book) + manuscript.unfinished(book)))
-        while len(_KEPT) > 12:
-            _KEPT.popitem(last=False)
-    _KEPT.move_to_end(key)
-    return _KEPT[key]
+    """What the text alone tells."""
+    return _once(repr(book), lambda: _Read(tuple(exercises.solve_book(book)), tuple(facts.find(book)), tuple(story.problems(book) + manuscript.unfinished(book))))
+
+
+def _new_mistakes(book: BookText, before: dict[int, str]) -> tuple[list[Problem], int]:
+    return _once(f"{book!r} {before!r}", lambda: manuscript.new_mistakes(book, before))
 
 
 def before_edits(session: Session, chapter_ids: Sequence[int], mark: str) -> dict[int, str]:
@@ -352,14 +360,15 @@ def collect(session: Session, project: Project, book: BookText, *, doubts: Seque
     statements = facts.settle(list(seen.statements), looked, claims_svc.verdict_map(session, pid))
     statements += _doubts(doubts, titles, texts, statements)
     doubted = [s for s in statements if s.state == facts.WAITING and looked.get(s.key, {}).get("verdict") in ("wrong", "depends")]
-    problems += [Problem("fact_wrong", FACTS, BLOCKER, "Claude found a source that says otherwise" if row["verdict"] == "wrong" else "Claude found that this is not always so",
-                         "A reader who looks it up finds the same.", f"Open the source. If it is right, write: {row['better']}" if row.get("better") else "Open the source and correct the sentence.",
+    problems += [Problem("fact_wrong", FACTS, BLOCKER if row["verdict"] == "wrong" else STEP, "A source that Claude found says otherwise" if row["verdict"] == "wrong" else "By the source that Claude found, this is not always so",
+                         "A reader who looks it up finds the same.", f"Open the source. If it is right, correct the sentence. Claude's note: {row['better']}" if row.get("better") else "Open the source and correct the sentence.",
                          s.chapter, quote=s.text[:300], detail=f"Source named by Claude: {row['source']}" if row.get("source") else "", keeps="where you looked, and why your words are right",
                          old_books=False) for s in doubted for row in (looked[s.key],)]
     waiting = [s for s in statements if s.state in (facts.WAITING, facts.FOUND) and s not in doubted]
     if waiting:
         problems.append(Problem("facts_waiting", FACTS, WARNING if legacy else STEP, f"{len(waiting)} statement(s) that nobody has looked up", "A reader who knows better will say so in a review, and the shop acts on wrong health or safety advice.",
-                                "Look each one up in a source you trust, then say where you looked. Change the sentence if it is wrong.",
+                                "Look each one up in a source you trust, then say where you looked. Change the sentence if it is wrong." + (
+                                    f" Claude named a source for {n}: open those first." if (n := sum(s.state == facts.FOUND for s in waiting)) else ""),
                                 items=tuple(f"{s.chapter or 'Your plan'}: {s.text[:200]}" for s in waiting), mark="facts"))
     bare = [s for s in statements if s.state == facts.SAID]
     if risky := [s for s in bare if s.kind == facts.HEALTH]:
@@ -375,12 +384,17 @@ def collect(session: Session, project: Project, book: BookText, *, doubts: Seque
     asked = edits(session, pid)
     more, there = manuscript.edit_problems(book, asked)
     problems += more
-    fresh, compared = manuscript.new_mistakes(book, before_edits(session, list(texts), edit_mark))
+    fresh, compared = _new_mistakes(book, before_edits(session, list(texts), edit_mark))
     problems += fresh
 
     # a second reading
     read, found = reading(session, pid, texts)
     problems += [second_read.problem(f, titles[cid]) for cid, f in found]
+    if not legacy and read_share >= 0.95 and (unread := [titles[cid] for cid in texts if cid not in read]):
+        problems.append(Problem("cold_reading", STAGES, STEP, "The finished text had no second reading" if len(unread) == len(texts) else
+                                f"{len(unread)} chapter(s) had no second reading, or changed much since", "The checks can't follow a story or judge an argument. A reader who starts fresh finds "
+                                "what they miss, such as a person who is in two places at once.", "Let a new chat read the text for problems (one copy and paste for most books). You find it under 'A second, cold reading'.",
+                                items=tuple(unread[:12]), keeps="who read the finished text, and when", old_books=False, mark="cold reading"))
 
     # the files
     build = prod.latest_build(session, approved.id) if approved is not None else None
@@ -396,7 +410,8 @@ def collect(session: Session, project: Project, book: BookText, *, doubts: Seque
         problems.append(Problem("pictures_by_eye", CONSISTENCY, NOTE, "The app can't compare a picture with its words", "A child notices at once when the hat has another color.",
                                 "Look at every picture beside its words: who is there, what they wear, how many, day or night.", mark="by eye"))
     limits = tuple(x for r in reports.values() for x in r.limits if not (r.kind == "epub" and official))
-    basis = Basis(read_share=read_share, edited_by_owner=edited_by_owner, second_read=bool(texts) and set(texts) <= read and not any(f.serious for _, f in found),
+    all_read, serious = bool(texts) and set(texts) <= read, any(f.serious for _, f in found)
+    basis = Basis(read_share=read_share, edited_by_owner=edited_by_owner, second_read=all_read and not serious, second_open=all_read and serious,
                   facts=len(statements), facts_sourced=sum(s.state == facts.SOURCED for s in statements), facts_waiting=len(waiting) + len(doubted),
                   sums=sum(e.state != exercises.WORDS for e in seen.sums), sums_waiting=len(by_hand), fiction=book.kind.fiction, originality_run=originality_run, compared_with=compared_with,
                   outline_kept=bool(rows), declared=declared, files=files, epubcheck=bool(official) and official["status"] != CheckStatus.FAIL.value, listing=listing,

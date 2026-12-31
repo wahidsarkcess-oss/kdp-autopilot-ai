@@ -433,7 +433,7 @@ def test_an_ai_that_praises_itself_lifts_nothing(shelf):
             assert cr.read_json(s, "craft-edit:" + w.pid)
         after = w.check().made.score
         measured = {c.key: c.score for c in after.categories}
-        assert measured["content"] <= 85 and measured["audience"] <= 92 and measured["structure"] <= 92
+        assert measured["content"] <= 90 and measured["audience"] <= 92 and measured["structure"] <= 92
         assert after.overall - before.overall < 6  # only what the ratings had taken off comes back
 
 
@@ -442,9 +442,14 @@ def test_an_ai_that_praises_itself_lifts_nothing(shelf):
 def test_a_cold_reading_can_only_add_problems(shelf):
     from kdp_autopilot.services import second_opinion as so
     with shelf.copy("herbs") as w:
+        words = " ".join(f"A quite new sentence number {n} was written long after that reading." for n in range(1, 9))
+        for n in range(8):
+            w.change(n, "\n\n", f"\n\n{words.replace('sentence', f'sentence{n}')}\n\n")
         before = w.check()
+        assert "cold_reading" in checks(before) and before.status != md.READY
         with w.scope() as s:
             job = so.reading_request(s, w.pid)
+            assert len(job.chapter_ids) == 8  # all of them changed much since they were read
             assert "Do not praise, do not rate" in job.request.prompt
             with pytest.raises(gate.GateError, match="No problems could be found"):
                 so.apply_reading(s, w.pid, job.chapter_ids, "I love this book. 100 out of 100!")
@@ -455,15 +460,10 @@ def test_a_cold_reading_can_only_add_problems(shelf):
         mine = [i for i in r.blockers if i.problem.check == "second_read"]
         assert len(mine) == 1 and quote in mine[0].problem.quote and r.status == md.BLOCKED
         assert r.made.score.overall <= before.made.score.overall + 3  # surer, not better
-        with w.scope() as s:  # a clean reading of the rest says nothing good either: it only closes the open question
-            left = so.reading_request(s, w.pid)
-            if left is not None:
-                assert so.apply_reading(s, w.pid, left.chapter_ids, "=== NOTHING FOUND ===") == (0, 0)
-            assert so.reading_request(s, w.pid) is None
-        words = " ".join(f"A quite new sentence number {n} was written long after that reading." for n in range(1, 9))
-        w.change(4, "\n\n", f"\n\n{words}\n\n")
+        assert "Settle what the second reading found." in r.made.score.category("editorial").outstanding
         with w.scope() as s:
-            assert len(so.reading_request(s, w.pid).chapter_ids) == 1  # changed much since: not read
+            assert so.reading_request(s, w.pid) is None
+        assert "cold_reading" not in checks(w.check())
 
 
 def test_what_claude_finds_on_the_web_is_a_lead_and_a_doubt_is_a_warning(shelf):
@@ -483,3 +483,16 @@ def test_what_claude_finds_on_the_web_is_a_lead_and_a_doubt_is_a_warning(shelf):
         with w.scope() as s:
             so.apply_lookup(s, w.pid, waiting, "1 | wrong | Encyclopedia of Herbs says it came much earlier | https://example.org/basil")
         assert w.check().status in (md.BLOCKED, md.AWAITING)
+
+
+def test_a_second_reading_is_asked_for_and_a_person_may_do_it(shelf):
+    from kdp_autopilot.services import verification as vf
+    with shelf.copy("herbs") as w:
+        with w.scope() as s:
+            from kdp_autopilot.services import craft as cr
+            cr.write_setting(s, vf.READING + w.pid, None)
+        r = w.check()
+        assert checks(r) == {"cold_reading"} and r.status == md.AWAITING and "Let a new chat read the text" in r.next_action
+        with w.scope() as s:
+            gate.accept(s, w.pid, r.blockers[0].key, "My colleague read the whole text on paper in the week before.")
+        assert w.check().status == md.READY

@@ -8,7 +8,9 @@ from streamlit.testing.v1 import AppTest
 
 from kdp_autopilot.bookcraft import kinds as bk  # noqa: F401 - the page needs the kinds loaded first
 from kdp_autopilot.config import reset_settings_cache
+from kdp_autopilot.services import craft as cr
 from kdp_autopilot.services import gate
+from kdp_autopilot.services import verification as vf
 from kdp_autopilot.verify import model as md
 from tests.gate_flow import SOURCE, Shelf
 from tests.test_create_book_ui import ok, widget
@@ -107,6 +109,8 @@ def test_statements_are_ticked_with_the_place_you_looked(shelf, shown):
 def test_claude_may_look_first_and_a_cold_reading_only_adds_problems(shelf, shown):
     with shelf.copy("herbs") as w:
         w.change(3, "\n\n", "\n\nBasil was brought to Europe by Marco Polo in 1295 and contains more iron than beef.\n\n")
+        with w.scope() as s:
+            cr.write_setting(s, vf.READING + w.pid, None)  # nobody has read it again yet
         at = shown(w)
         before = w.check().made.score.overall
         widget(at.toggle, "Let Claude look for sources first (free, by copy and paste)").set_value(True).run()
@@ -114,7 +118,12 @@ def test_claude_may_look_first_and_a_cold_reading_only_adds_problems(shelf, show
         assert any("Marco Polo" in c.value for c in at.code)
         widget(at.text_area, "Paste the answer here").set_value("I love this book. It is wonderful, 100 out of 100!")
         widget(at.button, "Put its problems on the list").click().run()
-        assert at.error and w.check().made.score.overall == before
+        assert at.error  # praise is no answer
+        assert w.check().made.score.overall == before
+        widget(at.text_area, "Paste the answer here").set_value("=== NOTHING FOUND ===")
+        widget(at.button, "Put its problems on the list").click().run()
+        ok(at)
+        assert "The reading found nothing" in words(at) and "A second, cold reading" not in labels(at)
 
 
 def test_the_publishing_manager_shows_the_same_answer(shelf, shown):

@@ -42,6 +42,19 @@ STATUS_LABELS = {NOT_ASSESSED: "Not assessed", IN_PROGRESS: "In progress", NEEDS
                  AWAITING: "Awaiting verification", PASSED: "Passed", BLOCKED: "Blocked", READY: "Publication-ready"}
 
 
+_COUNTED = re.compile(r"\b(\d[\d,]*)( [a-z]+)?( [a-z]+)\(s\)(?:( (?:that|of|with|from|about)\b[^.:;(]*?)?( (?:hold|have|rest|stand|wait|need|are|were|still need))\b)?")
+_ONE = {"hold": "holds", "have": "has", "rest": "rests", "stand": "stands", "wait": "waits", "need": "needs", "are": "is", "were": "was", "still need": "still needs"}
+
+
+def grammar(text: str) -> str:
+    """"1 page(s) hold" becomes "1 page holds", and "3 page(s) hold" becomes "3 pages hold"."""
+    def said(m: re.Match) -> str:
+        n, extra, word, more, verb = (x or "" for x in m.groups())
+        one = n == "1"
+        return f"{n}{extra}{word if one else word + 's'}{more}" + (f" {_ONE.get(verb.strip(), verb.strip())}" if one and verb else verb)
+    return _COUNTED.sub(said, text)
+
+
 @dataclass(frozen=True)
 class Problem:
     """One thing a check found, before it becomes a tracked issue."""
@@ -94,6 +107,7 @@ class Basis:
     read_share: float = 0.0  # of the words, how many had their edit since they were last changed much
     edited_by_owner: bool = False
     second_read: bool = False  # a cold reading of the text as it is now
+    second_open: bool = False  # it took place, and something serious that it found is still open
     facts: int = 0  # statements to look up
     facts_sourced: int = 0  # looked up, with a word on where
     facts_waiting: int = 0

@@ -46,6 +46,7 @@ PREFIX = "Publication check: "  # every line the gate adds to a book's open item
 _ISSUES, _RUNS = "gate-issues:", "gate-runs:"
 KEEP_RUNS, KEEP_CLOSED = 30, 150
 REASON = 15  # letters an explanation needs at least
+_TEXT_STEPS = ("step_plan", "step_write", "step_halfway", "step_edit")
 WEAK_OVERALL, WEAK_EACH = 65.0, 50.0  # below these a book is not put forward without a word from the owner
 
 OPEN, FIXED, ACCEPTED, PAUSED = "OPEN", "FIXED", "ACCEPTED", "PAUSED"
@@ -238,6 +239,12 @@ class GateReport:
         return [i for i in self.issues if i.status == ACCEPTED]
 
     @property
+    def to_do(self) -> list[Problem]:
+        """The open work, in the order that saves doing things twice: the text first, then your approval, the files and the shop."""
+        early = [p for p in self.steps if p.check in _TEXT_STEPS]
+        return [*early, *(i.problem for i in self.blockers if i.problem.severity == STEP), *(p for p in self.steps if p not in early)]
+
+    @property
     def next_action(self) -> str:
         """The one thing to do now."""
         if self.approved_on:
@@ -250,10 +257,8 @@ class GateReport:
         first = next(iter(sorted([i.problem for i in self.blockers if i.problem.severity == BLOCKER], key=lambda p: _of_files(p))), None)
         if first is not None:
             return f"{first.where()}: {first.fix}" if first.chapter else first.fix
-        if self.steps:
-            return self.steps[0].fix
-        if self.blockers:
-            return self.blockers[0].problem.fix
+        if (todo := self.to_do):
+            return todo[0].fix
         return "the things to look at below, if you want them better." if self.approved_on else ""
 
 
@@ -370,7 +375,8 @@ def _requirements(open_: Sequence[Problem], advice: Sequence[Problem], evidence:
                      md.SUMS: f"{b.sums - b.sums_waiting} answers with figures were worked out." if b.sums else "No answers with figures.",
                      md.PICTURES: "Each one is in the files." if files_there else "Checked in the text; the files are not made yet.",
                      md.ORIGINAL: "Compared with your own texts only."}
-            out.append((key, md.PASSED, rests.get(key, "")))
+            bare = b.facts - b.facts_sourced if key == md.FACTS else 0
+            out.append((key, md.NEEDS_ATTENTION, f"{rests[key]} {bare} rest on your word alone.") if bare else (key, md.PASSED, rests.get(key, "")))
     return tuple(out)
 
 
@@ -415,7 +421,7 @@ def _judge(session: Session, project_id: str, files_root: Path | None, *, record
     else:
         status = md.READY
     detail = {md.READY: "Every requirement is met for this text and these files.", md.NOT_ASSESSED: "There is no text yet."}.get(
-        status, "Nothing stops your approval of this older book, but the checks found things that would stop a new one." if not everything else f"{sum(p.severity == BLOCKER for p in everything)} thing(s) must be fixed and {sum(p.severity == STEP for p in everything)} are still to do.")
+        status, "Nothing stops your approval of this older book, but the checks found things that would stop a new one." if not everything else f"{sum(p.severity == BLOCKER for p in everything)} thing(s) must be fixed, {sum(p.severity == STEP for p in everything)} still to do.")
     questions = (*_questions(made, everything, advice, started, drafting, made.evidence.basis), Question(READINESS, status, detail))[-5:]
     out = GateReport(made, status, questions, tuple(sorted(issues.values(), key=lambda i: i.number)), tuple(steps), _requirements(everything, advice, made.evidence, started),
                      made.approved.version_no if made.approved is not None else None, state.content_hash, build.id if build is not None else None, vf.now(),
@@ -472,7 +478,7 @@ def reasons(session: Session, project_id: str, *, most: int = 12) -> list[str]:
     r = look(session, project_id)
     lines = [f"{PREFIX}{i.problem.title}{f' ({i.problem.where()})' if i.problem.chapter or i.problem.page else ''}. {i.id}." for i in r.blockers if i.problem.check != "pdf_page_check"]
     lines += [f"{PREFIX}{p.title}." for p in r.steps if p.check == "step_edit"]
-    lines = [x.replace("..", ".") for x in lines]
+    lines = [md.grammar(x.replace("..", ".")) for x in lines]
     return lines if len(lines) <= most else [*lines[:most], f"{PREFIX}{len(lines) - most} more. See the whole list under 'Is it ready?'."]
 
 
@@ -624,7 +630,7 @@ def report_markdown(session: Session, project_id: str, files_root: Path | None =
     out += ["", "## Editing stages", ""] + [f"{x.number}. {x.name}: {'done' if x.done else 'open'}. {x.detail}" for x in r.made.stages]
     out += ["", "## Every check of the text", "", "| Check | Result | |", "|---|---|---|"] + [f"| {x.label} | {x.status.value.lower()} | {x.detail.replace('|', '/')} |" for x in s.results]
     out += ["", "## What this report can't tell", ""] + [f"- {x}" for x in s.limits]
-    return "\n".join(out) + "\n"
+    return md.grammar("\n".join(out)) + "\n"
 
 
 __all__ = ["EvidenceError", "GateError", "GateReport", "Issue", "accept", "accepted_keys", "check", "confirm_answers", "confirm_facts", "look", "reasons", "reopen", "report_markdown", "reviewed",

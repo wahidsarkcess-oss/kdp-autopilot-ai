@@ -1,4 +1,4 @@
-"""Two optional helpers for the publication check, both by copy and paste, both meant for a new chat.
+"""Two helpers for the publication check, both by copy and paste, both meant for a new chat.
 
 * **A cold reading**: somebody who knows nothing of the book's history reads the finished text and lists only problems
   (``verify.second_read``). It gives no scores, and nothing goes into the text by itself.

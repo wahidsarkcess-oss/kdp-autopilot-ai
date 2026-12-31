@@ -81,3 +81,7 @@ own checks and the owner's reading.
 4. A list of issues with a history. Technical problems close only when a new check no longer finds them.
 5. Everything tied to one version of the text and one set of files. A change opens again only what it touches.
 6. No database change, no new package, no extra copying needed. Books approved earlier stay approved.
+
+Changed while building: point 6 promised no extra copying. A second reading of the sample novella then found a woman who leaves the
+island until Sunday and sits in a meeting there on Thursday, which no check of the app can see. So the second reading (one copy and
+paste for most books) became a step that a new book needs, or a word on who read the finished text instead.

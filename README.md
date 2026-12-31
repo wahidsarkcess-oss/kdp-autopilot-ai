@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.37.0.** All eight phases of the build specification are built,
+> **Status: v0.38.0.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -229,13 +229,20 @@ Manuscript Editor, Cover Studio) stay for fine control and show the same book.
 **Edit and score a book** is under *Check* in the menu, and part of step 4 of *Create a book*. It works
 for any written book.
 
-* **The report.** Ten scores (content, accuracy, originality, structure, readability, readers,
-  completeness, editing, look, ready for the shop), a total, the eight stages (planning, research,
-  drafting, developmental editing, copyediting, fact-checking, final proofreading, publication
-  validation) and every finding with the exact words. Checks depend on the kind of book: a course book
-  must have a right answer for every question, a novel must keep its people the same, a picture story
-  must have its pictures. A serious problem holds the total at 49 or lower.
-  *Publication-ready* needs all eight stages. **Download the report** saves it as a file.
+* **Is it ready?** One card gives the answer: not assessed, in progress, needs attention, awaiting
+  verification, blocked or publication-ready. Under it stand the next step and a button to the place
+  where you do it. The same card is in step 4 and 6 of *Create a book* and in the Publishing Manager.
+  A high score alone never makes a book ready.
+* **What stops it** lists each problem with a number, the place, the exact words, why it matters and what
+  to do. A problem closes when a new check no longer finds it. Where a check can be wrong you can keep
+  something as it is, with an explanation.
+* **Look up** and **Work out by hand** hold the statements and answers that no program can settle. Say where
+  you looked; "looked up" is no source. Claude can look for sources first.
+* **A second, cold reading** is one copy and paste into a new chat for most books. It lists problems only.
+* **The ten scores** (content, accuracy, originality, structure, readability, readers, completeness,
+  editing, look, ready for the shop) each say what they rest on and how sure they are.
+* **Show the whole report** adds the files (each one is opened and compared with your approved text), every
+  requirement, the eight stages and every check. **Download the report** saves it all.
 * **Edit with Claude.** One prompt holds as many chapters as fit. Claude answers with ratings (each must
   quote the book, or it doesn't count), changes word for word, parts to write again and statements to
   look up. You see every change first and untick what you don't want. The text before each change stays
@@ -255,6 +262,7 @@ the answer; the app checks it (shapes only: no scripts, links or fonts) and turn
 print. Use one chat for the whole book so the characters stay the same, or upload your own pictures.
 
 How it is built, and how to add a kind or a check: [docs/WRITTEN_BOOKS.md](docs/WRITTEN_BOOKS.md).
+What stops a book and why: [docs/PUBLICATION_GATE.md](docs/PUBLICATION_GATE.md).
 
 ## Coloring book (the app draws the pages)
 
@@ -1272,7 +1280,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (2,170 tests at v0.37.0).
+v0.13.0 and the online mode of v0.14.0 are built and tested (2,233 tests at v0.38.0).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.

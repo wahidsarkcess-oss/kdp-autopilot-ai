@@ -131,6 +131,9 @@ def _n(count: int, one: str, many: str | None = None) -> str:
     return f"{count:,} {one if count == 1 else many or one + 's'}"
 
 
+_OPEN_AFTER, _SETTLE = "No higher while a serious problem of the second reading is open.", "Settle what the second reading found."
+
+
 def _trust(key: str, b: Basis, rated: bool) -> _Trust:
     edited = b.read_share >= 0.95
     who = "you" if b.edited_by_owner else "Claude"
@@ -142,8 +145,10 @@ def _trust(key: str, b: Basis, rated: bool) -> _Trust:
         if b.second_read:
             return _Trust(90, "No higher: no professional editor or test reader has seen it.", md.PARTLY, (round_, "A second, cold reading found nothing serious that is still open."),
                           ("Both readings were made by an AI, not by readers.",) if not b.edited_by_owner else ("No outside reader has seen it.",))
+        if b.second_open:
+            return _Trust(88 if b.edited_by_owner else 85, _OPEN_AFTER, md.PARTLY, (round_, "A second, cold reading went through it."), (), (_SETTLE,))
         return _Trust(88 if b.edited_by_owner else 85, "No higher until a second, cold reading has been through it.", md.PARTLY, (round_,),
-                      ("The editor saw the text once, and may be the AI that wrote it.",) if not b.edited_by_owner else (), ("Let a new chat read the finished text (optional).",))
+                      ("The editor saw the text once, and may be the AI that wrote it.",) if not b.edited_by_owner else (), ("Let a new chat read the finished text.",))
     if key in (k.STRUCTURE, k.AUDIENCE):
         own = (f"The approved outline is kept and was compared with the {'text' if key == k.STRUCTURE else 'chapters'}.",) if b.outline_kept and key == k.STRUCTURE else ()
         if not rated:
@@ -171,8 +176,10 @@ def _trust(key: str, b: Basis, rated: bool) -> _Trust:
                           ("This is a check of the language, not an edit of the content.",), ("Give every chapter its editing round.",))
         if b.second_read:
             return _Trust(94, "", md.PARTLY, (*found, round_, "A second, cold reading came after the edit."))
+        if b.second_open:
+            return _Trust(88, _OPEN_AFTER, md.PARTLY, (*found, round_, "A second, cold reading came after the edit."), (), (_SETTLE,))
         return _Trust(88, "No higher until a second, cold reading has been through it.", md.PARTLY, (*found, round_), ("Nobody has read the text again after the edit.",) if not b.approved else
-                      ("Your own reading is the only one after the edit.",), ("Let a new chat read the finished text (optional).",))
+                      ("Your own reading is the only one after the edit.",), ("Let a new chat read the finished text.",))
     if key == k.VISUAL:
         if b.files != md.PASSED:
             return _Trust(75, "No higher until the book files are made and checked.", md.LIMITED, ("Figures and tables were checked in the text.",),
@@ -186,8 +193,8 @@ def _trust(key: str, b: Basis, rated: bool) -> _Trust:
 
 def _accuracy(b: Basis) -> _Trust:
     evidence, limits, left = [], ["The app can't tell whether a statement is true."], []
-    if b.sums:
-        evidence.append(f"{_n(b.sums, 'answer')} with figures {'was' if b.sums == 1 else 'were'} worked out again from the question.")
+    if (done := b.sums - b.sums_waiting):
+        evidence.append(f"{_n(done, 'answer')} with figures {'was' if done == 1 else 'were'} worked out again from the question, by the app or by you.")
     if b.facts_sourced:
         evidence.append(f"{_n(b.facts_sourced, 'statement')} {'was' if b.facts_sourced == 1 else 'were'} looked up, with a word on where.")
     if b.fiction:

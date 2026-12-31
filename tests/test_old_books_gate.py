@@ -24,6 +24,7 @@ from kdp_autopilot.services import quality as qc
 from kdp_autopilot.services import quick_book as qb
 from kdp_autopilot.verify import model as md
 from tests.conftest import PROJECT_ROOT
+from tests.gate_flow import read_again
 
 
 class Old:
@@ -114,11 +115,15 @@ def test_new_files_settle_what_was_wrong_with_the_old_ones(old):
 
 
 @pytest.mark.parametrize("old", ["0.37.0"], indirect=True)
-def test_a_sound_novel_of_the_last_version_is_ready_as_it_is(old):
+def test_a_sound_novel_of_the_last_version_is_only_asked_for_its_second_reading(old):
     pid = old.ids["approved"]
     with session_scope(old.factory) as s:
         r = gate.check(s, pid, old.root)
-        assert r.status == md.READY, [i.problem.title for i in r.blockers] + [p.title for p in r.steps]
-        assert qc.readiness(s, pid).reasons == []
+        assert [i.problem.check for i in r.blockers] == ["cold_reading"] and not r.steps and r.status == md.AWAITING
+    read_again(old.factory, pid)
+    with session_scope(old.factory) as s:
+        r = gate.check(s, pid, old.root)
+        assert r.status == md.READY and qc.readiness(s, pid).reasons == []
+        assert pub.sync(s, pid, old.root).approval is not None
         assert bf.get_project(s, pid).manuscript.title == "The Bell on the Margaret Ann"
         assert "Your approval of" in r.next_action

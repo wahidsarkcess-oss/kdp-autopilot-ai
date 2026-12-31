@@ -271,3 +271,11 @@ def test_wrong_answers_are_found_in_the_printed_book(tmp_path, monkeypatch):
     said = " ".join(x for p in report.problems for x in p.items)
     assert not report.ok and "does not mark exactly the words" in said and "breaks the rules of a sudoku" in said and "shows another maze" in said
     assert report.facts["right"] == 0
+
+
+def test_counts_read_like_words():
+    from kdp_autopilot.verify.model import grammar
+    for was, becomes in {"1 page(s) hold only a line": "1 page holds only a line", "6 statement(s) that nobody has looked up": "6 statements that nobody has looked up",
+                         "1 answer(s) with figures wait for somebody": "1 answer with figures waits for somebody", "1 sentence(s) of the approved text are not in it": "1 sentence of the approved text is not in it",
+                         "12 small heading(s) stand alone": "12 small headings stand alone", "See f(s) and x": "See f(s) and x"}.items():
+        assert grammar(was) == becomes
