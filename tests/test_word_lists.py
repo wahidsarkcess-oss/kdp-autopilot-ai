@@ -43,6 +43,12 @@ def test_each_puzzle_takes_its_own_list_in_order(session_factory):
         assert cs.lists_text(cs.options_of(book)["custom_words"]).startswith("Famous rivers: NILE, VOLTA")
 
 
+def test_words_in_two_lists_are_named(session_factory):
+    with session_scope(session_factory) as session:
+        book = _book(session, ANSWER.split("\n", 1)[1].replace("onion", "Nile"))
+        assert "NILE (Famous rivers, Kitchen garden)" in cs.list_hints(book)[0]
+
+
 def test_a_copy_and_a_change_back_to_loose_words(session_factory):
     with session_scope(session_factory) as session:
         book = _book(session, ANSWER.split("\n", 1)[1])
@@ -67,9 +73,8 @@ def test_lists_that_cannot_work_are_refused(session_factory, own, phrase):
 def test_a_whole_book_with_named_lists_is_built(session_factory, tmp_path):
     with session_scope(session_factory) as session:
         book = _book(session, ANSWER.split("\n", 1)[1])
-        data = pb.render_puzzle_book(cs.load_spec(session), cs.puzzle_content(book), cs.load_spec(session).trim(book.trim_key), book.paper).data
-        assert data.startswith(b"%PDF")
-        assert cs.cover_preview_png(cs.load_spec(session), book).startswith(b"\x89PNG")
+        made = cs.build_files(session, book, tmp_path / "files")
+        assert made is not None and list((tmp_path / "files").rglob("*.pdf"))
 
 
 def test_the_prompt_asks_for_the_format_the_app_reads():

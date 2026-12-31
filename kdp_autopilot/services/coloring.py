@@ -253,6 +253,20 @@ def _check_lists(text: str) -> tuple[list[str], list[str]]:
     return [wordlists.OWN_LIST + name for name, _ in named], rows
 
 
+def list_hints(book: ColoringBook) -> list[str]:
+    """What the owner may want to change in their named lists: words that stand in more than one of them."""
+    named = [n for row in options_of(book)["custom_words"] if (n := wordlists.named(row))]
+    where: dict[str, list[str]] = {}
+    for name, words in named:
+        for word in words:
+            where.setdefault(word, []).append(name)
+    twice = {w: names for w, names in where.items() if len(names) > 1}
+    if not twice:
+        return []
+    shown = "; ".join(f"{w} ({', '.join(names)})" for w, names in list(twice.items())[:6])
+    return [f"{len(twice)} word(s) stand in more than one list: {shown}{'…' if len(twice) > 6 else '.'}"]
+
+
 def _theme_order(themes: list[str], rng: random.Random) -> list[str]:
     order = list(themes)
     if not any(t.startswith(wordlists.OWN_LIST) for t in order):  # the owner's lists stay in the order they were given

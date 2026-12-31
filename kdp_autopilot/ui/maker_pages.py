@@ -236,7 +236,7 @@ def _book_view(ctx: AppContext, kind: str, book_id: str, trims: dict[str, str]) 
                     trim=book.trim_key, paper=book.paper, back_text=book.back_text or "",
                     default_back=cs.default_back_text(book), look=book.cover_style,
                     built=book.built_at is not None, build=cs.last_build(book),
-                    styles=cs.styles_of(book), options=cs.options_of(book), pages_json=book.pages_json,
+                    styles=cs.styles_of(book), options=cs.options_of(book), hints=cs.list_hints(book) if kind == PUZZLE else [], pages_json=book.pages_json,
                     options_json=book.options_json, large=cs.is_large_print(book),
                     old_answers=cs.old_maze_answers(book))
         try:
@@ -354,6 +354,8 @@ def _puzzles(ctx: AppContext, book_id: str, pages, data: dict) -> None:
     theme.section(2, "Your puzzles")
     st.caption("One puzzle on each page, numbered, with the answers at the back. Press “New puzzle” under any "
                "puzzle you don't like.")
+    for hint in data["hints"]:
+        st.info(theme.no_images(hint), icon=":material/lightbulb:")
     left, right = st.columns([1, 1])
     with left:
         solved = st.toggle("Show the answers", key=f"pz_solved_{book_id}")
