@@ -21,6 +21,7 @@ import json
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from kdp_autopilot.ai.base import GenerationRequest
@@ -31,7 +32,7 @@ from kdp_autopilot.bookcraft import prompts as pr
 from kdp_autopilot.bookcraft import score as sc
 from kdp_autopilot.bookcraft.checks.base import CRITICAL, MAJOR, BookText, Finding, Result, Status
 from kdp_autopilot.bookcraft.tidy import tidy
-from kdp_autopilot.db.models import ManuscriptVersion, Project
+from kdp_autopilot.db.models import ChapterRevision, ManuscriptVersion, Project
 from kdp_autopilot.domain.enums import CheckStatus, RevisionSource
 from kdp_autopilot.factory import additions, prompts
 from kdp_autopilot.quality.text import ChapterText
@@ -107,7 +108,9 @@ def chapters_read(session: Session, project: Project, log: EditLog | None = None
     out = {}
     for c in project.manuscript.chapters:
         entry = log.read.get(str(c.id))
-        if entry and not any(r.revision_no > int(entry.get("rev", 0)) and r.generation_id is not None for r in c.revisions):
+        if entry and session.scalar(select(ChapterRevision.id).where(
+                ChapterRevision.chapter_id == c.id, ChapterRevision.revision_no > int(entry.get("rev", 0)),
+                ChapterRevision.generation_id.is_not(None)).limit(1)) is None:
             out[c.id] = entry.get("by", CLAUDE)
     return out
 

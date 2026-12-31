@@ -1,0 +1,208 @@
+{
+ "kind": "textbook",
+ "book_type": "EDUCATIONAL",
+ "title": "Numbers That Make Sense",
+ "subtitle": "A first course in statistics for people who study alone, with worked answers",
+ "premise": "A short course that starts from everyday questions and ends with the reader able to summarize a set of numbers and question a chart. Every exercise has a worked answer.",
+ "angle": "Small sets of numbers that can be worked out by hand, one idea at a time, and full working for every answer instead of a list of results.",
+ "reader": {
+  "target_reader": "Adults and older teenagers who study alone and feel unsure about maths",
+  "reader_needs": [
+   "explanations without assumed knowledge",
+   "examples small enough to do by hand",
+   "answers that show the working"
+  ],
+  "learning_outcomes": [
+   "turn a vague question into one that data can answer",
+   "calculate the mean, median, range and quartiles by hand",
+   "choose a chart that suits the data",
+   "spot a chart that misleads"
+  ],
+  "reading_level": "general adult, plain words",
+  "age_range": null,
+  "tone": "friendly, patient"
+ },
+ "chapters": [
+  {
+   "title": "Asking questions that data can answer",
+   "summary": "What data is, which questions it can settle, and why the way people are chosen matters more than how many there are.",
+   "key_points": [
+    "Turn a vague question into one with a who, a what and a when",
+    "Categories and numbers as two kinds of variable"
+   ],
+   "purpose": "The reader can explain the difference between a vague question and one that data can answer.",
+   "points_to_cover": [
+    "Turn a vague question into one with a who, a what and a when",
+    "Categories and numbers as two kinds of variable",
+    "Population and sample, with a soup tasting comparison",
+    "How a sample goes wrong when only some people can be picked"
+   ],
+   "activities": [
+    "Practice and Check yourself with numbered questions"
+   ],
+   "target_words": 1400,
+   "new_value": "Turn a vague question into one with a who, a what and a when",
+   "opening": "a shop owner's vague question",
+   "objectives": [
+    "explain the difference between a vague question and one that data can answer",
+    "identify the variable in a question and say whether it is a category or a number",
+    "compare a fair way of choosing a sample with an unfair one"
+   ],
+   "visual": "a table that sorts questions into those data can answer and those it can't"
+  },
+  {
+   "title": "Showing data so that others see it",
+   "summary": "How to count data into a frequency table and turn it into a chart that suits it.",
+   "key_points": [
+    "Count a list of ten bus waits into a frequency table",
+    "When a bar chart suits, and why its bars start at zero"
+   ],
+   "purpose": "The reader can construct a frequency table from a list.",
+   "points_to_cover": [
+    "Count a list of ten bus waits into a frequency table",
+    "When a bar chart suits, and why its bars start at zero",
+    "Read a dot plot: clusters, gaps and values that stand alone"
+   ],
+   "activities": [
+    "Practice and Check yourself with numbered questions"
+   ],
+   "target_words": 1400,
+   "new_value": "Count a list of ten bus waits into a frequency table",
+   "opening": "a list of bus waits that is hard to read",
+   "objectives": [
+    "construct a frequency table from a list",
+    "select a bar chart or a dot plot for a given variable",
+    "describe the shape of a set of data in words"
+   ],
+   "visual": "a bar chart of the bus waits"
+  },
+  {
+   "title": "Finding the middle: mean, median and mode",
+   "summary": "Three ways to name a typical value, how to work each one out, and which to trust when one value is far away.",
+   "key_points": [
+    "The mean as a fair share",
+    "The median as the middle of a sorted list, for odd and even counts"
+   ],
+   "purpose": "The reader can calculate the mean, median and mode of a small set of numbers.",
+   "points_to_cover": [
+    "The mean as a fair share",
+    "The median as the middle of a sorted list, for odd and even counts",
+    "The mode and when it is the only choice",
+    "What one far-away value does to each"
+   ],
+   "activities": [
+    "Practice and Check yourself with numbered questions"
+   ],
+   "target_words": 1400,
+   "new_value": "The mean as a fair share",
+   "opening": "five people compare hourly pay",
+   "objectives": [
+    "calculate the mean, median and mode of a small set of numbers",
+    "explain why one large value moves the mean more than the median",
+    "select a suitable average for a described situation"
+   ],
+   "visual": "a number line with the mean and the median marked"
+  },
+  {
+   "title": "Measuring spread: range and quartiles",
+   "summary": "Why two sets with the same average can be very different, and how to measure that.",
+   "key_points": [
+    "Two bakeries with the same mean loaf",
+    "The range and its weakness"
+   ],
+   "purpose": "The reader can calculate the range, the quartiles and the interquartile range.",
+   "points_to_cover": [
+    "Two bakeries with the same mean loaf",
+    "The range and its weakness",
+    "Quartiles by halving a sorted list twice",
+    "What the interquartile range tells a buyer"
+   ],
+   "activities": [
+    "Practice and Check yourself with numbered questions"
+   ],
+   "target_words": 1400,
+   "new_value": "Two bakeries with the same mean loaf",
+   "opening": "two bakers who both say 400 grams",
+   "objectives": [
+    "calculate the range, the quartiles and the interquartile range",
+    "compare the spread of two sets in words that fit the subject",
+    "explain why the interquartile range ignores extreme values"
+   ],
+   "visual": "a number line with the quartiles marked"
+  },
+  {
+   "title": "Two quantities at once, and charts that mislead",
+   "summary": "How to read a chart of two quantities, why moving together is not the same as causing, and the tricks a chart can play.",
+   "key_points": [
+    "Reading sunshine and lemonade side by side",
+    "Three explanations for a link: cause, reversed cause, a third thing"
+   ],
+   "purpose": "The reader can describe the direction of a relationship from a table or chart.",
+   "points_to_cover": [
+    "Reading sunshine and lemonade side by side",
+    "Three explanations for a link: cause, reversed cause, a third thing",
+    "A cut axis, a missing group and a hand-picked start"
+   ],
+   "activities": [
+    "Practice and Check yourself with numbered questions"
+   ],
+   "target_words": 1400,
+   "new_value": "Reading sunshine and lemonade side by side",
+   "opening": "a stall owner notices that hot days are busy days",
+   "objectives": [
+    "describe the direction of a relationship from a table or chart",
+    "explain why a link between two quantities does not prove a cause",
+    "identify three ways in which a chart can mislead"
+   ],
+   "visual": "a table that compares an honest chart with a misleading one"
+  },
+  {
+   "title": "Answers",
+   "summary": "Worked answers to every question of the five units.",
+   "key_points": [
+    "Answers to Practice for each unit",
+    "Answers to Check yourself for each unit"
+   ],
+   "purpose": "The reader can compare your own working with a full solution.",
+   "points_to_cover": [
+    "Answers to Practice for each unit",
+    "Answers to Check yourself for each unit",
+    "Working shown for every calculation"
+   ],
+   "activities": [],
+   "target_words": 1200,
+   "new_value": "Answers to Practice for each unit",
+   "opening": "straight into the first answer",
+   "objectives": [
+    "compare your own working with a full solution"
+   ],
+   "visual": ""
+  }
+ ],
+ "promise": "The reader can take a list of numbers, say what is typical and how much it varies, and tell when a chart is misleading.",
+ "positioning": "Course books in this subject tend to be long and written for a classroom. This one is short and written for someone with no teacher to ask.",
+ "assumptions": [
+  "The reader can add, subtract, multiply and divide, with a calculator if they like."
+ ],
+ "facts_to_check": [
+  "There is more than one accepted way to find quartiles; the book says which one it uses."
+ ],
+ "terms": [
+  {
+   "term": "variable",
+   "meaning": "what is recorded about each person or thing"
+  },
+  {
+   "term": "sample",
+   "meaning": "the part of the population that is asked or measured"
+  },
+  {
+   "term": "median",
+   "meaning": "the middle value of a sorted list"
+  },
+  {
+   "term": "quartile",
+   "meaning": "one of the three values that cut a sorted list into four equal parts"
+  }
+ ]
+}

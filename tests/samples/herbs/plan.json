@@ -1,0 +1,213 @@
+{
+ "kind": "guide",
+ "book_type": "NONFICTION_GUIDE",
+ "title": "Herbs on the Windowsill",
+ "subtitle": "A patient guide to growing kitchen herbs in pots, for people who have killed a basil",
+ "premise": "A short, practical guide that takes a complete beginner from choosing three herbs to a weekly routine that keeps them alive, with the reasons behind each step.",
+ "angle": "It starts from failure. Most first herbs die of wet roots, too little light or timid picking, and each chapter prevents one of those.",
+ "reader": {
+  "target_reader": "People with a windowsill or a small balcony who have tried herbs once and lost them",
+  "reader_needs": [
+   "to know why the last one died",
+   "steps without garden words",
+   "to spend little"
+  ],
+  "learning_outcomes": [
+   "choose herbs that suit the light in your home",
+   "water at the right time by lifting the pot",
+   "pick herbs so that they grow back",
+   "find the cause when a plant looks ill"
+  ],
+  "reading_level": "general adult",
+  "age_range": null,
+  "tone": "patient, plain, a little funny"
+ },
+ "chapters": [
+  {
+   "title": "Choose three herbs, not twelve",
+   "summary": "Pick a first three that suit the light you have and the food you cook.",
+   "key_points": [
+    "Count the hours of direct light on one clear day",
+    "Six herbs sorted by light and thirst"
+   ],
+   "purpose": "A list of three herbs that fit the reader's window",
+   "points_to_cover": [
+    "Count the hours of direct light on one clear day",
+    "Six herbs sorted by light and thirst",
+    "Match three to what you cook"
+   ],
+   "activities": [
+    "numbered steps"
+   ],
+   "target_words": 800,
+   "new_value": "A list of three herbs that fit the reader's window",
+   "opening": "counting light on a clear day",
+   "visual": "a table of six herbs with light and thirst"
+  },
+  {
+   "title": "Get the pot right",
+   "summary": "Choose a pot, a saucer and potting mix, and set up a pot that drains.",
+   "key_points": [
+    "Why a hole matters more than looks",
+    "Size of pot"
+   ],
+   "purpose": "Three pots ready to plant",
+   "points_to_cover": [
+    "Why a hole matters more than looks",
+    "Size of pot",
+    "Fill a pot and test the drainage"
+   ],
+   "activities": [
+    "numbered steps"
+   ],
+   "target_words": 800,
+   "new_value": "Three pots ready to plant",
+   "opening": "the usual way a herb dies",
+   "visual": "a checklist of what to buy"
+  },
+  {
+   "title": "Rescue a supermarket basil",
+   "summary": "Turn one crowded shop pot into three strong plants.",
+   "key_points": [
+    "Why shop basil collapses",
+    "Split and replant in seven steps"
+   ],
+   "purpose": "Four healthy pots from one cheap one",
+   "points_to_cover": [
+    "Why shop basil collapses",
+    "Split and replant in seven steps",
+    "The first week after the move"
+   ],
+   "activities": [
+    "numbered steps"
+   ],
+   "target_words": 800,
+   "new_value": "Four healthy pots from one cheap one",
+   "opening": "a pot of basil on a Tuesday",
+   "visual": "steps from one pot to several"
+  },
+  {
+   "title": "Water by weight",
+   "summary": "Learn to lift the pot instead of following a timetable.",
+   "key_points": [
+    "Why a schedule fails",
+    "The lift test"
+   ],
+   "purpose": "The reader can tell a dry pot from a wet one by hand",
+   "points_to_cover": [
+    "Why a schedule fails",
+    "The lift test",
+    "Water from the top until it runs out, then empty the saucer"
+   ],
+   "activities": [
+    "numbered steps"
+   ],
+   "target_words": 800,
+   "new_value": "The reader can tell a dry pot from a wet one by hand",
+   "opening": "a five-second exercise",
+   "visual": "a cycle of lift, wait, water, drain"
+  },
+  {
+   "title": "Pick so that it grows back",
+   "summary": "Cut in the right place and the plant gets bushier.",
+   "key_points": [
+    "Where to cut soft and woody herbs",
+    "How much to take at once"
+   ],
+   "purpose": "The reader can harvest weekly without weakening the plant",
+   "points_to_cover": [
+    "Where to cut soft and woody herbs",
+    "How much to take at once",
+    "What to do with flowers"
+   ],
+   "activities": [
+    "numbered steps"
+   ],
+   "target_words": 800,
+   "new_value": "The reader can harvest weekly without weakening the plant",
+   "opening": "two plants bought on the same day",
+   "visual": "a table of where to cut each herb"
+  },
+  {
+   "title": "When something goes wrong",
+   "summary": "Read the leaves, find the cause and act.",
+   "key_points": [
+    "Yellow leaves, pale stems, holes, small flies, crisp edges",
+    "Change one thing at a time"
+   ],
+   "purpose": "The reader can name the likely cause of five common troubles",
+   "points_to_cover": [
+    "Yellow leaves, pale stems, holes, small flies, crisp edges",
+    "Change one thing at a time",
+    "When to give up"
+   ],
+   "activities": [
+    "numbered steps"
+   ],
+   "target_words": 800,
+   "new_value": "The reader can name the likely cause of five common troubles",
+   "opening": "a rule for patience",
+   "visual": "a table of signs, causes and actions"
+  },
+  {
+   "title": "Through the winter",
+   "summary": "Keep some herbs going, let others rest, and dry or freeze the surplus.",
+   "key_points": [
+    "Which herbs die back and which rest",
+    "Move and cut before the first frost"
+   ],
+   "purpose": "Herbs in the kitchen in the dark months",
+   "points_to_cover": [
+    "Which herbs die back and which rest",
+    "Move and cut before the first frost",
+    "Freeze soft herbs, dry woody ones"
+   ],
+   "activities": [
+    "numbered steps"
+   ],
+   "target_words": 800,
+   "new_value": "Herbs in the kitchen in the dark months",
+   "opening": "the last warm week",
+   "visual": "a timeline of the year"
+  },
+  {
+   "title": "A small routine that lasts",
+   "summary": "Join everything into ten minutes a week and plan the next plants.",
+   "key_points": [
+    "The ten-minute round",
+    "A cutting from your own plant"
+   ],
+   "purpose": "A weekly routine written on one page",
+   "points_to_cover": [
+    "The ten-minute round",
+    "A cutting from your own plant",
+    "What to add next"
+   ],
+   "activities": [
+    "numbered steps"
+   ],
+   "target_words": 800,
+   "new_value": "A weekly routine written on one page",
+   "opening": "ten minutes on a Sunday",
+   "visual": "a checklist for the weekly round"
+  }
+ ],
+ "promise": "Three pots of herbs that are still alive after three months, and the reasons why.",
+ "positioning": "Many herb books are plant encyclopedias. This one teaches a few habits and only six plants.",
+ "assumptions": [
+  "The reader has a window or balcony with some direct sun."
+ ],
+ "facts_to_check": [
+  "Basil suffers when it is kept near a cold window; the usual advice is to keep it above about 50\u00b0F (10\u00b0C)."
+ ],
+ "terms": [
+  {
+   "term": "potting mix",
+   "meaning": "bagged growing material for pots, lighter than garden soil"
+  },
+  {
+   "term": "node",
+   "meaning": "the point on a stem where leaves grow"
+  }
+ ]
+}

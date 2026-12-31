@@ -76,7 +76,7 @@ def safe_for_children(book: BookText) -> Outcome | None:
         for word in w.UNSAFE_FOR_CHILDREN:
             for m in re.finditer(rf"\b{re.escape(word)}\b", c.content, re.I):
                 found.append(Finding(f"'{m.group(0)}' in a book for ages {book.age_range or 'under 12'}.", c.title, w.around(c.content, *m.span())))
-        for m in re.finditer(r"\b(?:climb(?:ed|s)? (?:into|out of) (?:the |a )?(?:window|oven|fridge)|play(?:ed|s|ing)? with (?:matches|fire|the stove)|"
+        for m in re.finditer(r"\b(?:climb(?:ed|s)? (?:into|out of|on|onto|up on) (?:the |a )?(?:window|windowsill|oven|fridge|stove|roof|balcony)|(?:struck|strikes|lit|lights) (?:a|the) match|play(?:ed|s|ing)? with (?:matches|fire|the stove)|"
                              r"(?:followed|went with|got into .{0,15}car with) (?:a |the )?stranger|don'?t tell (?:mom|mum|dad|your parents|anyone)|"
                              r"(?:drank|ate|swallowed) (?:the |some )?(?:medicine|pills))\b", c.content, re.I):
             found.append(Finding("Something a child could copy and get hurt.", c.title, w.around(c.content, *m.span()), "Change what happens."))

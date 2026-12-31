@@ -1,0 +1,371 @@
+{
+ "kind": "novel",
+ "book_type": "NONFICTION_GUIDE",
+ "title": "The Bell on the Margaret Ann",
+ "subtitle": "A small island mystery",
+ "premise": "In the last week before a bridge replaces the island ferry, its brass bell disappears. Dot Marsh, who has sold the tickets for thirty-one years, had one of the two keys. She has until Saturday's last crossing to find it.",
+ "angle": "A mystery with no body and no villain: every clue is in plain sight at a ticket window, and the answer asks more of Dot than the question did.",
+ "reader": {
+  "target_reader": "Adults who like warm, funny small-town mysteries with an older heroine",
+  "reader_needs": [
+   "a puzzle that plays fair",
+   "a heroine with a dry tongue",
+   "an ending that is earned"
+  ],
+  "learning_outcomes": [
+   "the wish to know who took the bell",
+   "the feeling of a place about to change"
+  ],
+  "reading_level": "general adult",
+  "age_range": null,
+  "tone": "warm, dry, quietly funny"
+ },
+ "chapters": [
+  {
+   "title": "The Flat Note",
+   "summary": "On the Monday of the ferry's last week, ticket clerk Dot hears the bell sound wrong. On Tuesday morning it is gone.",
+   "key_points": [
+    "The evening crossing and the flat note",
+    "Dot and Ivo lock up"
+   ],
+   "purpose": "The bell vanishes and Dot is one of two people with a key",
+   "points_to_cover": [
+    "The evening crossing and the flat note",
+    "Dot and Ivo lock up",
+    "The empty bracket in the morning"
+   ],
+   "activities": [],
+   "target_words": 1250,
+   "new_value": "The bell vanishes and Dot is one of two people with a key",
+   "opening": "a sound that is slightly wrong",
+   "objectives": [
+    "The bell vanishes and Dot is one of two people with a key"
+   ]
+  },
+  {
+   "title": "Four Nuts in a Saucer",
+   "summary": "Dot looks at the bracket before anyone can tidy it and finds signs of a careful thief. Harlan Pike of the council takes over.",
+   "key_points": [
+    "The nuts laid in a saucer and the greased bolts",
+    "Harlan asks who has keys"
+   ],
+   "purpose": "Dot goes from witness to suspect",
+   "points_to_cover": [
+    "The nuts laid in a saucer and the greased bolts",
+    "Harlan asks who has keys",
+    "Dot's habit of writing a word on every ticket"
+   ],
+   "activities": [],
+   "target_words": 1250,
+   "new_value": "Dot goes from witness to suspect",
+   "opening": "a list Dot makes in her head",
+   "objectives": [
+    "Dot goes from witness to suspect"
+   ]
+  },
+  {
+   "title": "Things People Tell a Window",
+   "summary": "From her ticket window Dot listens to the island and learns who was awake on Monday night.",
+   "key_points": [
+    "Mrs. Abernathy saw a light on the slip",
+    "Wen has a burned thumb and falls asleep"
+   ],
+   "purpose": "Dot decides to look for the bell herself",
+   "points_to_cover": [
+    "Mrs. Abernathy saw a light on the slip",
+    "Wen has a burned thumb and falls asleep",
+    "A phone call with her sister Gen"
+   ],
+   "activities": [],
+   "target_words": 1250,
+   "new_value": "Dot decides to look for the bell herself",
+   "opening": "a customer's voice through the glass",
+   "objectives": [
+    "Dot decides to look for the bell herself"
+   ]
+  },
+  {
+   "title": "The Captain's Coat",
+   "summary": "Dot asks Ivo about Monday night and he lies to her for the first time in thirty-one years.",
+   "key_points": [
+    "Ivo's coat smells of smoke",
+    "He says he went straight home"
+   ],
+   "purpose": "Dot stops trusting Ivo",
+   "points_to_cover": [
+    "Ivo's coat smells of smoke",
+    "He says he went straight home",
+    "The old quarrel between Ivo and Tobias Farrow"
+   ],
+   "activities": [],
+   "target_words": 1250,
+   "new_value": "Dot stops trusting Ivo",
+   "opening": "an object: the coat",
+   "objectives": [
+    "Dot stops trusting Ivo"
+   ]
+  },
+  {
+   "title": "A Sign With the Paint Still Wet",
+   "summary": "In the council's shed Dot finds a finished sign that promises visitors the ferry bell.",
+   "key_points": [
+    "The bridge visitor center",
+    "The sign was ordered before the bell was gone"
+   ],
+   "purpose": "Dot has a suspect: Harlan",
+   "points_to_cover": [
+    "The bridge visitor center",
+    "The sign was ordered before the bell was gone",
+    "Dot takes a photograph"
+   ],
+   "activities": [],
+   "target_words": 1250,
+   "new_value": "Dot has a suspect: Harlan",
+   "opening": "a door that should have been locked",
+   "objectives": [
+    "Dot has a suspect: Harlan"
+   ]
+  },
+  {
+   "title": "Any Other Business",
+   "summary": "At the public meeting Dot accuses Harlan in front of the whole island.",
+   "key_points": [
+    "The hall and the agenda",
+    "Dot stands up"
+   ],
+   "purpose": "Dot bets her good name",
+   "points_to_cover": [
+    "The hall and the agenda",
+    "Dot stands up",
+    "Harlan has an answer"
+   ],
+   "activities": [],
+   "target_words": 1250,
+   "new_value": "Dot bets her good name",
+   "opening": "the meeting already under way",
+   "objectives": [
+    "Dot bets her good name"
+   ]
+  },
+  {
+   "title": "Sorry Is a Short Word",
+   "summary": "Harlan shows a letter that explains the sign. Dot is asked to hand in her keys.",
+   "key_points": [
+    "The loan letter signed by Ivo in March",
+    "Dot hands in the keys"
+   ],
+   "purpose": "Dot loses her window",
+   "points_to_cover": [
+    "The loan letter signed by Ivo in March",
+    "Dot hands in the keys",
+    "The office without her"
+   ],
+   "activities": [],
+   "target_words": 1250,
+   "new_value": "Dot loses her window",
+   "opening": "the morning after",
+   "objectives": [
+    "Dot loses her window"
+   ]
+  },
+  {
+   "title": "Smoke at the Wrong Hour",
+   "summary": "With nothing to do, Dot walks the island at night and sees the forge chimney smoking.",
+   "key_points": [
+    "Smoke from a forge that closes at five",
+    "Wen on the path"
+   ],
+   "purpose": "Dot follows what she knows",
+   "points_to_cover": [
+    "Smoke from a forge that closes at five",
+    "Wen on the path",
+    "Dot recalls the flat note and the burned thumb"
+   ],
+   "activities": [],
+   "target_words": 1250,
+   "new_value": "Dot follows what she knows",
+   "opening": "the island at two in the morning",
+   "objectives": [
+    "Dot follows what she knows"
+   ]
+  },
+  {
+   "title": "What Was on the Bench",
+   "summary": "In the forge Dot finds the bell, cracked, and the three people who hid it.",
+   "key_points": [
+    "Ivo dropped the bell",
+    "Why nobody told her"
+   ],
+   "purpose": "The mystery is solved and becomes a harder question",
+   "points_to_cover": [
+    "Ivo dropped the bell",
+    "Why nobody told her",
+    "Tobias says it will never ring true"
+   ],
+   "activities": [],
+   "target_words": 1250,
+   "new_value": "The mystery is solved and becomes a harder question",
+   "opening": "a door opened without knocking",
+   "objectives": [
+    "The mystery is solved and becomes a harder question"
+   ]
+  },
+  {
+   "title": "Three Cups and No Milk",
+   "summary": "The four of them talk until morning. The truth can save Dot's name only by costing Ivo his.",
+   "key_points": [
+    "How the quarrel began",
+    "Harlan's offer: the cracked bell behind glass"
+   ],
+   "purpose": "Dot must choose who pays",
+   "points_to_cover": [
+    "How the quarrel began",
+    "Harlan's offer: the cracked bell behind glass",
+    "Dot asks for one day"
+   ],
+   "activities": [],
+   "target_words": 1250,
+   "new_value": "Dot must choose who pays",
+   "opening": "tea",
+   "objectives": [
+    "Dot must choose who pays"
+   ]
+  },
+  {
+   "title": "Saturday",
+   "summary": "Dot gives Harlan her answer and goes back to her window for the last day.",
+   "key_points": [
+    "Dot tells Harlan the truth and refuses the glass case",
+    "Ivo speaks for himself"
+   ],
+   "purpose": "Dot chooses",
+   "points_to_cover": [
+    "Dot tells Harlan the truth and refuses the glass case",
+    "Ivo speaks for himself",
+    "The last tickets"
+   ],
+   "activities": [],
+   "target_words": 1250,
+   "new_value": "Dot chooses",
+   "opening": "the queue",
+   "objectives": [
+    "Dot chooses"
+   ]
+  },
+  {
+   "title": "The Last Crossing",
+   "summary": "The Margaret Ann crosses for the last time and Dot rings the bell.",
+   "key_points": [
+    "The sound of a cracked bell",
+    "The tickets people kept"
+   ],
+   "purpose": "Dot learns what the island kept",
+   "points_to_cover": [
+    "The sound of a cracked bell",
+    "The tickets people kept",
+    "The far side"
+   ],
+   "activities": [],
+   "target_words": 1250,
+   "new_value": "Dot learns what the island kept",
+   "opening": "the deck filling up",
+   "objectives": [
+    "Dot learns what the island kept"
+   ]
+  }
+ ],
+ "promise": "A small theft that turns out to matter, solved by a woman who notices things.",
+ "positioning": "Many light mysteries rest on a murder and an amateur who stumbles over it. This one has only a missing bell, and the stakes are friendship and a good name.",
+ "assumptions": [
+  "Readers accept a mystery without a crime of violence."
+ ],
+ "characters": [
+  {
+   "name": "Dot Marsh",
+   "role": "ticket clerk who tells the story",
+   "age": "58",
+   "looks": "reading glasses on a green cord, a gray braid",
+   "wants": "wants the bell to ring on the last crossing; fears her thirty-one years left no mark; believes nobody notices her",
+   "voice": "dry, exact, talks to herself in lists"
+  },
+  {
+   "name": "Ivo Brandt",
+   "role": "captain of the Margaret Ann",
+   "age": "66",
+   "looks": "the tip of his left little finger is missing, navy coat",
+   "wants": "wants to end his work with dignity; is ashamed of a mistake",
+   "voice": "few words, answers late"
+  },
+  {
+   "name": "Wen Castillo",
+   "role": "deckhand",
+   "age": "17",
+   "looks": "tall, bitten nails, a yellow rain jacket",
+   "wants": "wants to be trusted; keeps a promise too well",
+   "voice": "quick, trails off when hiding something"
+  },
+  {
+   "name": "Harlan Pike",
+   "role": "council member in charge of the bridge opening",
+   "age": "45",
+   "looks": "lilac ties, a clipboard",
+   "wants": "wants the opening to go well; wants to be liked",
+   "voice": "polished, uses first names"
+  },
+  {
+   "name": "Tobias Farrow",
+   "role": "blacksmith",
+   "age": "70",
+   "looks": "big hands, deaf in his right ear",
+   "wants": "wants to be asked; has waited twenty years for an apology",
+   "voice": "blunt, loud"
+  },
+  {
+   "name": "Gen",
+   "role": "Dot's older sister on the mainland",
+   "age": "63",
+   "looks": "only heard on the phone",
+   "wants": "wants Dot to move in with her",
+   "voice": "bossy, fond"
+  }
+ ],
+ "setting": "Skerrow Island, population 412, and the mainland town of Halden, twenty-two minutes away on the ferry Margaret Ann. One week in October, Monday to Saturday. The bridge opens on Sunday.",
+ "point_of_view": "Dot, first person, past tense",
+ "threads": [
+  {
+   "what": "Who took the bell?",
+   "opens": 1,
+   "closes": 9
+  },
+  {
+   "what": "The bell's flat note",
+   "opens": 1,
+   "closes": 9
+  },
+  {
+   "what": "The careful thief's saucer",
+   "opens": 2,
+   "closes": 9
+  },
+  {
+   "what": "The word on every ticket",
+   "opens": 2,
+   "closes": 12
+  },
+  {
+   "what": "Wen's burned thumb",
+   "opens": 3,
+   "closes": 9
+  },
+  {
+   "what": "The quarrel between Ivo and Tobias",
+   "opens": 4,
+   "closes": 10
+  },
+  {
+   "what": "The council's sign",
+   "opens": 5,
+   "closes": 7
+  }
+ ]
+}

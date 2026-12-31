@@ -127,7 +127,7 @@ def same_prompts(book: BookText) -> Outcome | None:
 
 # --- activity books: the app solves what it can -----------------------------------------------------------------------
 
-_SCRAMBLE = re.compile(r"^\W*([A-Z]{3,14})\W*\s*(?:=|:|→|->|—|–|-)?\s*(?:_{2,}|\[lines|$)", re.M)
+_SCRAMBLE = re.compile(r"^\W*(?:[A-Z][a-z][^\n:]{0,40}:\W*)?([A-Z]{3,14})\W*\s*(?:=|:|→|->|—|–|-)?\s*(?:_{2,}|\[lines|$)", re.M)
 _CODE = re.compile(r"\b((?:\d{1,2}[-, ]\s?){2,}\d{1,2})\b")
 
 
