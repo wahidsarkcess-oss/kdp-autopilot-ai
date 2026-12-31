@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 
 from kdp_autopilot.production.markdown import Document, Heading, parse, plain
 
@@ -23,6 +24,7 @@ class BookContent:
     copyright_lines: tuple[str, ...]
     identifier: str  # unique id for this build (EPUB identifier)
     language: str = "en"
+    pictures: Mapping[int, bytes] = field(default_factory=dict)  # chapter position -> its picture (PNG or JPEG)
 
 
 @dataclass(frozen=True)

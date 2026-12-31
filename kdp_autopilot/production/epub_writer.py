@@ -47,6 +47,30 @@ hr { border: none; text-align: center; }
 """
 
 
+# Added for the page designs of v0.37 (production.layouts); the classic design keeps the style sheet above as it is.
+RICH_CSS = """
+.label { font-size: 0.85em; font-weight: bold; letter-spacing: 0.08em; text-align: %(align)s; margin: 2.5em 0 0; color: %(accent)s; }
+h1 { text-align: %(align)s; margin: %(h1)s 0 1.2em; }
+h2 { color: %(accent)s; }
+.box { background: #efefef; border-left: 0.25em solid %(accent)s; padding: 0.6em 0.8em; margin: 1em 0; }
+.box p { margin: 0 0 0.4em; }
+.break { text-align: center; margin: 1.2em 0; text-indent: 0; }
+.figure { text-align: center; margin: 1.2em 0; page-break-inside: avoid; }
+.figure img { max-width: 100%%; }
+.line { border-bottom: 1px solid #888; height: 1.8em; margin: 0; }
+ul.plain { list-style: none; padding-left: 0; margin-left: 0; }
+ul.plain li { margin: 0 0 0.35em; }
+.l1 { margin-left: 1.6em !important; }
+.l2 { margin-left: 3.2em !important; }
+.l3 { margin-left: 4.8em !important; }
+.story { font-size: 1.4em; text-align: center; line-height: 1.6; }
+"""
+STORY_CSS = """
+p { margin: 0; text-indent: 1.4em; }
+p.first { text-indent: 0; }
+"""
+
+
 @dataclass(frozen=True)
 class EpubResult:
     path: Path
@@ -100,6 +124,57 @@ def _blocks(blocks) -> str:
     return "\n".join(out)
 
 
+def _rich_blocks(blocks, *, story: bool, add_figure) -> str:
+    """The blocks of ``production.rich`` as XHTML. Figures become pictures with their content as the description."""
+    from kdp_autopilot.production import rich
+    from kdp_autopilot.production.pages import smart_spans
+
+    def text(spans: Spans) -> str:
+        return _inline(smart_spans(spans))
+
+    out: list[str] = []
+    fresh = True
+    for i, block in enumerate(blocks):
+        if isinstance(block, Paragraph):
+            out.append(f'<p class="first">{text(block.spans)}</p>' if story and fresh else f"<p>{text(block.spans)}</p>")
+        elif isinstance(block, rich.SceneBreak):
+            if i + 1 < len(blocks) and not isinstance(blocks[i + 1], Heading):
+                out.append('<p class="break">*&#160;&#160;*&#160;&#160;*</p>')
+        elif isinstance(block, rich.FigureBlock):
+            name = add_figure(block.figure)
+            alt = escape(block.figure.alt, {'"': "&quot;"})
+            out.append(f'<div class="figure"><img src="{name}" alt="{alt}"/></div>')
+        elif isinstance(block, rich.WritingLines):
+            out.append("".join('<div class="line">&#160;</div>' for _ in range(min(block.count, 4))))
+        elif isinstance(block, rich.Box):
+            first = f"<strong>{escape(block.label)}:</strong> "
+            out.append('<div class="box">' + "".join(f"<p>{first if n == 0 else ''}{text(p)}</p>" for n, p in enumerate(block.paragraphs))
+                       + "</div>")
+        elif isinstance(block, rich.RichList):
+            rows = []
+            for item in block.items:
+                sign = "&#9744;" if item.marker == "☐" else escape(item.marker)
+                rows.append(f'<li class="l{item.level}">{sign}&#160; {text(item.spans)}</li>')
+            out.append('<ul class="plain">' + "".join(rows) + "</ul>")
+        else:
+            out.append(_blocks([_smart_block(block)]))
+        fresh = not isinstance(block, Paragraph)
+    return "\n".join(out)
+
+
+def _smart_block(block):
+    from kdp_autopilot.production.pages import smart_spans as smart
+    if isinstance(block, Heading):
+        return Heading(block.level, smart(block.spans))
+    if isinstance(block, ListBlock):
+        return ListBlock(block.ordered, [smart(x) for x in block.items], block.start)
+    if isinstance(block, Quote):
+        return Quote([smart(x) for x in block.paragraphs])
+    if isinstance(block, Table):
+        return Table([smart(c) for c in block.header], [[smart(c) for c in r] for r in block.rows])
+    return block
+
+
 def _page(title: str, language: str, body: str, file_name: str, uid: str) -> epub.EpubHtml:
     item = epub.EpubHtml(title=title, file_name=file_name, lang=language, uid=uid)
     item.content = body
@@ -107,7 +182,8 @@ def _page(title: str, language: str, body: str, file_name: str, uid: str) -> epu
     return item
 
 
-def render_epub(path: Path, content: BookContent, *, cover_jpg: bytes | None) -> EpubResult:
+def render_epub(path: Path, content: BookContent, *, cover_jpg: bytes | None, layout=None, family=None, color: bool = True) -> EpubResult:
+    """Write the EPUB. With a ``layout`` (v0.37) the chapters keep that design's look, figures and pictures."""
     book = epub.EpubBook()
     notes: list[str] = []
     book.set_identifier(content.identifier)
@@ -124,7 +200,13 @@ def render_epub(path: Path, content: BookContent, *, cover_jpg: bytes | None) ->
     else:
         notes.append("No cover image was included in the EPUB.")
 
-    css = epub.EpubItem(uid="style", file_name="style/book.css", media_type="text/css", content=CSS)
+    rich_design = layout is not None and layout.key != "classic"
+    sheet = CSS
+    if rich_design:
+        sheet += RICH_CSS % {"align": "center" if layout.opener == "center" else "left", "accent": layout.accent if color else "#333333",
+                             "h1": "0.3em" if layout.chapter_word else "2em"}
+        sheet += STORY_CSS if layout.indent else ""
+    css = epub.EpubItem(uid="style", file_name="style/book.css", media_type="text/css", content=sheet)
     book.add_item(css)
 
     title_body = f'<p class="title">{escape(content.title)}</p>'
@@ -139,7 +221,9 @@ def render_epub(path: Path, content: BookContent, *, cover_jpg: bytes | None) ->
         book.add_item(item)
 
     chapters = []
-    for index, chapter in enumerate(content.chapters, start=1):
+    if rich_design:
+        chapters = _rich_chapters(book, content, layout, family, color, notes)
+    for index, chapter in enumerate(content.chapters if not rich_design else (), start=1):
         doc = chapter_doc(chapter)
         body = f"<h1>{escape(doc.title)}</h1>\n{_blocks(doc.document.blocks)}"
         for image in doc.document.images:
@@ -162,3 +246,48 @@ def render_epub(path: Path, content: BookContent, *, cover_jpg: bytes | None) ->
     path.parent.mkdir(parents=True, exist_ok=True)
     epub.write_epub(str(path), book, {"epub3_pages": False})
     return EpubResult(path, len(chapters), tuple(notes))
+
+
+def _rich_chapters(book: epub.EpubBook, content: BookContent, layout, family, color: bool, notes: list[str]) -> list:
+    from kdp_autopilot.production import figures as fig
+    from kdp_autopilot.production import rich
+    from kdp_autopilot.production.fonts import LORA
+    from kdp_autopilot.production.pages import _numbered, fit_picture, smart
+
+    look = fig.look_for(family or LORA, 9.5, color=color, accent=layout.accent)
+    chapters, count = [], 0
+
+    def add_image(name: str, data: bytes, kind: str) -> str:
+        book.add_item(epub.EpubItem(uid=name.replace("/", "-").replace(".", "-"), file_name=name, media_type=kind, content=data))
+        return name
+
+    for index, chapter in enumerate(content.chapters, start=1):
+        made = rich.parse(chapter)
+        notes += made.problems
+        drawn = [0]
+
+        def add_figure(figure, index: int = index, drawn: list = drawn) -> str:
+            drawn[0] += 1
+            return add_image(f"images/figure-{index:03d}-{drawn[0]}.png", fig.png(figure, look), "image/png")
+
+        body = ""
+        if _numbered(made.title) and layout.chapter_word:
+            count += 1
+            body += f'<p class="label">{layout.chapter_word} {count}</p>\n'
+        if picture := content.pictures.get(chapter.position):
+            name = add_image(f"images/picture-{index:03d}.jpg", fit_picture(picture, 5, 5, crop=False, color=color), "image/jpeg")
+            shown = f'<div class="figure"><img src="{name}" alt="{escape(made.title, {chr(34): "&quot;"})}"/></div>\n'
+        else:
+            shown = ""
+        text = _rich_blocks(made.blocks, story=layout.indent, add_figure=add_figure)
+        if layout.picture_book:
+            body += shown + f'<div class="story">{text}</div>'
+        else:
+            body += f"<h1>{escape(smart(made.title))}</h1>\n{shown}{text}"
+        if made.notes:
+            body += '\n<div class="notes"><h3>Notes</h3><ol>' + "".join(
+                f'<li value="{n}">{_inline(spans)}</li>' for n, spans in made.notes) + "</ol></div>"
+        item = _page(made.title, content.language, body, f"chapter-{index:03d}.xhtml", f"chapter{index:03d}")
+        book.add_item(item)
+        chapters.append(item)
+    return chapters

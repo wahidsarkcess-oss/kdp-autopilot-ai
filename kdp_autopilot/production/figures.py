@@ -160,10 +160,12 @@ class Look:
     line: str = "#8a8a8a"
 
 
-def look_for(family: FontFamily, size: float, *, color: bool, accent: str = "#1f5f8b") -> Look:
+def look_for(family: FontFamily, size: float, *, color: bool, accent: str = "#1f5f8b", tint: str = "#e3eef5",
+             line: str = "#7fa6bf") -> Look:
     register_reportlab(family)
-    tint, line = ("#e3eef5", "#7fa6bf") if color else ("#ececec", "#8a8a8a")
-    return Look(family.rl_name(), family.rl_name("bold"), family.rl_name("italic"), size, accent if color else "#4a4a4a", tint, line)
+    if not color:
+        accent, tint, line = "#4a4a4a", "#ececec", "#8a8a8a"
+    return Look(family.rl_name(), family.rl_name("bold"), family.rl_name("italic"), size, accent, tint, line)
 
 
 class _Pen:

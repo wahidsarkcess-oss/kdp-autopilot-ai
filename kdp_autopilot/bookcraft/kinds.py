@@ -231,7 +231,7 @@ def _kinds() -> tuple[WrittenKind, ...]:
              "Where does a story explain itself?",
              "Is every detail either used or cut?"),
             ("Close and natural", "Light and funny", "Dark and strange", "Quiet and literary"),
-            "novel", 8000, (2, 9), weights={ACCURACY: 0.5, VISUAL: 0.6}),
+            "stories", 8000, (2, 9), weights={ACCURACY: 0.5, VISUAL: 0.6}),
         WrittenKind(
             "childrens", "Children's picture story", "A story to read aloud, with a picture on every spread.",
             BookType.CHILDRENS_STORY, CHILDREN,
