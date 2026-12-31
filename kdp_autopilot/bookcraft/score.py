@@ -5,8 +5,8 @@ The scores are earned, not given:
 * every score is worked out from checks on the text itself; a check that had nothing to judge lowers trust, never raises it;
 * a failed critical check holds its score at 35 or lower, and the whole book under 50;
 * the app can't read like an editor, so content quality can't pass 70 until an editor (Claude, or the owner) has been
-  through the text, and an editor's rating counts only with words quoted from the book, at most 15 points above what the
-  app itself measured;
+  through the text. An editor's rating counts only with words quoted from the book. It can lower a score all the way, and
+  lift it by at most 15 points; the four scores that need a reader stay at 85 or lower without a rating;
 * "publication-ready" needs every stage done and no critical problem, whatever the average is.
 """
 
@@ -29,6 +29,7 @@ WEIGHTS = {k.CONTENT: 1.6, k.ACCURACY: 1.2, k.ORIGINALITY: 1.0, k.STRUCTURE: 1.0
            k.COMPLETENESS: 1.2, k.EDITORIAL: 1.0, k.VISUAL: 0.8, k.PUBLISHING: 1.0}
 CRITICAL_CAP, MAJOR_CAP, UNREAD_CAP, NOTHING_JUDGED = 35.0, 70.0, 70.0, 50.0
 RATED = (k.CONTENT, k.STRUCTURE, k.AUDIENCE, k.READABILITY)
+UNRATED_CAP = 85.0  # what checks alone can give a score that needs a reader
 READY_OVERALL, READY_EACH = 80.0, 65.0
 
 READY, UNFINISHED, WORK, STOPPED = "READY", "UNFINISHED", "WORK", "STOPPED"
@@ -36,6 +37,7 @@ STATUS_LABELS = {READY: "Publication-ready", UNFINISHED: "Good so far, not finis
                  STOPPED: "Not ready: serious problems"}
 
 LIMITS = (
+    "A high score means the checks and the edit found little left to put right. It doesn't promise that readers will like the book or that it will sell.",
     "The app compares the chapters with each other, with the texts you added for comparison and with the titles you saved. It can't "
     "search the web or other books, so it can't promise that nothing resembles another work.",
     "It finds claims without a source, wrong sums and facts that disagree. It can't tell whether a statement is true: that is your check.",
@@ -101,8 +103,10 @@ def _category(key: str, results: Sequence[Result], rating: float | None, read: f
     measured = sum(r.score * SEVERITY_WEIGHT[r.severity] for r in judged) / total
     score, note = measured, ""
     if rating is not None and key in RATED:
-        score = min(measured + 15, 0.5 * measured + 0.5 * rating)
-        note = f"The editor gave {rating:.0f}." if rating < measured - 8 else ""
+        score = rating if rating < measured else min(measured + 15, 0.5 * measured + 0.5 * rating)
+        note = f"The editor gave {rating:.0f}." if rating < measured else ""
+    elif key in RATED and score > UNRATED_CAP:
+        score, note = UNRATED_CAP, "It can't go higher until an editor has rated it."
     if key == k.CONTENT and read < 0.95 and score > UNREAD_CAP:
         score, note = UNREAD_CAP, "It can't go higher until every chapter has had its edit."
     if any(r.status == Status.FAIL and r.severity == MAJOR for r in judged) and score > MAJOR_CAP:

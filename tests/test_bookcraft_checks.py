@@ -225,3 +225,16 @@ def test_content_is_capped_until_every_chapter_was_edited():
     fine = book("guide", ("Drying", FILLER * 6))
     unread, read = (sc.build(fine.kind, ck.run(fine), read_share=s).category(bk.CONTENT).score for s in (0.0, 1.0))
     assert unread <= 70 and read >= unread
+
+
+def test_a_rating_can_lower_a_score_all_the_way_and_no_rating_holds_it_down():
+    from kdp_autopilot.bookcraft.edits import Rating
+    fine = book("guide", ("Drying", FILLER * 6))
+    results = ck.run(fine)
+
+    def structure(*ratings):
+        return sc.build(fine.kind, results, ratings=ratings, read_share=1.0).category(bk.STRUCTURE).score
+
+    assert structure(Rating(bk.STRUCTURE, 20, "x y z")) == 20
+    assert structure() <= sc.UNRATED_CAP
+    assert structure(Rating(bk.STRUCTURE, 100, "x y z")) <= 100
