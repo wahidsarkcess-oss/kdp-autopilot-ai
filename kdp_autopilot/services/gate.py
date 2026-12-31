@@ -23,9 +23,10 @@ from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from kdp_autopilot.db.models import Project
+from kdp_autopilot.db.models import Project, PublicationApproval
 from kdp_autopilot.quality.page_check import BOXES
 from kdp_autopilot.services import book_factory as bf
 from kdp_autopilot.services import craft as cr
@@ -201,6 +202,7 @@ class GateReport:
     checked_at: str
     runs: tuple[dict, ...] = ()
     engine: int = ENGINE
+    approved_on: str = ""  # the day of your approval for publication, while it stands
 
     @property
     def label(self) -> str:
@@ -238,6 +240,13 @@ class GateReport:
     @property
     def next_action(self) -> str:
         """The one thing to do now."""
+        if self.approved_on:
+            said = f"Your approval of {self.approved_on} still stands."
+            return said if self.ready else f"{said} Before you upload the book, look at this: {self._first_action}"
+        return self._first_action or "Look through every printed page, then approve the book with your password in the Publishing Manager."
+
+    @property
+    def _first_action(self) -> str:
         first = next(iter(sorted([i.problem for i in self.blockers if i.problem.severity == BLOCKER], key=lambda p: _of_files(p))), None)
         if first is not None:
             return f"{first.where()}: {first.fix}" if first.chapter else first.fix
@@ -245,7 +254,7 @@ class GateReport:
             return self.steps[0].fix
         if self.blockers:
             return self.blockers[0].problem.fix
-        return "Look through every printed page, then approve the book with your password in the Publishing Manager."
+        return "the things to look at below, if you want them better." if self.approved_on else ""
 
 
 def _step(check: str, about: str, title: str, fix: str, *, severity: str = STEP, why: str = "") -> Problem:
@@ -410,8 +419,15 @@ def _judge(session: Session, project_id: str, files_root: Path | None, *, record
     questions = (*_questions(made, everything, advice, started, drafting, made.evidence.basis), Question(READINESS, status, detail))[-5:]
     out = GateReport(made, status, questions, tuple(sorted(issues.values(), key=lambda i: i.number)), tuple(steps), _requirements(everything, advice, made.evidence, started),
                      made.approved.version_no if made.approved is not None else None, state.content_hash, build.id if build is not None else None, vf.now(),
-                     tuple(cr.read_json(session, _RUNS + project_id).get("runs", [])))
+                     tuple(cr.read_json(session, _RUNS + project_id).get("runs", [])), approved_on=_approved_on(session, project_id, made.approved))
     return replace(out, runs=_remember(session, project_id, out)) if record and started else out
+
+
+def _approved_on(session: Session, project_id: str, version) -> str:
+    """The day the owner approved this very text for publication, if that approval was not taken back."""
+    row = session.scalar(select(PublicationApproval).where(PublicationApproval.project_id == project_id, PublicationApproval.invalidated_at.is_(None))
+                         .order_by(PublicationApproval.id.desc()).limit(1))
+    return row.approved_at.date().isoformat() if row is not None and version is not None and row.manuscript_hash == version.content_hash else ""
 
 
 def _interior(build) -> str | None:

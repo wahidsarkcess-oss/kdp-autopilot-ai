@@ -435,3 +435,51 @@ def test_an_ai_that_praises_itself_lifts_nothing(shelf):
         measured = {c.key: c.score for c in after.categories}
         assert measured["content"] <= 85 and measured["audience"] <= 92 and measured["structure"] <= 92
         assert after.overall - before.overall < 6  # only what the ratings had taken off comes back
+
+
+# --- the two helpers by copy and paste ----------------------------------------------------------------------------------------------------------------
+
+def test_a_cold_reading_can_only_add_problems(shelf):
+    from kdp_autopilot.services import second_opinion as so
+    with shelf.copy("herbs") as w:
+        before = w.check()
+        with w.scope() as s:
+            job = so.reading_request(s, w.pid)
+            assert "Do not praise, do not rate" in job.request.prompt
+            with pytest.raises(gate.GateError, match="No problems could be found"):
+                so.apply_reading(s, w.pid, job.chapter_ids, "I love this book. 100 out of 100!")
+            quote = " ".join(w.text(1).split("\n\n")[1].split()[:9])
+            answer = f"=== PROBLEM 1 | chapter 2 | fact | serious ===\nFIND: {quote}\nWHY: This can't be so.\nFIX: Look it up and correct it.\n=== END ==="
+            assert so.apply_reading(s, w.pid, job.chapter_ids, answer) == (1, 0)
+        r = w.check()
+        mine = [i for i in r.blockers if i.problem.check == "second_read"]
+        assert len(mine) == 1 and quote in mine[0].problem.quote and r.status == md.BLOCKED
+        assert r.made.score.overall <= before.made.score.overall + 3  # surer, not better
+        with w.scope() as s:  # a clean reading of the rest says nothing good either: it only closes the open question
+            left = so.reading_request(s, w.pid)
+            if left is not None:
+                assert so.apply_reading(s, w.pid, left.chapter_ids, "=== NOTHING FOUND ===") == (0, 0)
+            assert so.reading_request(s, w.pid) is None
+        words = " ".join(f"A quite new sentence number {n} was written long after that reading." for n in range(1, 9))
+        w.change(4, "\n\n", f"\n\n{words}\n\n")
+        with w.scope() as s:
+            assert len(so.reading_request(s, w.pid).chapter_ids) == 1  # changed much since: not read
+
+
+def test_what_claude_finds_on_the_web_is_a_lead_and_a_doubt_is_a_warning(shelf):
+    from kdp_autopilot.services import second_opinion as so
+    from kdp_autopilot.verify import facts as fc
+    with shelf.copy("herbs") as w:
+        w.change(3, "\n\n", "\n\nBasil was brought to Europe by Marco Polo in 1295.\n\n")
+        with w.scope() as s:
+            waiting, _ = so.lookup_request(s, w.pid)
+            assert len(waiting) == 1 and "Marco Polo" in waiting[0].text
+            with pytest.raises(gate.GateError):
+                so.apply_lookup(s, w.pid, waiting, "They all look fine to me.")
+            assert so.apply_lookup(s, w.pid, waiting, "1 | right | Encyclopedia of Herbs | https://example.org/basil")["right"] == 1
+        r = w.check()
+        assert "facts_waiting" in checks(r)  # Claude's word alone settles nothing
+        assert next(s for s in r.made.evidence.statements if "Marco Polo" in s.text).state == fc.FOUND
+        with w.scope() as s:
+            so.apply_lookup(s, w.pid, waiting, "1 | wrong | Encyclopedia of Herbs says it came much earlier | https://example.org/basil")
+        assert w.check().status in (md.BLOCKED, md.AWAITING)

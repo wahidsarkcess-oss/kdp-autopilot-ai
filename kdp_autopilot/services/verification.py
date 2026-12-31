@@ -129,9 +129,17 @@ def reading(session: Session, project_id: str, texts: Mapping[int, str]) -> tupl
     for r in data.get("found", []):
         if r.get("chapter") in texts and additions.locate(texts[r["chapter"]], r.get("find", "")) is not None:
             found.append((r["chapter"], second_read.Found(0, r["kind"], bool(r["serious"]), r["find"], r["why"], r["fix"])))
-    # A chapter with corrections after the reading still counts when only the found places were changed.
-    fresh = {cid for cid in read if data["read"][str(cid)] == sha(texts[cid]) or any(r.get("chapter") == cid for r in data.get("found", []))}
-    return fresh, found
+    # Corrections after the reading don't undo it, as long as they stay small.
+    return {cid for cid in read if data["read"][str(cid)] == sha(texts[cid]) or _small_change(session, cid, data["read"][str(cid)], texts[cid])}, found
+
+
+def _small_change(session: Session, chapter_id: int, read: str, text: str) -> bool:
+    """The text differs little from the revision that was read."""
+    for old in session.scalars(select(ChapterRevision.content).where(ChapterRevision.chapter_id == chapter_id).order_by(ChapterRevision.revision_no.desc())):
+        if sha(old) == read:
+            words, share = manuscript.changed_share(old, text)
+            return words <= 40 or share <= 0.05
+    return False
 
 
 def keep_epubcheck(session: Session, build: ProductionBuild, result: ec.EpubcheckResult) -> None:

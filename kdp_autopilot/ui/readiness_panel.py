@@ -41,8 +41,8 @@ def _plain(text: object) -> str:
     return theme.md(" ".join(str(text).split()))
 
 
-def _say(prefix: str, kind: str, text: str) -> None:
-    st.session_state.setdefault(f"{prefix}_gate_says", []).append((kind, text))
+def _say(kind: str, text: str) -> None:
+    st.session_state.setdefault("gate_says", []).append((kind, text))
 
 
 def report_of(ctx: AppContext, project_id: str, *, again: bool = False) -> gate.GateReport:
@@ -95,7 +95,7 @@ def _badge(status: str) -> str:
 
 def render_card(ctx: AppContext, project_id: str, r: gate.GateReport, *, prefix: str, here: str = "", next_step: bool = True) -> None:
     """One answer, the five questions behind it, and the next thing to do."""
-    for kind, text in st.session_state.pop(f"{prefix}_gate_says", []):
+    for kind, text in st.session_state.pop("gate_says", []):
         getattr(st, kind)(theme.no_images(text))
     s = r.made.score
     with st.container(border=True):
@@ -108,6 +108,8 @@ def render_card(ctx: AppContext, project_id: str, r: gate.GateReport, *, prefix:
             st.markdown(f":{color}[:material/{icon}:] **{q.label}:** {q.status_label.lower()}" + (f". {_plain(q.detail)}" if q.status != md.PASSED else ""))
         if r.made.legacy:
             st.caption("This book was made before version 0.37. Most checks only advise here; wrong sums, broken files and missing declarations still stop it.")
+        if r.approved_on and not next_step and not r.ready:
+            st.caption(f"Your approval of {r.approved_on} still stands. This check is newer than it was then.")
         if next_step:
             st.markdown(f"**Next:** {_plain(r.next_action)}")
             first = _first(r)
@@ -115,7 +117,7 @@ def render_card(ctx: AppContext, project_id: str, r: gate.GateReport, *, prefix:
                 _open(ctx, project_id, first, key=f"{prefix}_gate_next", here=here, primary=True)
         if st.button("Check again", key=f"{prefix}_gate_again", icon=":material/refresh:"):
             report_of(ctx, project_id, again=True)
-            _say(prefix, "success", "Checked again: the newest text and the files made from it.")
+            _say("success", "Checked again: the newest text and the files made from it.")
             st.rerun()
 
 
@@ -155,9 +157,9 @@ def _issue(ctx: AppContext, project_id: str, issue: gate.Issue, *, prefix: str, 
             with st.expander("It is right as it is"):
                 why = st.text_input(f"Say {p.keeps}", key=f"{key}_why", max_chars=600)
                 if st.button("Keep it, with this explanation", key=f"{key}_keep"):
-                    _do(ctx, prefix, lambda s: gate.accept(s, project_id, issue.key, why), f"{issue.id} is kept, with your explanation. It opens again when the text around it changes.")
+                    _do(ctx, lambda s: gate.accept(s, project_id, issue.key, why), f"{issue.id} is kept, with your explanation. It opens again when the text around it changes.")
         if not issue.reviewed and st.button("I looked at it, it stays open", key=f"{key}_seen", type="tertiary"):
-            _do(ctx, prefix, lambda s: gate.reviewed(s, project_id, issue.key), f"{issue.id}: noted that you looked at it.")
+            _do(ctx, lambda s: gate.reviewed(s, project_id, issue.key), f"{issue.id}: noted that you looked at it.")
 
 
 def _write_again(ctx: AppContext, project_id: str, p: Problem, *, prefix: str, here: str) -> None:
@@ -165,20 +167,20 @@ def _write_again(ctx: AppContext, project_id: str, p: Problem, *, prefix: str, h
     nav = st.session_state.get("_nav_pages") or {}
     st.session_state["edit_part_next"] = (cid, p.quote, p.title)
     if here == "edit-and-score" or "edit-and-score" not in nav:
-        _say(prefix, "info", "The part is chosen under 'Write one part again', further down on this page.")
+        _say("info", "The part is chosen under 'Write one part again', further down on this page.")
         st.rerun()
     st.session_state["er_project"] = project_id
     st.switch_page(nav["edit-and-score"])
 
 
-def _do(ctx: AppContext, prefix: str, action, done: str) -> bool:
+def _do(ctx: AppContext, action, done: str) -> bool:
     try:
         with session_scope(ctx.session_factory) as session:
             action(session)
     except (gate.GateError, vf.EvidenceError) as exc:
         st.error(str(exc))
         return False
-    _say(prefix, "success", done)
+    _say("success", done)
     st.rerun()
     return True
 
@@ -224,7 +226,7 @@ def render_facts(ctx: AppContext, project_id: str, r: gate.GateReport, *, prefix
             st.caption(f"{len(left) - 40} more come when these are done.")
         where = st.text_input("Where did you look?", key=f"{prefix}_look_where", max_chars=400, placeholder="for example: Royal Horticultural Society website, page on basil")
         if st.button("The ticked ones are right", key=f"{prefix}_look_go", type="primary", disabled=not chosen):
-            _do(ctx, prefix, lambda session: gate.confirm_facts(session, project_id, chosen, where), f"{theme.plural(len(chosen), 'statement')} looked up.")
+            _do(ctx, lambda session: gate.confirm_facts(session, project_id, chosen, where), f"{theme.plural(len(chosen), 'statement')} looked up.")
         if waiting:
             _claude_looks(ctx, project_id, prefix)
 
@@ -250,7 +252,7 @@ def _claude_looks(ctx: AppContext, project_id: str, prefix: str) -> None:
             st.error(str(exc))
             return
         forget(ctx, key, scope)
-        _say(prefix, "success", f"Claude found a source for {found['right']}, doubts {found['wrong'] + found['depends']} and found nothing for {found['not found']}.")
+        _say("success", f"Claude found a source for {found['right']}, doubts {found['wrong'] + found['depends']} and found nothing for {found['not found']}.")
         st.rerun()
 
 
@@ -264,7 +266,7 @@ def render_answers(ctx: AppContext, project_id: str, r: gate.GateReport, *, pref
             st.markdown(f"**{_plain(e.unit)}, {_plain(e.name)}**  \n{_plain(e.question[:400])}  \nAnswer in the book: {_plain(e.answer[:240])}")
         sure = st.checkbox("I worked these answers out and they are right", key=f"{prefix}_hand")
         if st.button("Note it", key=f"{prefix}_hand_go", disabled=not sure):
-            _do(ctx, prefix, lambda s: gate.confirm_answers(s, project_id, [e.key for e in waiting], confirmed=sure), f"{theme.plural(len(waiting), 'answer')} worked out by you.")
+            _do(ctx, lambda s: gate.confirm_answers(s, project_id, [e.key for e in waiting], confirmed=sure), f"{theme.plural(len(waiting), 'answer')} worked out by you.")
 
 
 def render_reading(ctx: AppContext, project_id: str, r: gate.GateReport, *, prefix: str) -> None:
@@ -291,7 +293,7 @@ def render_reading(ctx: AppContext, project_id: str, r: gate.GateReport, *, pref
                 st.error(str(exc))
                 return
             forget(ctx, key, scope)
-            _say(prefix, "success", f"{theme.plural(kept, 'problem')} on the list." + (f" {lost} left out: their words are not in the text." if lost else "") if kept else "The reading found nothing.")
+            _say("success", f"{theme.plural(kept, 'problem')} on the list." + (f" {lost} left out: their words are not in the text." if lost else "") if kept else "The reading found nothing.")
             st.rerun()
 
 
@@ -320,7 +322,7 @@ def render_rest(ctx: AppContext, project_id: str, r: gate.GateReport, *, prefix:
                 for i in r.explained:
                     st.markdown(f"**{i.id}** kept. {_plain(i.problem.title)}  \n:gray[Your words: {_plain(i.reason)}]")
                     if st.button("Open it again", key=f"{prefix}_re_{i.key}", type="tertiary"):
-                        _do(ctx, prefix, lambda s, key=i.key: gate.reopen(s, project_id, key), f"{i.id} is open again.")
+                        _do(ctx, lambda s, key=i.key: gate.reopen(s, project_id, key), f"{i.id} is open again.")
                 for i in r.fixed[:40]:
                     st.markdown(f":green[✓] **{i.id}** {_plain(i.problem.title)}  \n:gray[Gone since {i.closed[:10]}: the same check ran again and no longer found it.]")
         with st.expander("Every requirement", icon=":material/fact_check:"):

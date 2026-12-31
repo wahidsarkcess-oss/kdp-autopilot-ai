@@ -16,9 +16,10 @@ START = (
      "it into claude.ai (free), and paste Claude's answer back. Right after each paste the writing check flags "
      "sentences that need a source, with a ready-made fix prompt. Say what kind of book it is (a novel, a course book, a picture "
      "story...) and the plan, the checks and the pages follow it."),
-    ("Edit it and see its score", "edit-and-score",
-     "Ten scores for a written book with what to fix first, an editing round with Claude where you tick each change, and writing one "
-     "weak part again."),
+    ("Edit it, and see if it is ready", "edit-and-score",
+     "An editing round with Claude where you tick each change, and then the 'Is it ready?' card: one answer, what stops the book, and a "
+     "button to the place where you put it right. Behind it are ten scores that say what they rest on and how sure they are. "
+     "'Publication-ready' means that nothing on the list is open. It is no promise that a book sells."),
     ("Make a coloring book, puzzle book or journal", "coloring-book",
      "The app draws the pages itself and makes the print PDF and cover. No AI or account needed."),
     ("Make a tracing book for young children", "tracing-book",
