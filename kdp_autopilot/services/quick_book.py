@@ -12,10 +12,11 @@ the same models and checks, so every advanced page keeps working on it:
    (concept, title, reader, table of contents and chapter briefs).
 3. ``chapters_request`` / ``apply_chapters``: several chapters per prompt.
    Each chapter found in the answer is checked and saved on its own; a
-   chapter cut off at the end of an answer is not saved, so it is asked for
-   again in the next round.
+   chapter cut off at the end of an answer is kept apart, and the next round
+   asks only for the rest of it.
 4. ``approve_text``: save a manuscript version and record the owner's
    content approval.
+   Between 3 and 4 the text is edited and checked (``services.editorial``).
 5. ``make_files``: a cover from a simple style and the book files (interior
    PDF, paperback cover PDF, DOCX, EPUB, Kindle cover).
 
@@ -36,6 +37,10 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from kdp_autopilot.ai.base import GenerationRequest, GenerationResult, ProviderKind
+from kdp_autopilot.bookcraft import kinds as bk
+from kdp_autopilot.bookcraft import notes as nt
+from kdp_autopilot.bookcraft import plan as bp
+from kdp_autopilot.bookcraft import prompts as cp
 from kdp_autopilot.db.models import BookIdea, Chapter, GenerationRecord, Niche, Project
 from kdp_autopilot.domain.enums import (
     BOOK_TYPE_LABELS,
@@ -53,11 +58,13 @@ from kdp_autopilot.factory.guards import check_text, check_titles, is_stand_in
 from kdp_autopilot.factory.parsing import ParseError, describe_validation_error, extract_json
 from kdp_autopilot.factory.schemas import Concept, Outline, ReaderProfile, TitleCandidate
 from kdp_autopilot.makers.covers.fronts import layouts_for
+from kdp_autopilot.production import layouts
 from kdp_autopilot.production.cover import CoverDesign
 from kdp_autopilot.production.fonts import FIRA, LORA, FontFamily
 from kdp_autopilot.quality.page_check import missing_characters
 from kdp_autopilot.research.verdict import short_result
 from kdp_autopilot.services import book_factory as bf
+from kdp_autopilot.services import craft as cr
 from kdp_autopilot.services import manuscripts as ms
 from kdp_autopilot.services import production as prod
 from kdp_autopilot.services import research
@@ -100,10 +107,15 @@ def length_preset(key: str) -> LengthPreset:
     raise QuickBookError(f"Unknown book length '{key}'.")
 
 
+def most_per_answer(words_per_chapter: int | None) -> int:
+    """The most chapters one prompt may ask for: 5, or a whole picture story when its pages hold only a few words."""
+    return 30 if 0 < (words_per_chapter or 1800) <= 150 else 5
+
+
 def chapters_per_answer(words_per_chapter: int | None) -> int:
     """How many chapters to ask for in one prompt, so one answer stays a comfortable length."""
     words = words_per_chapter or 1800
-    return max(1, min(5, WORDS_PER_ANSWER // max(words, 1)))
+    return max(1, min(most_per_answer(words), WORDS_PER_ANSWER // max(words, 1)))
 
 
 # --- step 1: start ----------------------------------------------------------------------------
@@ -244,7 +256,7 @@ class PlanChapter(_Loose):
     purpose: str | None = Field(default=None, max_length=2000)
     points_to_cover: list[str] = Field(default_factory=list, max_length=20)
     activities: list[str] = Field(default_factory=list, max_length=15)
-    target_words: int | None = Field(default=None, ge=50, le=20_000)
+    target_words: int | None = Field(default=None, ge=5, le=20_000)
 
     @field_validator("key_points", "points_to_cover", "activities", mode="before")
     @classmethod
@@ -296,19 +308,44 @@ class PlanOptions:
     book_type: BookType | None = None
     notes: str | None = None
     template: str | None = None  # a key of services/templates.TEMPLATES, or None for a free structure
+    # v0.37
+    kind: str | None = None  # a key of bookcraft.kinds.KINDS; None lets Claude choose, or follows the book type
+    style: str | None = None  # the way of writing, in words
+    depth: str = "usual"  # a key of bookcraft.prompts.DEPTHS
+    audience: str | None = None  # who it is for, in the owner's words
+
+    @property
+    def spec(self) -> bk.WrittenKind | None:
+        if self.kind:
+            return bk.get(self.kind)
+        return bk.for_type(self.book_type) if self.book_type else None
 
     def checked(self) -> "PlanOptions":
+        try:
+            spec = self.spec
+        except ValueError as exc:
+            raise QuickBookError(str(exc)) from None
+        fewest = 10 if spec is not None and spec.key == "childrens" else MIN_WORDS
         if not MIN_CHAPTERS <= self.chapters <= MAX_CHAPTERS:
             raise QuickBookError(f"Choose between {MIN_CHAPTERS} and {MAX_CHAPTERS} chapters.")
-        if not MIN_WORDS <= self.words_per_chapter <= MAX_WORDS:
-            raise QuickBookError(f"Choose between {MIN_WORDS:,} and {MAX_WORDS:,} words per chapter.")
+        if not fewest <= self.words_per_chapter <= MAX_WORDS:
+            raise QuickBookError(f"Choose between {fewest:,} and {MAX_WORDS:,} words per chapter.")
+        if self.depth not in cp.DEPTHS:
+            raise QuickBookError("Choose how deep the book goes from the list.")
         notes = " ".join((self.notes or "").split())[:1000] or None
         try:
             chosen = tpl.template(self.template)
         except ValueError as exc:
             raise QuickBookError(str(exc)) from None
-        book_type = self.book_type or (chosen.book_type if chosen else None)
-        return PlanOptions(self.chapters, self.words_per_chapter, book_type, notes, self.template)
+        book_type = (bk.get(self.kind).base if self.kind else self.book_type) or (chosen.book_type if chosen else None)
+        return PlanOptions(self.chapters, self.words_per_chapter, book_type, notes, self.template, self.kind,
+                           " ".join((self.style or "").split())[:200] or None, self.depth,
+                           " ".join((self.audience or "").split())[:300] or None)
+
+    @property
+    def way_of_writing(self) -> str:
+        """Style and depth in one line, kept with the book and sent with every chapter."""
+        return " ".join(x for x in (self.style or "", cp.DEPTHS[self.depth][1]) if x)
 
 
 def plan_request(session: Session, project_id: str, options: PlanOptions) -> GenerationRequest:
@@ -316,12 +353,15 @@ def plan_request(session: Session, project_id: str, options: PlanOptions) -> Gen
     options = options.checked()
     project = bf.get_project(session, project_id)
     ctx = bf.build_context(session, project)
+    spec = options.spec
+    word = spec.chapter_word if spec else "chapter"
     types = ", ".join(f"{b.value} ({BOOK_TYPE_LABELS[b]})" for b in BookType)
     if options.book_type is not None:
         type_line = f"Book type: {options.book_type.value} ({BOOK_TYPE_LABELS[options.book_type]})."
     else:
         type_line = f"Book type: choose the one that suits the topic best, from: {types}."
     example = {
+        "kind": spec.key if spec else "the key of the kind of book you chose",
         "book_type": options.book_type.value if options.book_type else "one of the book types above",
         "title": "the book's title",
         "subtitle": "who it is for and what they get",
@@ -330,7 +370,8 @@ def plan_request(session: Session, project_id: str, options: PlanOptions) -> Gen
         "reader": {
             "target_reader": "a specific description of the reader and their situation",
             "reader_needs": ["need 1", "need 2", "need 3"],
-            "learning_outcomes": ["By the end, the reader can ...", "...", "..."],
+            "learning_outcomes": (["what the reader should feel, wonder about or remember"] if spec is not None and spec.fiction
+                                  else ["By the end, the reader can ...", "...", "..."]),
             "reading_level": "for example: general adult",
             "age_range": "for children's books, for example 4-7; otherwise null",
             "tone": "for example: warm, practical, encouraging",
@@ -343,24 +384,30 @@ def plan_request(session: Session, project_id: str, options: PlanOptions) -> Gen
             "points_to_cover": ["specific point", "specific point", "specific point"],
             "activities": ["exercise, checklist or example to include (may be empty)"],
             "target_words": options.words_per_chapter,
-        }],
-    }
+        } | bp.chapter_example(spec)],
+    } | bp.extras_example(spec)
     extra = f"\nThe author's own wishes for this book: {options.notes}\n" if options.notes else ""
+    if options.audience:
+        extra += f"\nReaders the author has in mind: {options.audience}\n"
+    if options.way_of_writing:
+        extra += f"\nWay of writing the author chose: {options.way_of_writing}\n"
     chosen = tpl.template(options.template)
     if chosen is not None:
-        extra += "\n" + chosen.plan_guidance() + "\n"
+        extra += "\n" + chosen.plan_guidance() + "\nWhere the template and the advice for this kind of book differ, follow the template.\n"
     prompt = f"""Task: plan a complete, original book in one go.
 
 {prompts._niche_section(ctx)}
 {extra}
-{type_line}
-Length: exactly {options.chapters} chapters of about {options.words_per_chapter:,} words each.
+{cp.planning(spec)}
 
-Give: one clear concept, an original title and subtitle (honest, no guarantees, no trademarks, clearly different from the existing titles listed), the target reader with 3-6 needs and 3-8 concrete outcomes, and a table of contents in which each chapter builds on the last, with a writing brief for every chapter. Use a structure that suits the book type. Do not include front matter (title page, copyright, contents) or back matter as chapters.
+{type_line}
+Length: exactly {options.chapters} chapters of about {options.words_per_chapter:,} words each{f' (a "chapter" here is one {word} of the book)' if word != "chapter" else ''}.
+
+Give: one clear concept, an original title and subtitle (honest, no guarantees, no trademarks, clearly different from the existing titles listed), the target reader with 3-6 needs and 3-8 concrete outcomes, and a table of contents in which each chapter builds on the last, with a writing brief for every chapter. Give a title a buyer would remember. Use a structure that suits the kind of book. Do not include front matter (title page, copyright, contents) or back matter as chapters, except an answer section where this kind of book asks for one. Points to cover must be specific enough that two writers would write about the same things.
 
 Reply with one JSON object only, in this shape, with exactly {options.chapters} items in "chapters":
 {prompts._json_block(example)}"""
-    return GenerationRequest("BOOK_PLAN", prompts.SYSTEM_RULES, prompt, max_output_tokens=8000)
+    return GenerationRequest("BOOK_PLAN", prompts.SYSTEM_RULES, prompt, max_output_tokens=12_000)
 
 
 def _plan_problems(plan: BookPlan, competitor_titles: list[str], authors: list[str], text: str) -> list[str]:
@@ -393,6 +440,9 @@ def apply_plan(session: Session, project_id: str, request: GenerationRequest, an
     if not isinstance(data, dict):
         raise QuickBookError("The answer's JSON must be an object. Ask Claude again with the same prompt.")
     try:
+        named = options.kind if options and options.kind else bk.parse(data.get("kind"))
+        if named and not isinstance(data.get("book_type"), str) or (options and options.kind):
+            data["book_type"] = bk.get(named).base.value
         plan = BookPlan.model_validate(data)
         concept = Concept(working_title=plan.title, premise=_pad(plan.premise, 30), target_reader=plan.reader.target_reader,
                           angle=_pad(plan.angle, 20), book_type=plan.book_type)
@@ -400,8 +450,9 @@ def apply_plan(session: Session, project_id: str, request: GenerationRequest, an
         default_words = options.words_per_chapter if options else 1800
         reader = ReaderProfile(
             target_reader=_pad(plan.reader.target_reader, 20),
-            reader_needs=plan.reader.reader_needs or [c.summary[:300] for c in plan.chapters[:2]],
-            learning_outcomes=plan.reader.learning_outcomes or [c.title for c in plan.chapters[:3]],
+            reader_needs=_at_least(plan.reader.reader_needs, 2, [c.summary[:300] for c in plan.chapters]),
+            learning_outcomes=_at_least(plan.reader.learning_outcomes, 3, [
+                *(plan.reader.reader_needs if named and bk.get(named).fiction else []), *(c.title for c in plan.chapters)]),
             reading_level=plan.reader.reading_level or "general adult", age_range=plan.reader.age_range or None,
             tone=plan.reader.tone or "clear and friendly")
         outline = Outline(chapters=[{"title": c.title, "summary": _pad(c.summary, 20),
@@ -465,11 +516,23 @@ def apply_plan(session: Session, project_id: str, request: GenerationRequest, an
     session.expire(project, ["ideas"])
     if options is not None:
         tpl.set_template(session, project.id, options.template, actor=actor)
+    if named:
+        # The app's own prompt always asks for the kind. A plan without one is stored as plans were before v0.37.
+        spec = bk.get(named)
+        ids = [c.id for c in m.chapters]
+        craft = bp.read_extras(spec, data, list(zip(ids, [c if isinstance(c, dict) else {} for c in data["chapters"]])),
+                               style=options.checked().way_of_writing if options else "")
+        cr.save(session, project.id, craft, actor=actor, what="planned")
     record_audit(session, "book_plan_accepted", actor=actor, entity_type="project", entity_id=project.id,
                  details={"generation_id": record.id, "title": title.title, "chapters": len(outline.chapters),
-                          "book_type": concept.book_type.value, "provider": provider.value,
+                          "book_type": concept.book_type.value, "kind": named, "provider": provider.value,
                           "replaced_chapters": len(old_ids)})
     return record
+
+
+def _at_least(items: list[str], fewest: int, more: list[str]) -> list[str]:
+    """The items, filled up from ``more`` when Claude gave fewer than the book record needs."""
+    return items if len(items) >= fewest else (items + [x for x in more if x and x not in items])[:fewest]
 
 
 def _pad(text: str, minimum: int) -> str:
@@ -614,47 +677,89 @@ def chapters_request(session: Session, project_id: str, chapter_ids: list[int],
     chosen = [c for c in m.chapters if c.id in set(chapter_ids)]
     if len(chosen) != len(set(chapter_ids)):
         raise QuickBookError("Choose chapters of this book.")
+    craft = cr.craft_for(session, project)
+    spec = craft.spec
+    redo = redo or {}
+    parts = {cid: text for cid, text in cr.parts(session, project_id).items() if cid not in redo}
     first = min(c.position for c in chosen)
     earlier = "\n".join(f"- {c.title}" for c in m.chapters if c.position < first) or "- this is the first chapter"
+    before = cr.story_so_far(session, project, first)
     briefs = []
-    redo = redo or {}
     for c in chosen:
+        if c.id in parts:
+            briefs.append(cp.continue_request(spec, c.title, parts[c.id], c.target_words))
+            continue
         info = bf.chapter_dict(c)
         points = "\n".join(f"  - {p}" for p in info.get("points") or []) or "  - follow the summary"
         activities = "\n".join(f"  - {a}" for a in info.get("activities") or []) or "  - none required"
+        extras = cp.chapter_extras(spec, craft.chapter(c.id))
         briefs.append(f"Chapter {c.position}: {c.title}\nPurpose: {info.get('purpose') or c.summary}\n"
                       f"Points to cover:\n{points}\nActivities, exercises or examples:\n{activities}\n"
-                      f"Target length: about {c.target_words or 1500:,} words."
+                      + (f"{extras}\n" if extras else "")
+                      + f"Target length: about {c.target_words or 1500:,} words."
                       + (f"\nAn earlier draft of this chapter was not usable ({'; '.join(redo[c.id])}). Write it again "
                          f"from the start, in full, at the target length." if redo.get(c.id) else ""))
+    after = next((c for c in m.chapters if c.position == max(x.position for x in chosen) + 1), None)
     headings = "\n".join(f"# {c.title}" for c in chosen)
     book_template = tpl.template_for(session, project_id)
-    structure = f"\n{book_template.chapter_guidance()}\n" if book_template is not None else ""
+    structure = f"\n{cp.writing(spec)}\n"
+    if book_template is not None:
+        structure += (f"\n{book_template.chapter_guidance()}\nWhere this template and the advice for the kind of book differ, "
+                      "follow the template.\n")
     from kdp_autopilot.services import claims as claims_svc
     from kdp_autopilot.services import writing
     if claims_svc.is_clinical(session, project_id) and not (book_template and book_template.clinical):
         structure += f"\n{tpl.CLINICAL_RULES}\n"
-    structure += f"\n{writing.sources_block(session)}\n"
+    if not spec.fiction:
+        structure += f"\n{writing.sources_block(session)}\n"
     many = len(chosen) > 1
     what = (f"chapters {chosen[0].position} to {chosen[-1].position}" if many else f"chapter {chosen[0].position}")
+    bible = cp.bible(craft)
+    ending = previous_ending(session, project, first)
+    whole = len(chosen) == len(m.chapters)
+    form = ("Use ## for subheadings (never a single # inside a chapter) and end every chapter on a complete sentence. Put case "
+            "studies, exercises, questions and answers under their own ## headings. Cite only the author's sources listed above, "
+            "following rule 4.") if not spec.fiction else (
+        "Write no subheadings, notes or comments inside a chapter, and end every chapter on a complete sentence.")
+    last = ("Reply with the chapter text only, with nothing before or after it." if whole else
+            f"Reply with the chapter text, then the notes for the app, and nothing else.\n{cp.notes_request(spec, [c.title for c in chosen])}")
     prompt = f"""Task: write {what} of this book in full.
 
-{prompts._book_section(ctx)}
+{_about(ctx, spec)}
+{bible}
 
 Table of contents:
 {prompts._toc(ctx)}
 
 Chapters written before (do not repeat their material):
 {earlier}
-
+{before}
+{ending}
 {chr(10).join(briefs)}
+{f'The next chapter is "{after.title}": leave its material for it.' if after else 'This is the end of the book.'}
 {structure}
 Write the finished text, ready for a reader, in Markdown. Start {'each chapter' if many else 'the chapter'} with its heading line exactly as shown here{' and write them in this order' if many else ''}:
 {headings}
-Use ## for subheadings (never a single # inside a chapter) and end every chapter on a complete sentence. Put case studies, exercises, questions and answers under their own ## headings. Cite only the author's sources listed above, following rule 4. Reply with the chapter text only, with nothing before or after it."""
+{form} {last}"""
     words = sum(c.target_words or 1500 for c in chosen)
     return GenerationRequest(GenerationStage.CHAPTER.value, prompts.SYSTEM_RULES, prompt,
-                             max_output_tokens=min(32_000, words * 2))
+                             max_output_tokens=min(32_000, words * 2 + 800))
+
+
+def _about(ctx: prompts.BookContext, spec: bk.WrittenKind) -> str:
+    """The book's own facts, with the exact kind instead of the broad type it is stored as."""
+    text = re.sub(r"^Book type: .*$", f"Kind of book: {spec.label}", prompts._book_section(ctx), flags=re.M)
+    return text.replace("Learning outcomes:", "What the reader should get from it:") if spec.fiction else text
+
+
+def previous_ending(session: Session, project: Project, position: int) -> str:
+    """The last words before a chapter, so the next one joins on (stories need it; other books only avoid repeating it)."""
+    previous = next((c for c in project.manuscript.chapters if c.position == position - 1), None)
+    revision = ms.latest_revision(session, previous.id) if previous is not None else None
+    if revision is None:
+        return ""
+    ending = nt.edges(revision.content)[1]
+    return f"The chapter before this one ends with these words (do not repeat them):\n\"{ending}\"\n" if ending else ""
 
 
 @dataclass
@@ -675,6 +780,17 @@ def _looks_cut_off(text: str) -> bool:
     return not body or body[-1] not in _TERMINAL
 
 
+PART_WORDS = 60  # fewer words than this are not worth keeping: the chapter is asked for from the start
+
+
+def _continue(part: str, text: str) -> str:
+    """The kept beginning with the new text; or the new text alone, when Claude started the chapter again."""
+    def start(chapter: str) -> str:
+        body = chapter.split("\n", 1)[1] if chapter.startswith("# ") and "\n" in chapter else chapter
+        return " ".join(body.split())[:70].lower()
+    return text if start(text) and start(text) == start(part) else cr.join_part(part, text)
+
+
 def apply_chapters(session: Session, project_id: str, chapter_ids: list[int], request: GenerationRequest,
                    answer: str, *, provider: ProviderKind = ProviderKind.MANUAL_CLAUDE, model: str | None = None,
                    actor: str = OWNER, replace: bool = False) -> ChapterBatchResult:
@@ -693,6 +809,8 @@ def apply_chapters(session: Session, project_id: str, chapter_ids: list[int], re
     if ms.is_locked(session, project.manuscript.id):
         raise QuickBookError("This book's text is already approved. Change chapters in the Manuscript Editor.")
     expected = [(cid, chapters[cid].title) for cid in wanted]
+    answer, chapter_notes = nt.split(answer)
+    parts = cr.parts(session, project_id) if not replace else {}
     found = split_chapters(answer, expected, others=[c.title for cid, c in chapters.items() if cid not in wanted])
     result = ChapterBatchResult()
     if not found:
@@ -705,8 +823,14 @@ def apply_chapters(session: Session, project_id: str, chapter_ids: list[int], re
             result.missing.append(title)
             continue
         text = found[cid]
-        if cid == order[-1] and _looks_cut_off(text) and len(text.split()) < (chapters[cid].target_words or 0) * 0.9:
-            result.cut_off.append(title)  # the answer stopped partway; ask for this chapter again
+        if cid in parts:
+            text = _continue(parts[cid], text)
+        if cid == order[-1] and not chapter_notes and _looks_cut_off(text) and \
+                len(text.split()) < (chapters[cid].target_words or 0) * 0.9:
+            # The answer stopped partway. What was written is kept, and the next prompt asks only for the rest.
+            result.cut_off.append(title)
+            if len(text.split()) >= PART_WORDS and not check_text(text) and not replace:
+                cr.save_part(session, project.id, cid, text)
             continue
         if ms.latest_revision(session, cid) is not None and not replace:
             continue
@@ -723,6 +847,10 @@ def apply_chapters(session: Session, project_id: str, chapter_ids: list[int], re
         if done.status == GenerationStatus.COMPLETED:
             result.saved.append(title)
             rev = ms.latest_revision(session, cid)
+            cr.save_part(session, project.id, cid, None)
+            if rev is not None:
+                cr.save_note(session, project.id, cid, nt.complete(
+                    nt.for_chapter(chapter_notes, chapters[cid].position, title), rev.content))
             if rev is not None and rev.validation_status == CheckStatus.FAIL:
                 why = "; ".join(_failing(rev)) or "it fails a check"
                 result.warnings.append(f"'{title}' was saved but needs fixing ({why}). You can ask Claude for it "
@@ -806,7 +934,16 @@ COVER_STYLES: tuple[CoverStyle, ...] = (
                "#c4572a"),
     CoverStyle("charcoal", "Plain: charcoal and gold, title in the middle", CoverTemplate.CENTERED, "#2b2b2b", "#f5d76e",
                "#f5d76e"),
+    CoverStyle("picture", "A picture from the book, title on a band", CoverTemplate.TOP_BAND, "#22344f", "#fff6dc", "#22344f"),
 )
+FROM_THE_BOOK = "picture"  # only for a book that has pictures
+
+
+def cover_styles(session: Session, project_id: str) -> tuple[CoverStyle, ...]:
+    """The cover designs this book can have."""
+    from kdp_autopilot.services import book_pictures
+    has = bool(book_pictures.pictures(session, project_id))
+    return tuple(s for s in COVER_STYLES if has or s.key != FROM_THE_BOOK)
 
 
 def cover_style(key: str) -> CoverStyle:
@@ -829,7 +966,7 @@ def default_back_text(session: Session, project_id: str) -> str:
     if idea is not None:
         parts.append(idea.premise)
     outcomes = json.loads(m.learning_outcomes_json or "[]")[:4]
-    if outcomes:
+    if outcomes and not cr.kind_of(session, project).fiction:
         parts.append("Inside, you will learn to:\n" + "\n".join(f"- {_as_skill(o)}" for o in outcomes))
     return "\n\n".join(parts)[:1800]
 
@@ -852,19 +989,38 @@ def _as_skill(outcome: str) -> str:
     return text[:1].lower() + text[1:] if text[:2] != text[:2].upper() else text
 
 
-def book_font(text: str) -> str:
-    """The font a new written book is set in: a book serif, or one that has every letter of the text."""
+def book_font(text: str, first: FontFamily = LORA) -> str:
+    """The font a new written book is set in: the one of its design (a book serif), or one that has every letter of the text."""
     def lacks(family: FontFamily) -> int:
         return len({*missing_characters(text, family.regular), *missing_characters(text, family.path("display"))})
 
-    return min((LORA, FIRA), key=lacks).key
+    return min((first, LORA, FIRA), key=lacks).key
+
+
+def book_layout(session: Session, project_id: str) -> layouts.Layout:
+    """The page design for a book: the one of its kind, or the classic one for books made before v0.37."""
+    craft = cr.stored(session, project_id)
+    return layouts.get(craft.spec.layout if craft else "classic")
+
+
+# The cover design step 5 starts from; the owner can pick any other.
+FIRST_COVER = {"nonfiction": "bold", "business": "bold", "reference": "bold", "textbook": "shapes", "workbook": "shapes", "activity": "shapes",
+               "self_help": "waves", "novel": "waves", "stories": "waves", "journal": "leaves"}
 
 
 def last_choices(session: Session, project_id: str) -> dict:
     """What step 5 starts from: this book's newest cover design and files, so that making the files again keeps the
     owner's own back cover text. Before the first files: the app's suggestions."""
     out = {"author": "", "back": default_back_text(session, project_id), "colors": "ocean",
-           "style": COVER_STYLES[0].key, "trim": "6x9", "paper": PaperType.BW_WHITE}
+           "style": COVER_STYLES[0].key, "trim": "6x9", "paper": PaperType.BW_WHITE, "layout": "classic"}
+    design_of_pages = book_layout(session, project_id)
+    if design_of_pages.key != "classic":
+        out |= {"trim": design_of_pages.trim, "layout": design_of_pages.key,
+                "paper": PaperType.PREMIUM_COLOR_WHITE if design_of_pages.picture_book else PaperType.BW_WHITE}
+    if stored := cr.stored(session, project_id):
+        out["style"] = FIRST_COVER.get(stored.kind, out["style"])
+    if any(s.key == FROM_THE_BOOK for s in cover_styles(session, project_id)):
+        out["style"] = FROM_THE_BOOK
     row = prod.latest_cover_design(session, project_id)
     if row is None:
         return out
@@ -876,14 +1032,36 @@ def last_choices(session: Session, project_id: str) -> dict:
             out["style"] = style.key
     if build := next(iter(prod.project_builds(session, project_id)), None):
         options = prod.PrintOptions.model_validate_json(build.settings_json)
-        out |= {"trim": options.trim_key, "paper": options.paper}
+        out |= {"trim": options.trim_key, "paper": options.paper, "layout": options.layout}
     return out
+
+
+def _all_pictures(session: Session, project: Project) -> bool:
+    from kdp_autopilot.services import book_pictures
+    return bool(project.manuscript.chapters) and not book_pictures.waiting(session, project)
+
+
+def _cover_picture(session: Session, files_root: Path, project: Project, chapter_id: int | None, actor: str) -> int:
+    """One of the book's own pictures, stored as the picture of the cover. Its rights were settled when it was added."""
+    from kdp_autopilot.services import book_pictures as bp
+    rows = bp.pictures(session, project.id)
+    order = [c.id for c in project.manuscript.chapters if c.id in rows]
+    if not order:
+        raise QuickBookError("This book has no pictures yet, so none can go on the cover. Pick another cover design.")
+    chosen = chapter_id if chapter_id in rows else order[0]
+    try:
+        data = bp.read(files_root, project.id, rows[chosen])
+        return prod.save_background_image(session, files_root, project.id, "cover-picture.jpg", data, actor=actor).id
+    except (bp.PictureError, prod.ProductionError) as exc:
+        raise QuickBookError(str(exc)) from None
 
 
 def make_files(session: Session, files_root: Path, project_id: str, *, author: str, style_key: str = "horizon",
                colors: str = "ocean", back_text: str = "", trim_key: str = "6x9", paper: PaperType = PaperType.BW_WHITE,
-               actor: str = OWNER):
-    """Make the cover and every book file for the approved text. Returns the production build."""
+               layout_key: str | None = None, cover_page: int | None = None, actor: str = OWNER):
+    """Make the cover and every book file for the approved text. Returns the production build.
+
+    ``cover_page`` is the chapter whose picture goes on the cover (cover style "picture"); None takes the first."""
     project = bf.get_project(session, project_id)
     version = ms.latest_version(session, project.manuscript.id)
     if version is None or version.locked_at is None:
@@ -900,16 +1078,25 @@ def make_files(session: Session, files_root: Path, project_id: str, *, author: s
         design = CoverDesign(title=version.title, subtitle=version.subtitle, author=author,
                              back_text=(back_text or "").strip()[:2000], template=style.template,
                              background_color=style.background, text_color=style.text, accent_color=style.accent,
+                             font_key="playful" if style.key == FROM_THE_BOOK else "vera",
                              art=style.art, color_set=colors if style.art else "", art_seed=cover_seed(version.title))
         last = next(iter(prod.project_builds(session, project.id)), None)  # made again: the pages keep their font
-        font = (prod.PrintOptions.model_validate_json(last.settings_json).font_key if last else
-                book_font("\n".join([ms.assemble_markdown(session, version.id), version.title, version.subtitle or "",
-                                     author])))
-        options = prod.PrintOptions(trim_key=trim_key, paper=paper, copyright_holder=author, font_key=font)
+        kept = prod.PrintOptions.model_validate_json(last.settings_json) if last else None
+        layout = layouts.get(layout_key or (kept.layout if kept else book_layout(session, project.id).key))
+        if kept is not None and kept.layout == layout.key:
+            font = kept.font_key
+        else:
+            font = book_font("\n".join([ms.assemble_markdown(session, version.id), version.title, version.subtitle or "", author]),
+                             FIRA if layout.font == "fira" else LORA)
+        looks = {} if layout.key == "classic" else {
+            "layout": layout.key, "font_size": layout.size, "line_spacing": layout.spacing, "inside_min": 0.65, "outside": 0.6, "top": 0.65,
+            "bottom": 0.65, "bleed": layout.picture_book and _all_pictures(session, project)}
+        options = prod.PrintOptions(trim_key=trim_key, paper=paper, copyright_holder=author, font_key=font, **looks)
     except ValidationError as exc:
         raise QuickBookError(describe_validation_error(exc)) from None
     try:
-        row = prod.save_cover_design(session, project.id, design, actor=actor)
+        art = _cover_picture(session, files_root, project, cover_page, actor) if style.key == FROM_THE_BOOK else None
+        row = prod.save_cover_design(session, project.id, design, background_asset_id=art, image_rights_confirmed=art is not None, actor=actor)
         return prod.build_production_files(session, files_root, version.id, row.id, options, actor=actor)
     except prod.ProductionError as exc:
         raise QuickBookError(str(exc)) from None

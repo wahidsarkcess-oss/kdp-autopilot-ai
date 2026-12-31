@@ -397,8 +397,16 @@ def _move(item: Item, dx: float, dy: float) -> Item:
     return shift(item, dx, dy)
 
 
-def title_decoration(title: str, family: FontFamily):
+def title_decoration(title: str, family: FontFamily, content: PuzzleContent | None = None):
+    """A small puzzle for the title page: a maze, or a solved word search in a book that holds nothing else."""
     seed = sum(ord(ch) * (i + 1) for i, ch in enumerate(title)) or 1
+    if content is not None and set(content.kinds) == {"word_search"}:
+        words = words_for(content.pages[0], content.custom_words)
+
+        def grid(w: float, h: float) -> list[Item]:
+            return draw_word_search(pz.word_search(seed, "easy", words, True), w, h, family, solved=True, word_list=False)
+
+        return grid
 
     def draw(w: float, h: float) -> list[Item]:
         cols, rows = 9, 9
@@ -421,8 +429,8 @@ def how_to_page(content: PuzzleContent, family: FontFamily) -> PageFn:
     return text_page(blocks, family, start=0.1)
 
 
-def large_title_page(book: BookText, family: FontFamily) -> PageFn:
-    maze = title_decoration(book.title, family)
+def large_title_page(book: BookText, family: FontFamily, content: PuzzleContent | None = None) -> PageFn:
+    maze = title_decoration(book.title, family, content)
 
     def centered(text: str, y: float, w: float, size: float, style: str) -> tuple[list[Item], float]:
         return paragraph(text, 0, y, w, size, family, style=style, leading=1.25, align="center")
@@ -472,8 +480,8 @@ def build_pages(content: PuzzleContent, spec: KdpSpec, trim: TrimSize, paper: Pa
         raise ValueError("The book has no puzzles.")
     large = content.large
     total, answer_pages, padding = layout_counts(spec, trim, content.kinds, paper, large)
-    pages: list[PageFn] = ([large_title_page(content.book, family), large_how_to_page(content, family)] if large else
-                           [title_page(content.book, family, title_decoration(content.book.title, family)),
+    pages: list[PageFn] = ([large_title_page(content.book, family, content), large_how_to_page(content, family)] if large else
+                           [title_page(content.book, family, title_decoration(content.book.title, family, content)),
                             how_to_page(content, family)])
     for k, page in enumerate(content.pages, start=1):
         pages.append(puzzle_page(k, page, content.level, family, content.custom_words, large))

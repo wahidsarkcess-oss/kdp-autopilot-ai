@@ -162,7 +162,22 @@ def _word_list_inputs(themes: list[str], words: str, themes_box: dict, words_box
                        "letters)", value=words, **words_box,
                        help="Use your own words for a theme of your choice, for example a holiday or a subject. "
                             "Don't use brand or character names you don't own.")
+    st.caption("For a different theme on each puzzle, give each list its own line with a name: “Famous rivers: Nile, Volta, Amazon”. "
+               "The puzzles then use only your lists, in this order.")
     return picked, own
+
+
+def _ask_for_lists(prefix: str) -> None:
+    """A prompt for themed word lists on any topic. The answer goes in the 'Your own words' box of the form."""
+    with st.expander("Word lists on any topic, from Claude", icon=":material/lists:"):
+        topic = st.text_input("Topic of the book", key=f"{prefix}_ask_topic", max_chars=200, placeholder="for example: gardening, Ghana, the Bible, space")
+        readers = st.text_input("Who solves it? (optional)", key=f"{prefix}_ask_readers", max_chars=200, placeholder="for example: older adults, children aged 8 to 10")
+        lists = st.number_input("How many word searches?", 5, cs.MAX_OWN_LISTS, 30, key=f"{prefix}_ask_n")
+        if not topic.strip():
+            st.caption("Type a topic to get the prompt.")
+            return
+        st.caption("Copy the prompt into a new chat at claude.ai. Then paste Claude's whole answer in “Your own words” in the form below.")
+        st.code(cs.word_lists_prompt(topic, int(lists), readers=readers), language=None, wrap_lines=True, height=160)
 
 
 def _new_book_form(ctx: AppContext, kind: str, trims: dict[str, str]) -> None:
@@ -173,6 +188,7 @@ def _new_book_form(ctx: AppContext, kind: str, trims: dict[str, str]) -> None:
     large = False
     if kind == PUZZLE:
         large, trims = _print_size(trims, key=f"{p}_new_print")
+        _ask_for_lists(p)
     with st.form(f"{p}_new"):
         st.subheader(f"New {info.label.lower()}")
         title = st.text_input("Title", placeholder=PLACEHOLDERS[kind][0])
@@ -220,7 +236,7 @@ def _book_view(ctx: AppContext, kind: str, book_id: str, trims: dict[str, str]) 
                     trim=book.trim_key, paper=book.paper, back_text=book.back_text or "",
                     default_back=cs.default_back_text(book), look=book.cover_style,
                     built=book.built_at is not None, build=cs.last_build(book),
-                    styles=cs.styles_of(book), options=cs.options_of(book), pages_json=book.pages_json,
+                    styles=cs.styles_of(book), options=cs.options_of(book), hints=cs.list_hints(book) if kind == PUZZLE else [], pages_json=book.pages_json,
                     options_json=book.options_json, large=cs.is_large_print(book),
                     old_answers=cs.old_maze_answers(book))
         try:
@@ -280,7 +296,7 @@ def _details(ctx: AppContext, kind: str, book_id: str, data: dict, count: int, t
              "styles": list(data["styles"]), "level": data["level"], "count": count, "trim": data["trim"],
              "paper": data["paper"], "back": data["back_text"]}
     if kind == PUZZLE:
-        saved |= {"print": PRINT_SIZES[int(data["large"])], "words": ", ".join(data["options"]["custom_words"]),
+        saved |= {"print": PRINT_SIZES[int(data["large"])], "words": cs.lists_text(data["options"]["custom_words"]),
                   "themes": [t for t in data["options"]["themes"] if t in THEME_CHOICES]}
     papers = list(info.papers)
     form = kept_form.open_form(
@@ -338,6 +354,8 @@ def _puzzles(ctx: AppContext, book_id: str, pages, data: dict) -> None:
     theme.section(2, "Your puzzles")
     st.caption("One puzzle on each page, numbered, with the answers at the back. Press “New puzzle” under any "
                "puzzle you don't like.")
+    for hint in data["hints"]:
+        st.info(theme.no_images(hint), icon=":material/lightbulb:")
     left, right = st.columns([1, 1])
     with left:
         solved = st.toggle("Show the answers", key=f"pz_solved_{book_id}")

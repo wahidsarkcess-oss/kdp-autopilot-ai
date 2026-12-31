@@ -39,6 +39,7 @@ from kdp_autopilot.db.models import (
 from kdp_autopilot.domain.enums import AssetKind, CheckStatus, PaperType, QualityCategory
 from kdp_autopilot.factory.guards import find_placeholders, is_stand_in
 from kdp_autopilot.files import UploadError, sanitize_filename
+from kdp_autopilot.production import layouts
 from kdp_autopilot.production.book import BookChapter, BookContent, copyright_lines
 from kdp_autopilot.production.cover import CoverDesign, design_warnings, front_cover_files, render_full_cover
 from kdp_autopilot.production.docx_writer import render_docx
@@ -52,6 +53,7 @@ from kdp_autopilot.production.kdp_specs import (
     cover_geometry,
     spec_from_json,
 )
+from kdp_autopilot.production.pages import COLOR_PAPER, render_pages
 from kdp_autopilot.production.pdf_interior import render_interior
 from kdp_autopilot.production.validate import BuildFiles, validate_build
 from kdp_autopilot.quality.checks import FORMATTING_CHECKS, QualityCheck
@@ -96,7 +98,7 @@ class PrintOptions(BaseModel):
     paper: PaperType = PaperType.BW_WHITE
     bleed: bool = False
     font_key: str = "vera"
-    font_size: float = Field(default=11.0, ge=9, le=14)
+    font_size: float = Field(default=11.0, ge=9, le=30)
     line_spacing: float = Field(default=1.35, ge=1.0, le=2.0)
     inside_min: float = Field(default=0.5, ge=0.25, le=1.5)
     outside: float = Field(default=0.5, ge=0.25, le=1.5)
@@ -106,6 +108,12 @@ class PrintOptions(BaseModel):
     copyright_holder: str | None = Field(default=None, max_length=120)
     copyright_year: int = Field(default_factory=lambda: _now().year, ge=1900, le=2100)
     copyright_extra: str = Field(default="", max_length=1000)
+    layout: str = "classic"  # v0.37: a key of production.layouts; builds made before it are classic
+
+    @field_validator("layout")
+    @classmethod
+    def _layout(cls, value: str) -> str:
+        return layouts.get(value).key
 
     @field_validator("copyright_holder")
     @classmethod
@@ -288,7 +296,7 @@ def design_background(session: Session, files_root: Path, row: CoverDesignRow) -
 # --- builds ----------------------------------------------------------------------------------
 
 def book_content(session: Session, version: ManuscriptVersion, design: CoverDesign, options: PrintOptions,
-                 identifier: str) -> BookContent:
+                 identifier: str, pictures: dict[int, bytes] | None = None) -> BookContent:
     chapters, missing = [], []
     for entry, rev in ms.version_chapters(session, version):
         if rev is None or not rev.content.strip():
@@ -303,7 +311,7 @@ def book_content(session: Session, version: ManuscriptVersion, design: CoverDesi
     return BookContent(title=version.title, subtitle=version.subtitle, author=design.author,
                        chapters=tuple(chapters),
                        copyright_lines=copyright_lines(holder, options.copyright_year, options.copyright_extra),
-                       identifier=identifier)
+                       identifier=identifier, pictures=pictures or {})
 
 
 def _slug(title: str) -> str:
@@ -339,7 +347,15 @@ def build_production_files(session: Session, files_root: Path, version_id: int, 
                               "name, or leave the box empty to use the author's name.")
     design = design_model(design_row)
     background = design_background(session, files_root, design_row)
-    content = book_content(session, version, design, options, f"urn:uuid:{uuid.uuid4()}")
+    layout = layouts.get(options.layout)
+    pictures: dict[int, bytes] = {}
+    if layout.key != "classic":
+        from kdp_autopilot.services import book_pictures
+        try:
+            pictures = book_pictures.for_build(session, files_root, version.manuscript.project)
+        except book_pictures.PictureError as exc:
+            raise ProductionError(str(exc)) from None
+    content = book_content(session, version, design, options, f"urn:uuid:{uuid.uuid4()}", pictures)
     slug = _slug(version.title)
     files_root = Path(files_root)
     files_root.mkdir(parents=True, exist_ok=True)
@@ -351,26 +367,30 @@ def build_production_files(session: Session, files_root: Path, version_id: int, 
 
     work = Path(tempfile.mkdtemp(prefix="build-", dir=files_root))
     try:
-        interior = render_interior(work / "interior.pdf", content, spec, trim=trim, paper=options.paper,
-                                   bleed=options.bleed, family=family, font_size=options.font_size,
-                                   line_spacing=options.line_spacing, inside_min=options.inside_min,
-                                   outside=options.outside, top=options.top, bottom=options.bottom,
-                                   pad_to_minimum=options.pad_to_minimum)
+        settings = dict(trim=trim, paper=options.paper, bleed=options.bleed, family=family, font_size=options.font_size,
+                        line_spacing=options.line_spacing, inside_min=options.inside_min, outside=options.outside, top=options.top,
+                        bottom=options.bottom, pad_to_minimum=options.pad_to_minimum)
+        if layout.key == "classic":
+            interior = render_interior(work / "interior.pdf", content, spec, **settings)
+        else:
+            interior = render_pages(work / "interior.pdf", content, spec, layout, **settings)
         notes += interior.notes
         margins = interior.geometry.margins
         if margins.inside > options.inside_min + 1e-9:
             notes.append(f"The inside margin was widened to {margins.inside:.3f} in, the gutter KDP needs for "
                          f"{interior.page_count} pages.")
         docx = render_docx(work / "manuscript.docx", content, trim=trim, margins=margins, family=family,
-                           font_size=options.font_size, line_spacing=options.line_spacing)
+                           font_size=options.font_size, line_spacing=options.line_spacing, layout=layout,
+                           color=options.paper in COLOR_PAPER)
         notes += docx.notes
-        front = front_cover_files(design, family, spec, trim.width_in, trim.height_in, background)
+        lettering = get_family("playful") if design.font_key == "playful" else family  # the cover of a picture book
+        front = front_cover_files(design, lettering, spec, trim.width_in, trim.height_in, background)
         (work / "front.png").write_bytes(front.png)
         (work / "kindle.jpg").write_bytes(front.kindle_jpg)
         geometry = cover_geometry(spec, trim, interior.page_count, options.paper)
-        cover = render_full_cover(work / "cover.pdf", design, family, spec, geometry, background)
+        cover = render_full_cover(work / "cover.pdf", design, lettering, spec, geometry, background)
         notes += cover.notes
-        epub = render_epub(work / "book.epub", content, cover_jpg=front.kindle_jpg)
+        epub = render_epub(work / "book.epub", content, cover_jpg=front.kindle_jpg, layout=layout, family=family)
         notes += epub.notes
         (work / "manuscript.md").write_text(ms.assemble_markdown(session, version.id), encoding="utf-8")
 

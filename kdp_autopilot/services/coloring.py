@@ -80,6 +80,7 @@ COLORING_TRIMS = KINDS[COLORING].trims
 # Coloring books are black ink on white paper. Cream paper is offered too; color paper would only cost more.
 COLORING_PAPERS = KINDS[COLORING].papers
 MIN_CUSTOM_WORDS, MAX_CUSTOM_WORDS = 6, 300
+MAX_OWN_LISTS, MAX_LIST_WORDS = 100, 60
 MAZE_ANSWERS = 2  # in build_json: 2 since the answers show the very mazes of the book (v0.30)
 FILE_KINDS = {
     "interior": ("interior.pdf", "application/pdf", "Print interior (PDF)"),
@@ -184,6 +185,12 @@ def _check_large_print(kind: str, large: bool, trim_key: str) -> None:
 
 def _check_words_fit(themes: list[str], words: list[str], styles, level: str, large: bool) -> None:
     """Own words longer than the grid is wide can't be hidden in it."""
+    if "word_search" in styles:
+        size = pz.word_search_level(level, large).size
+        short = [n[0] for row in words if (n := wordlists.named(row)) and sum(len(w) <= size for w in n[1]) < MIN_CUSTOM_WORDS]
+        if short:
+            raise ColoringError(f"This grid takes words of up to {size} letters. These lists need more short words, so that at least "
+                                f"{MIN_CUSTOM_WORDS} of each fit: {', '.join(short[:8])}" + ("…" if len(short) > 8 else "."))
     if wordlists.CUSTOM not in themes or "word_search" not in styles:
         return
     size = pz.word_search_level(level, large).size
@@ -200,8 +207,80 @@ def options_of(book: ColoringBook) -> dict:
             "custom_words": list(data.get("custom_words") or [])}
 
 
+def word_lists_prompt(topic: str, lists: int, *, longest: int = 12, words: int = 20, readers: str = "") -> str:
+    """A prompt for a free Claude chat that answers with named lists ``_check_lists`` can read."""
+    return f"""Make the word lists for a word search book.
+
+Topic of the book: {" ".join(topic.split())[:200] or "(general interest)"}
+Who solves it: {" ".join(readers.split())[:200] or "adults who enjoy word searches"}
+
+Write exactly {lists} lists. Each list is one puzzle with its own theme inside the topic, so that no two puzzles feel the same. Go from familiar themes to more surprising ones.
+
+Rules
+1. Each list has {words} words. Every word clearly belongs to its theme, is spelled correctly and is known to these readers.
+2. Each word has 4 to {longest} letters, A to Z only: no numbers, hyphens, apostrophes or accents. A name of two words is fine when it has at most {longest} letters together.
+3. Don't use a word in more than one list. Inside a list, no word may hold another word of the list (not CAR and CARPET), and don't give both the singular and the plural.
+4. Theme names have at most 32 characters and no colon.
+5. No brand names, characters from films, books or games, song titles, or names of living people. Nothing offensive in any reading.
+
+Answer with the {lists} lists only, one on each line, exactly like this:
+Theme name: word, word, word
+"""
+
+
+def lists_text(custom_words: list[str]) -> str:
+    """The own words as the owner types them: named lists on their own lines, loose words with commas."""
+    if any(":" in w for w in custom_words):
+        return "\n".join(f"{n[0]}: {', '.join(n[1])}" for w in custom_words if (n := wordlists.named(w)))
+    return ", ".join(custom_words)
+
+
+def _check_lists(text: str) -> tuple[list[str], list[str]]:
+    """Named lists ("Famous rivers: Nile, Volta"): the word searches take them in turn, one list for each puzzle."""
+    rows, dropped = wordlists.read_named(text)
+    if dropped:
+        raise ColoringError("These can't go in a word search (letters only, 3 to 14 letters; a list name has up to 40 characters): "
+                            + ", ".join(dropped[:10]))
+    named = [wordlists.named(row) for row in rows]
+    if len(named) > MAX_OWN_LISTS:
+        raise ColoringError(f"You can add up to {MAX_OWN_LISTS} lists.")
+    short = [name for name, words in named if len(words) < MIN_CUSTOM_WORDS]
+    if short:
+        raise ColoringError(f"Each list needs at least {MIN_CUSTOM_WORDS} words. Too short: " + ", ".join(short[:8]))
+    long = [name for name, words in named if len(words) > MAX_LIST_WORDS]
+    if long:
+        raise ColoringError(f"A list can have up to {MAX_LIST_WORDS} words. Too long: " + ", ".join(long[:8]))
+    return [wordlists.OWN_LIST + name for name, _ in named], rows
+
+
+def list_hints(book: ColoringBook) -> list[str]:
+    """What the owner may want to change in their named lists: words that stand in more than one of them."""
+    named = [n for row in options_of(book)["custom_words"] if (n := wordlists.named(row))]
+    where: dict[str, list[str]] = {}
+    for name, words in named:
+        for word in words:
+            where.setdefault(word, []).append(name)
+    twice = {w: names for w, names in where.items() if len(names) > 1}
+    if not twice:
+        return []
+    shown = "; ".join(f"{w} ({', '.join(names)})" for w, names in list(twice.items())[:6])
+    return [f"{len(twice)} word(s) stand in more than one list: {shown}{'…' if len(twice) > 6 else '.'}"]
+
+
+def _theme_order(themes: list[str], rng: random.Random) -> list[str]:
+    order = list(themes)
+    if not any(t.startswith(wordlists.OWN_LIST) for t in order):  # the owner's lists stay in the order they were given
+        rng.shuffle(order)
+    return order
+
+
 def _check_options(themes, custom_words) -> tuple[list[str], list[str]]:
     themes = list(dict.fromkeys(t for t in (themes or []) if t))
+    raw = custom_words or ""
+    text = "\n".join(raw) if isinstance(raw, (list, tuple)) else raw
+    if ":" in text:
+        return _check_lists(text)
+    themes = [t for t in themes if not t.startswith(wordlists.OWN_LIST)]
     words, dropped = wordlists.clean_words(custom_words or "")
     if dropped:
         raise ColoringError("These words can't go in a word search (use letters only, 3 to 14 letters): "
@@ -248,8 +327,7 @@ def _fresh_pages(styles: tuple[str, ...], count: int, rng: random.Random, start:
         # Journals come in sections (all the lined pages, then all the planner pages...), in the order chosen.
         return [PageDesign(style, 0) for style in jb.section_pages(styles, count)]
     pages = []
-    theme_order = list(themes or [wordlists.THEME_KEYS[0]])
-    rng.shuffle(theme_order)
+    theme_order = _theme_order(themes or [wordlists.THEME_KEYS[0]], rng)
     searches = 0
     for style in _style_cycle(styles, count, rng, start):
         theme = None
@@ -616,8 +694,7 @@ def set_word_lists(session: Session, book: ColoringBook, themes, custom_words, *
         return book
     book.options_json = _puzzle_options(themes, words, large)
     rng = rng or random.SystemRandom()
-    order = list(themes)
-    rng.shuffle(order)
+    order = _theme_order(themes, rng)
     pages, k = [], 0
     for page in pages_of(book):
         if page.style == "word_search":

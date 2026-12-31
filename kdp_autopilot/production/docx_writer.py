@@ -115,7 +115,12 @@ def _set_page(section, trim: TrimSize, margins: Margins) -> None:
 
 
 def render_docx(path: Path, content: BookContent, *, trim: TrimSize, margins: Margins, family: FontFamily,
-                font_size: float = 11, line_spacing: float = 1.35) -> DocxResult:
+                font_size: float = 11, line_spacing: float = 1.35, layout=None, color: bool = True) -> DocxResult:
+    """Write the Word file. With a ``layout`` (v0.37) it has that design's look, figures, pictures and a real contents."""
+    if layout is not None and layout.key != "classic":
+        from kdp_autopilot.production.docx_rich import render_rich_docx
+        return render_rich_docx(path, content, layout, trim=trim, margins=margins, family=family, font_size=font_size,
+                                line_spacing=line_spacing, color=color)
     document = new_document()
     notes: list[str] = []
     _mirror_margins(document)

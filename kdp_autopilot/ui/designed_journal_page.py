@@ -11,6 +11,7 @@ import json
 
 import streamlit as st
 
+from kdp_autopilot.ai.manual import format_prompt_for_copy
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.domain.enums import PAPER_TYPE_LABELS, PaperType
 from kdp_autopilot.makers.designed import book as db
@@ -269,7 +270,7 @@ def _claude_words(ctx: AppContext, readers: str, topic: str, shape: str) -> tupl
         held = st.session_state.get("jd_own_from_openrouter")
         answer = held[3] if held and held[:3] == (readers, topic, shape) else None
     st.caption(COPY_HELP)
-    st.code(request.prompt, language=None, wrap_lines=True, height=200)
+    st.code(format_prompt_for_copy(request), language=None, wrap_lines=True, height=200)
     st.markdown("**Step 2. Paste Claude's whole answer**")
     pasted = draft_text_area(ctx, "Claude's answer", key="jd_own_answer", scope=ANSWER, height=160)
     answer = pasted if pasted.strip() else answer or ""
@@ -463,7 +464,7 @@ def _own_words(ctx: AppContext, book_id: str, design: dj.Design, form: kept_form
         with session_scope(ctx.session_factory) as session:
             request = dj.words_request(session, words.readers, words.topic, words.shape, design.preset.title)
         st.caption(COPY_HELP)
-        st.code(request.prompt, language=None, wrap_lines=True, height=200)
+        st.code(format_prompt_for_copy(request), language=None, wrap_lines=True, height=200)
         scope, key = kf.ANSWER + book_id, f"jd_answer_{book_id}"
         answer = draft_text_area(ctx, "Claude's answer", key=key, scope=scope, height=160)
         if st.button("Use these words", key=f"jd_use_{book_id}"):

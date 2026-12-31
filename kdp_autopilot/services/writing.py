@@ -91,6 +91,10 @@ def _texts(session: Session, project_id: str, version_id: int | None) -> list[tu
 
 def chapter_flags(session: Session, project_id: str, *, version_id: int | None = None) -> list[ChapterFlags]:
     """Every written chapter with at least one flag, in book order."""
+    from kdp_autopilot.services import originality as og
+    project = bf.get_project(session, project_id)
+    if og.is_story(session, project):
+        return []  # a story states no facts to source
     clinical = claims_svc.is_clinical(session, project_id)
     out = []
     for chapter_id, title, text in _texts(session, project_id, version_id):

@@ -147,7 +147,9 @@ def word_search(seed: int, level: str, words: tuple[str, ...], large: bool = Fal
 
 
 def theme_words(theme: str, custom: tuple[str, ...] = ()) -> tuple[str, ...]:
-    return tuple(custom) if theme == wordlists.CUSTOM else wordlists.words_of(theme)
+    if theme == wordlists.CUSTOM or theme.startswith(wordlists.OWN_LIST):
+        return wordlists.own_words(theme, tuple(custom))
+    return wordlists.words_of(theme)
 
 
 # ------------------------------------------------------------------------------------------ sudoku

@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import json
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Mapping
@@ -159,6 +160,14 @@ class ChatOptions:
     timeout_seconds: int = 180
 
 
+RETRY_SECONDS = 5.0  # the pause before a free request is sent a second time
+TRANSIENT = {429, 500, 502, 503, 504}
+
+
+class _Transient(ProviderError):
+    """A failure that a second try may cure (busy model, short outage, empty answer)."""
+
+
 class OpenRouterProvider(AIProvider):
     kind = ProviderKind.OPENROUTER
     is_external = True
@@ -193,7 +202,7 @@ class OpenRouterProvider(AIProvider):
         except (UnicodeDecodeError, json.JSONDecodeError):
             raise ProviderError(f"OpenRouter sent a reply that is not valid JSON (HTTP {status}).") from None
         if status >= 400 or (isinstance(payload, dict) and isinstance(payload.get("error"), dict)):
-            raise ProviderError(self._error_text(status, payload))
+            raise (_Transient if status in TRANSIENT else ProviderError)(self._error_text(status, payload))
         if not isinstance(payload, dict):
             raise ProviderError("OpenRouter sent an unexpected reply.")
         return payload
@@ -217,6 +226,17 @@ class OpenRouterProvider(AIProvider):
         return parse_models(self._call("GET", "/models", None, 30, with_key=False))
 
     def generate(self, request: GenerationRequest) -> GenerationResult:
+        """One answer. A free request that failed for a passing reason is sent once more; a paid one never is, because a
+        failed answer may still have been charged."""
+        try:
+            return self._generate(request)
+        except _Transient:
+            if not self.options.free_only:
+                raise
+            time.sleep(RETRY_SECONDS)
+            return self._generate(request)
+
+    def _generate(self, request: GenerationRequest) -> GenerationResult:
         max_tokens = min(request.max_output_tokens or self.options.max_output_tokens, self.options.max_output_tokens)
         body: dict[str, object] = {
             "model": self.options.model,
@@ -236,7 +256,7 @@ class OpenRouterProvider(AIProvider):
             choices[0], dict) else None
         text = message.get("content") if isinstance(message, dict) else None
         if not isinstance(text, str) or not text.strip():
-            raise ProviderError("OpenRouter returned an empty answer.")
+            raise _Transient("OpenRouter returned an empty answer.")
         usage = payload.get("usage") if isinstance(payload.get("usage"), dict) else {}
 
         def _count(key: str) -> int | None:

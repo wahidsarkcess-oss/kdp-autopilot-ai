@@ -18,6 +18,7 @@ def _clean_env(monkeypatch):
     for key in list(__import__("os").environ):
         if key.startswith("KDP_"):
             monkeypatch.delenv(key, raising=False)
+    monkeypatch.setattr("kdp_autopilot.ai.openrouter.RETRY_SECONDS", 0)
     reset_settings_cache()
     yield
     reset_settings_cache()

@@ -15,7 +15,7 @@ from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.services import ui_prefs
 from kdp_autopilot.services.bootstrap import AppContext, bootstrap
 from kdp_autopilot.ui import (ad_automation_page, analytics_pages, appearance, help_page, hub_page, coloring_page,
-                              create_book_page, dashboard_pages, device_cookie, factory_pages, kdp_pages,
+                              create_book_page, dashboard_pages, device_cookie, editorial_panel, factory_pages, kdp_pages,
                               keyword_page, kept_form, library_page, listing_draft, login, maker_pages, pages, pricing_page,
                               production_pages, quality_pages, research_flow_page,
                               research_pages,
@@ -48,6 +48,7 @@ def _page_for(section: Section, ctx: AppContext, *, visible: bool = True) -> st.
         "research-library": research_pages.render_research_library,
         "book-factory": factory_pages.render_book_factory,
         "manuscript-editor": factory_pages.render_manuscript_editor,
+        "edit-and-score": editorial_panel.render_page,
         "cover-studio": production_pages.render_cover_studio,
         "originality-guard": quality_pages.render_originality_guard,
         "quality-control": quality_pages.render_quality_control,

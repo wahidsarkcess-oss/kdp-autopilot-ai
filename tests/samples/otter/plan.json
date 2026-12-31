@@ -1,0 +1,306 @@
+Here is the plan.
+```json
+{
+ "kind": "childrens",
+ "book_type": "CHILDRENS_STORY",
+ "title": "Tig and the Lost Sleep",
+ "subtitle": "A quiet river story for bedtime",
+ "premise": "Tig the little otter is wide awake while the whole river sleeps. He tries his friends' ways of sleeping, tumbles out of each of them, and then finds a way that is his own.",
+ "angle": "Tig solves the problem himself with slow breathing that a child can copy in bed, and the grown-up reading aloud gets a sound to repeat that slows the reading down.",
+ "reader": {
+  "target_reader": "Children aged 3 to 6 who find it hard to settle, and the grown-up who reads to them at night",
+  "reader_needs": [
+   "a story that gets quieter as it goes",
+   "a sound to join in with",
+   "a hero who has the same trouble and is not told off for it"
+  ],
+  "learning_outcomes": [
+   "feel calm at the end",
+   "remember one slow way to breathe",
+   "see that everyone falls asleep in their own way"
+  ],
+  "reading_level": "read aloud, ages 3 to 6",
+  "age_range": "3-6",
+  "tone": "gentle, playful, calm at the end"
+ },
+ "chapters": [
+  {
+   "title": "Moon on the river",
+   "summary": "Night comes and the river family is asleep, but Tig is wide awake.",
+   "key_points": [
+    "Night comes and the river family is asleep",
+    "the wish: Tig wants to sleep like everyone else"
+   ],
+   "purpose": "the wish: Tig wants to sleep like everyone else",
+   "points_to_cover": [
+    "Night comes and the river family is asleep, but Tig is wide awake",
+    "the wish: Tig wants to sleep like everyone else",
+    "opens with a sound of the river"
+   ],
+   "activities": [],
+   "target_words": 35,
+   "new_value": "the wish: Tig wants to sleep like everyone else",
+   "opening": "a sound of the river",
+   "picture": "Wide shot: a curving river under a big pale moon. Mama Otter and little Tig float on their backs side by side among the reeds. Mama's eyes are closed, Tig's are wide open. Calm."
+  },
+  {
+   "title": "No sleep here",
+   "summary": "Tig looks for his sleep under his chin, his tail and his toes.",
+   "key_points": [
+    "Tig looks for his sleep under his chin",
+    "the search begins on Tig's own body"
+   ],
+   "purpose": "the search begins on Tig's own body",
+   "points_to_cover": [
+    "Tig looks for his sleep under his chin, his tail and his toes",
+    "the search begins on Tig's own body",
+    "opens with a list of silly places"
+   ],
+   "activities": [],
+   "target_words": 35,
+   "new_value": "the search begins on Tig's own body",
+   "opening": "a list of silly places",
+   "picture": "Close up of Tig on his back in the water, holding up one foot and peering under it, water drops in the air. Funny."
+  },
+  {
+   "title": "Bop the frog",
+   "summary": "Bop says his sleep is at the bottom of the mud.",
+   "key_points": [
+    "Bop says his sleep is at the bottom of the mud",
+    "first friend and first idea"
+   ],
+   "purpose": "first friend and first idea",
+   "points_to_cover": [
+    "Bop says his sleep is at the bottom of the mud",
+    "first friend and first idea",
+    "opens with a voice from a lily pad"
+   ],
+   "activities": [],
+   "target_words": 35,
+   "new_value": "first friend and first idea",
+   "opening": "a voice from a lily pad",
+   "picture": "Bop, a round green frog with a yellow belly, sits on a lily pad and points down into brown mud. Tig listens with his head tipped."
+  },
+  {
+   "title": "Mud nose",
+   "summary": "Tig tries sleeping in the mud and sneezes.",
+   "key_points": [
+    "Tig tries sleeping in the mud and sneezes",
+    "first try goes wrong"
+   ],
+   "purpose": "first try goes wrong",
+   "points_to_cover": [
+    "Tig tries sleeping in the mud and sneezes",
+    "first try goes wrong",
+    "opens with a sound: squelch"
+   ],
+   "activities": [],
+   "target_words": 35,
+   "new_value": "first try goes wrong",
+   "opening": "a sound: squelch",
+   "picture": "Tig sits in the mud up to his tummy with a blob of mud on his nose, in the middle of a huge sneeze. Bop holds on to his lily pad. Funny."
+  },
+  {
+   "title": "Gran Heron",
+   "summary": "Gran Heron sleeps standing on one leg.",
+   "key_points": [
+    "Gran Heron sleeps standing on one leg",
+    "second friend and second idea"
+   ],
+   "purpose": "second friend and second idea",
+   "points_to_cover": [
+    "Gran Heron sleeps standing on one leg",
+    "second friend and second idea",
+    "opens with a leg like a reed"
+   ],
+   "activities": [],
+   "target_words": 35,
+   "new_value": "second friend and second idea",
+   "opening": "a leg like a reed",
+   "picture": "Gran Heron, tall and grey with one blue feather, stands on one long leg in shallow water, one eye open. Tig looks up at her."
+  },
+  {
+   "title": "One leg, no leg",
+   "summary": "Tig stands on one leg and tips over.",
+   "key_points": [
+    "Tig stands on one leg and tips over",
+    "second try goes wrong"
+   ],
+   "purpose": "second try goes wrong",
+   "points_to_cover": [
+    "Tig stands on one leg and tips over",
+    "second try goes wrong",
+    "opens with counting wobbles"
+   ],
+   "activities": [],
+   "target_words": 35,
+   "new_value": "second try goes wrong",
+   "opening": "counting wobbles",
+   "picture": "Tig wobbling on one foot on a flat stone, arms out, about to fall in. Rings of water around the stone. Gran Heron hides a smile."
+  },
+  {
+   "title": "The bats",
+   "summary": "The bat twins sleep upside down; Tig hangs by his tail for a moment.",
+   "key_points": [
+    "The bat twins sleep upside down; Tig hangs by his tail for a moment",
+    "third idea, a low safe branch over water"
+   ],
+   "purpose": "third idea, a low safe branch over water",
+   "points_to_cover": [
+    "The bat twins sleep upside down; Tig hangs by his tail for a moment",
+    "third idea, a low safe branch over water",
+    "opens with upside down words"
+   ],
+   "activities": [],
+   "target_words": 35,
+   "new_value": "third idea, a low safe branch over water",
+   "opening": "upside down words",
+   "picture": "Two small purple bats hang from a low willow branch just above the water. Tig hangs beside them by his tail, upside down, ears dangling. Silly."
+  },
+  {
+   "title": "Plop",
+   "summary": "Tig lets go and lands in the river, a long way from sleepy.",
+   "key_points": [
+    "Tig lets go and lands in the river",
+    "lowest point, still gentle"
+   ],
+   "purpose": "lowest point, still gentle",
+   "points_to_cover": [
+    "Tig lets go and lands in the river, a long way from sleepy",
+    "lowest point, still gentle",
+    "opens with one word"
+   ],
+   "activities": [],
+   "target_words": 35,
+   "new_value": "lowest point, still gentle",
+   "opening": "one word",
+   "picture": "Tig lands in the river with a wide splash, only his feet and white tail tip showing. The bats look down."
+  },
+  {
+   "title": "Everyone has one",
+   "summary": "Tig is tired and a little sad: everybody's sleep belongs to somebody else.",
+   "key_points": [
+    "Tig is tired and a little sad: everybody's sleep belongs to somebody else",
+    "Tig notices that each friend has an own way"
+   ],
+   "purpose": "Tig notices that each friend has an own way",
+   "points_to_cover": [
+    "Tig is tired and a little sad: everybody's sleep belongs to somebody else",
+    "Tig notices that each friend has an own way",
+    "opens with a quiet question"
+   ],
+   "activities": [],
+   "target_words": 35,
+   "new_value": "Tig notices that each friend has an own way",
+   "opening": "a quiet question",
+   "picture": "Tig floats alone in the middle of the page in moonlit water, small, looking at his own reflection. Quiet and blue. Mama can be seen floating near the reeds."
+  },
+  {
+   "title": "Swish, hush",
+   "summary": "Tig hears the sound again and finds that he is making it.",
+   "key_points": [
+    "Tig hears the sound again and finds that he is making it",
+    "Tig finds the answer himself"
+   ],
+   "purpose": "Tig finds the answer himself",
+   "points_to_cover": [
+    "Tig hears the sound again and finds that he is making it",
+    "Tig finds the answer himself",
+    "opens with the sound comes back"
+   ],
+   "activities": [],
+   "target_words": 35,
+   "new_value": "Tig finds the answer himself",
+   "opening": "the sound comes back",
+   "picture": "Tig on his back, paws on his tummy, eyes half closed, listening. Soft curved lines around him show the sound."
+  },
+  {
+   "title": "Tig's own way",
+   "summary": "Tig wraps a reed around his tummy, puts his paws on it and breathes with the river.",
+   "key_points": [
+    "Tig wraps a reed around his tummy",
+    "his own way to sleep"
+   ],
+   "purpose": "his own way to sleep",
+   "points_to_cover": [
+    "Tig wraps a reed around his tummy, puts his paws on it and breathes with the river",
+    "his own way to sleep",
+    "opens with doing it step by step"
+   ],
+   "activities": [],
+   "target_words": 35,
+   "new_value": "his own way to sleep",
+   "opening": "doing it step by step",
+   "picture": "Tig wrapped in one long green reed, paws on his tummy, floating beside Mama. Her paw lies on his. Warm."
+  },
+  {
+   "title": "Moon on the river again",
+   "summary": "Everyone sleeps, and so does Tig.",
+   "key_points": [
+    "Everyone sleeps",
+    "the last page answers the first"
+   ],
+   "purpose": "the last page answers the first",
+   "points_to_cover": [
+    "Everyone sleeps, and so does Tig",
+    "the last page answers the first",
+    "opens with the same picture, now all asleep"
+   ],
+   "activities": [],
+   "target_words": 35,
+   "new_value": "the last page answers the first",
+   "opening": "the same picture, now all asleep",
+   "picture": "The same wide river as page 1. Tig and Mama float side by side, both asleep. Bop, Gran Heron and the bats asleep in their own ways. The moon is lower."
+  }
+ ],
+ "promise": "A child who cannot settle has a quiet sound and a slow way to breathe that belongs to them.",
+ "positioning": "Many bedtime books send a child to sleep by telling it to. This one lets the child find out how, together with Tig.",
+ "assumptions": [
+  "The book is read aloud by a grown-up, so a few longer words are fine."
+ ],
+ "characters": [
+  {
+   "name": "Tig",
+   "role": "the little otter",
+   "age": "small, like a four year old",
+   "looks": "brown fur, one round white spot over his left eye, a white tip on his tail",
+   "wants": "wants to sleep; is afraid that his sleep is lost",
+   "voice": "short questions"
+  },
+  {
+   "name": "Mama Otter",
+   "role": "Tig's mother, asleep all night",
+   "age": "grown up",
+   "looks": "darker brown, cream chin",
+   "wants": "sleeps, one paw always near Tig",
+   "voice": "does not speak"
+  },
+  {
+   "name": "Bop",
+   "role": "frog",
+   "age": "",
+   "looks": "round and green with a yellow belly",
+   "wants": "to go back to his mud",
+   "voice": "bouncy"
+  },
+  {
+   "name": "Gran Heron",
+   "role": "heron",
+   "age": "old",
+   "looks": "tall and grey with one blue feather",
+   "wants": "quiet",
+   "voice": "slow"
+  },
+  {
+   "name": "The bat twins",
+   "role": "bats",
+   "age": "young",
+   "looks": "small and purple",
+   "wants": "finish each other's words",
+   "voice": "turn by turn"
+  }
+ ],
+ "setting": "A slow river on a warm night, with reeds, a lily pad, a flat stone and a low willow branch over the water. Tig never goes out of sight of Mama.",
+ "point_of_view": "third person, past tense, close to Tig"
+}
+```
