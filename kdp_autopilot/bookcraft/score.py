@@ -86,6 +86,10 @@ class Report:
         return next(c for c in self.categories if c.key == key)
 
 
+def _small(label: str) -> str:
+    return label[:1].lower() + label[1:]
+
+
 def _category(key: str, results: Sequence[Result], rating: float | None, read: float, weight: float) -> CategoryScore:
     mine = [r for r in results if r.category == key]
     judged = [r for r in mine if r.status != Status.SKIP]
@@ -101,13 +105,16 @@ def _category(key: str, results: Sequence[Result], rating: float | None, read: f
         score, note = UNREAD_CAP, "It can't go higher until every chapter has had its edit."
     if any(r.status == Status.FAIL and r.severity == MAJOR for r in judged) and score > MAJOR_CAP:
         worst = min((r for r in judged if r.status == Status.FAIL and r.severity == MAJOR), key=lambda r: r.score)
-        score, note = MAJOR_CAP, f"Held back by: {worst.label.lower()}."
+        score, note = MAJOR_CAP, f"Held back by: {_small(worst.label)}."
     if stopped := [r for r in judged if r.status == Status.FAIL and r.severity == CRITICAL]:
-        score, note = min(score, CRITICAL_CAP), f"Stopped by: {stopped[0].label.lower()}."
+        score, note = min(score, CRITICAL_CAP), f"Stopped by: {_small(stopped[0].label)}."
     if not note:
         weak = min(judged, key=lambda r: (r.score, -SEVERITY_WEIGHT[r.severity]))
-        note = f"Lowest: {weak.label.lower()}." if weak.score < 85 else ""
+        note = f"Lowest: {_small(weak.label)}." if weak.score < 85 else ""
     return CategoryScore(key, LABELS[key], round(max(0.0, min(100.0, score)), 1), weight, note, tuple(mine))
+
+
+NOT_DONE_YET = {"all_written", "pictures_there"}
 
 
 def build(kind: k.WrittenKind, results: Sequence[Result], *, ratings: Sequence[Rating] = (), read_share: float = 0.0,
@@ -122,8 +129,10 @@ def build(kind: k.WrittenKind, results: Sequence[Result], *, ratings: Sequence[R
     critical = [r for r in results if r.severity == CRITICAL and r.status == Status.FAIL]
     if critical:
         overall = min(overall, 49.0)
-    if critical:
+    if any(r.key not in NOT_DONE_YET for r in critical):
         status = STOPPED
+    elif critical:  # only work that is still to come, not a fault in what is there
+        status = UNFINISHED
     elif overall < READY_OVERALL - 5 or any(c.score < READY_EACH - 5 for c in categories):
         status = WORK
     elif unfinished or overall < READY_OVERALL or any(c.score < READY_EACH for c in categories):

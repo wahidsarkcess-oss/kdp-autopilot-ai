@@ -36,7 +36,8 @@ def grammar(book: BookText) -> Outcome | None:
         hits += [("a space before punctuation", m.start(), m.end()) for m in qc._SPACE_BEFORE_PUNCT.finditer(text)]
         hits += [("doubled punctuation", m.start(), m.end()) for m in re.finditer(r"[!?]{2,}|(?<!\.)\.\.(?!\.)|,,", text)]
         hits += [("a sentence without a capital", m.start(1), m.end(1))
-                 for m in re.finditer(r"[.!?] ([a-z]{2,})", text) if text[m.start() - 1:m.start()] not in "gem"]
+                 for m in re.finditer(r"[.!?] ([a-z]{2,})", text)
+                 if text[m.start() - 1:m.start()] not in "gem."]  # not after "e.g.", "a.m." or a pause (...)
         found += [Finding(f"{what[0].upper()}{what[1:]}.", c.title, w.around(text, a, b)) for what, a, b in hits]
         found += [Finding("Brackets that don't close.", c.title, s[:200]) for s in w.sentence_list(text)
                   if s.count("(") != s.count(")") and ":" not in s]
@@ -154,7 +155,7 @@ def reading_level(book: BookText) -> Outcome | None:
     scores = qc.readability_scores(w.prose(book.text))
     if scores is None:
         return None
-    ease, grade = scores
+    ease, grade = scores[0], max(0.0, scores[1])
     low, high = book.kind.grade
     bounds = qc.age_bounds(book.age_range)
     who = book.kind.label.lower()

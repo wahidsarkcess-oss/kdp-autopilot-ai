@@ -928,7 +928,16 @@ COVER_STYLES: tuple[CoverStyle, ...] = (
                "#c4572a"),
     CoverStyle("charcoal", "Plain: charcoal and gold, title in the middle", CoverTemplate.CENTERED, "#2b2b2b", "#f5d76e",
                "#f5d76e"),
+    CoverStyle("picture", "A picture from the book, title on a band", CoverTemplate.TOP_BAND, "#22344f", "#fff6dc", "#22344f"),
 )
+FROM_THE_BOOK = "picture"  # only for a book that has pictures
+
+
+def cover_styles(session: Session, project_id: str) -> tuple[CoverStyle, ...]:
+    """The cover designs this book can have."""
+    from kdp_autopilot.services import book_pictures
+    has = bool(book_pictures.pictures(session, project_id))
+    return tuple(s for s in COVER_STYLES if has or s.key != FROM_THE_BOOK)
 
 
 def cover_style(key: str) -> CoverStyle:
@@ -997,6 +1006,8 @@ def last_choices(session: Session, project_id: str) -> dict:
     if design_of_pages.key != "classic":
         out |= {"trim": design_of_pages.trim, "layout": design_of_pages.key,
                 "paper": PaperType.PREMIUM_COLOR_WHITE if design_of_pages.picture_book else PaperType.BW_WHITE}
+    if any(s.key == FROM_THE_BOOK for s in cover_styles(session, project_id)):
+        out["style"] = FROM_THE_BOOK
     row = prod.latest_cover_design(session, project_id)
     if row is None:
         return out
@@ -1017,10 +1028,27 @@ def _all_pictures(session: Session, project: Project) -> bool:
     return bool(project.manuscript.chapters) and not book_pictures.waiting(session, project)
 
 
+def _cover_picture(session: Session, files_root: Path, project: Project, chapter_id: int | None, actor: str) -> int:
+    """One of the book's own pictures, stored as the picture of the cover. Its rights were settled when it was added."""
+    from kdp_autopilot.services import book_pictures as bp
+    rows = bp.pictures(session, project.id)
+    order = [c.id for c in project.manuscript.chapters if c.id in rows]
+    if not order:
+        raise QuickBookError("This book has no pictures yet, so none can go on the cover. Pick another cover design.")
+    chosen = chapter_id if chapter_id in rows else order[0]
+    try:
+        data = bp.read(files_root, project.id, rows[chosen])
+        return prod.save_background_image(session, files_root, project.id, "cover-picture.jpg", data, actor=actor).id
+    except (bp.PictureError, prod.ProductionError) as exc:
+        raise QuickBookError(str(exc)) from None
+
+
 def make_files(session: Session, files_root: Path, project_id: str, *, author: str, style_key: str = "horizon",
                colors: str = "ocean", back_text: str = "", trim_key: str = "6x9", paper: PaperType = PaperType.BW_WHITE,
-               layout_key: str | None = None, actor: str = OWNER):
-    """Make the cover and every book file for the approved text. Returns the production build."""
+               layout_key: str | None = None, cover_page: int | None = None, actor: str = OWNER):
+    """Make the cover and every book file for the approved text. Returns the production build.
+
+    ``cover_page`` is the chapter whose picture goes on the cover (cover style "picture"); None takes the first."""
     project = bf.get_project(session, project_id)
     version = ms.latest_version(session, project.manuscript.id)
     if version is None or version.locked_at is None:
@@ -1037,6 +1065,7 @@ def make_files(session: Session, files_root: Path, project_id: str, *, author: s
         design = CoverDesign(title=version.title, subtitle=version.subtitle, author=author,
                              back_text=(back_text or "").strip()[:2000], template=style.template,
                              background_color=style.background, text_color=style.text, accent_color=style.accent,
+                             font_key="playful" if style.key == FROM_THE_BOOK else "vera",
                              art=style.art, color_set=colors if style.art else "", art_seed=cover_seed(version.title))
         last = next(iter(prod.project_builds(session, project.id)), None)  # made again: the pages keep their font
         kept = prod.PrintOptions.model_validate_json(last.settings_json) if last else None
@@ -1053,7 +1082,8 @@ def make_files(session: Session, files_root: Path, project_id: str, *, author: s
     except ValidationError as exc:
         raise QuickBookError(describe_validation_error(exc)) from None
     try:
-        row = prod.save_cover_design(session, project.id, design, actor=actor)
+        art = _cover_picture(session, files_root, project, cover_page, actor) if style.key == FROM_THE_BOOK else None
+        row = prod.save_cover_design(session, project.id, design, background_asset_id=art, image_rights_confirmed=art is not None, actor=actor)
         return prod.build_production_files(session, files_root, version.id, row.id, options, actor=actor)
     except prod.ProductionError as exc:
         raise QuickBookError(str(exc)) from None

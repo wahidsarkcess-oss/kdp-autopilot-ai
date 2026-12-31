@@ -383,11 +383,12 @@ def build_production_files(session: Session, files_root: Path, version_id: int, 
                            font_size=options.font_size, line_spacing=options.line_spacing, layout=layout,
                            color=options.paper in COLOR_PAPER)
         notes += docx.notes
-        front = front_cover_files(design, family, spec, trim.width_in, trim.height_in, background)
+        lettering = get_family("playful") if design.font_key == "playful" else family  # the cover of a picture book
+        front = front_cover_files(design, lettering, spec, trim.width_in, trim.height_in, background)
         (work / "front.png").write_bytes(front.png)
         (work / "kindle.jpg").write_bytes(front.kindle_jpg)
         geometry = cover_geometry(spec, trim, interior.page_count, options.paper)
-        cover = render_full_cover(work / "cover.pdf", design, family, spec, geometry, background)
+        cover = render_full_cover(work / "cover.pdf", design, lettering, spec, geometry, background)
         notes += cover.notes
         epub = render_epub(work / "book.epub", content, cover_jpg=front.kindle_jpg, layout=layout, family=family)
         notes += epub.notes

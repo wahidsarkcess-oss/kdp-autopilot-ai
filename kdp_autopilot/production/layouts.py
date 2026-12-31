@@ -44,7 +44,7 @@ LAYOUTS: dict[str, Layout] = {x.key: x for x in (
     Layout("reference", "Reference", "Entries that are easy to find, with the section at the top of the page.", "", opener="left",
            drop=0.04, justify=False, spacing=1.32, size=10.5, sub_contents=False),
     Layout("childrens", "Picture book", "A picture on the left, a few large words on the right.", "", justify=False, running_heads=False,
-           contents=False, spacing=1.5, size=20.0, font="fira", trim="8.5x8.5", picture_book=True),
+           contents=False, spacing=1.5, size=22.0, font="fira", trim="8.5x8.5", picture_book=True),
 )}
 
 

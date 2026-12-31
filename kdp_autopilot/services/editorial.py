@@ -498,7 +498,8 @@ def report(session: Session, project_id: str) -> EditorialReport:
     state = ms.current_state(session, m)
     approved = newest if newest is not None and newest.locked_at is not None and newest.content_hash == state.content_hash else None
     file_results, files_ok = _file_results(session, project, approved)
-    results = ck.run(book) + _extra_results(session, project, log, approved) + file_results
+    planned = cr.outline_checks(session, project) if stored is not None else []
+    results = ck.run(book) + planned + _extra_results(session, project, log, approved) + file_results
     read = chapters_read(session, project, log)
     texts = {c.id: ms.latest_revision(session, c.id) for c in m.chapters}
     words = sum(r.word_count for r in texts.values() if r is not None)

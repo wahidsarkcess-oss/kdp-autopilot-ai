@@ -7,7 +7,7 @@ the special blocks out first, lets ``markdown.parse`` read the rest, and puts th
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from kdp_autopilot.production import figures as fig
 from kdp_autopilot.production import markdown as md
@@ -104,6 +104,12 @@ def _rich_list(lines: list[str]) -> RichList | None:
             marker, checked, text = "☐", t.group(1).lower() == "x", t.group(2)
         out.items.append(Item(marker, md.parse_inline(text), level, checked))
     return out
+
+
+def verse(chapter: BookChapter) -> BookChapter:
+    """A page of a picture story: every line stays a line of its own, as it was written to be read aloud."""
+    text = re.sub(r"[ \t]*\n[ \t]*\n?[ \t]*", "\n\n", (chapter.markdown or "").replace("\r\n", "\n").strip())
+    return replace(chapter, markdown=text)
 
 
 def parse(chapter: BookChapter) -> RichChapter:

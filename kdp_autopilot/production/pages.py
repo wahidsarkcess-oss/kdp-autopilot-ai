@@ -561,13 +561,13 @@ def _picture_story(content: BookContent, sheet: Sheet, geometry: InteriorGeometr
     story = _front(content, sheet, height)
     story += [PageBreak(), Spacer(1, height * 0.3), Paragraph("This book belongs to", ParagraphStyle("own", parent=sheet["author"])),
               Spacer(1, sheet.size * 1.5), Lines(1, sheet.size * 2.4, "#777777")]
-    chapters = [rich.parse(c) for c in content.chapters]
+    chapters = [rich.parse(rich.verse(c)) for c in content.chapters]
     texts = [[b for b in c.blocks if isinstance(b, (md.Paragraph, md.Quote, md.ListBlock))] for c in chapters]
     size = sheet.size
 
     def words(blocks: list, at: float) -> list[Paragraph]:
-        style = ParagraphStyle("story", parent=sheet["body"], fontSize=at, leading=at * 1.5, alignment=TA_CENTER, firstLineIndent=0,
-                               spaceAfter=at * 0.7)
+        style = ParagraphStyle("story", parent=sheet["body"], fontSize=at, leading=at * 1.35, alignment=TA_CENTER, firstLineIndent=0,
+                               spaceAfter=at * 0.45)
         out = []
         for b in blocks:
             groups = [b.spans] if isinstance(b, md.Paragraph) else b.paragraphs if isinstance(b, md.Quote) else b.items
@@ -578,6 +578,11 @@ def _picture_story(content: BookContent, sheet: Sheet, geometry: InteriorGeometr
         return sum(p.wrap(width, 9999)[1] + p.style.spaceAfter for p in paras)
     while size > 12 and any(tall(words(t, size)) > height * 0.9 for t in texts):
         size -= 1
+    # A slightly smaller size when that keeps every line whole: no lonely word on a line of its own.
+    for at in (s / 2 for s in range(int(size * 2), int(max(12, size - 5) * 2) - 1, -1)):
+        if all(p.wrap(width, 9999)[1] <= at * 1.36 for t in texts for p in words(t, at)):
+            size = at
+            break
     first = True
     for chapter, made, blocks in zip(content.chapters, chapters, texts):
         notes += made.problems

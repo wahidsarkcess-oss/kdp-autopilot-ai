@@ -62,6 +62,8 @@ FIRA = FontFamily("fira", "Fira Sans", FONT_DIR / "FiraSans-Regular.ttf", FONT_D
 FIRA_SERIF = replace(FIRA, key="fira_serif", display=FONT_DIR / "DMSerifDisplay-Regular.ttf")
 FIRA_SLAB = replace(FIRA, key="fira_slab", display=FONT_DIR / "AlfaSlabOne-Regular.ttf")
 FIRA_ROUND = replace(FIRA, key="fira_round", display=FONT_DIR / "LilitaOne-Regular.ttf")
+# For the cover of a picture book: every bold line is set in the playful letters.
+PLAYFUL = replace(FIRA, key="playful", label="Playful titles (Lilita One) with Fira Sans", bold=FONT_DIR / "LilitaOne-Regular.ttf")
 STYLES = ("bold", "italic", "display")  # what a drawing can ask for besides the regular style
 
 
@@ -102,7 +104,7 @@ def available_families() -> tuple[FontFamily, ...]:
         paths = [_find(n) for n in names]
         if all(paths):
             families.append(FontFamily(key, label, *paths))  # type: ignore[arg-type]
-    families += [LORA, FIRA]
+    families += [LORA, FIRA, PLAYFUL]
     return tuple(f for f in families if all(p.is_file() for p in f.files))
 
 

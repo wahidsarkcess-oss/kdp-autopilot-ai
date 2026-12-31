@@ -14,6 +14,7 @@ from dataclasses import asdict, dataclass
 from kdp_autopilot.domain.enums import CheckStatus
 from kdp_autopilot.factory.guards import find_boilerplate, find_placeholders, STYLE_IMITATION
 
+PICTURE_PAGE_WORDS = 120  # a brief this short is a page of a picture story, not a chapter
 MIN_SHARE_FAIL = 0.25
 MIN_SHARE_WARN = 0.6
 MAX_SHARE_WARN = 1.6
@@ -66,8 +67,8 @@ def validate_chapter(text: str, *, title: str, target_words: int | None, points:
         checks.append(ChapterCheck("Length", CheckStatus.NOT_EVALUABLE, "No target length in the brief yet."))
     else:
         share = words / target_words
-        if share < MIN_SHARE_FAIL:
-            status = CheckStatus.FAIL
+        if share < MIN_SHARE_FAIL:  # a page of a picture story may hold one word on purpose
+            status = CheckStatus.FAIL if target_words > PICTURE_PAGE_WORDS else CheckStatus.WARNING
         elif share < MIN_SHARE_WARN or share > MAX_SHARE_WARN:
             status = CheckStatus.WARNING
         else:

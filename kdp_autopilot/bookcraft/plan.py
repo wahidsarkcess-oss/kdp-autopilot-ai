@@ -270,7 +270,8 @@ def outline_checks(craft: Craft, chapters: list[tuple[int, str, str, list[str]]]
         add("plan_people", "The people are known before writing", MAJOR,
             [] if craft.characters else [Finding("The plan names no characters.", fix="Plan the book again, or add "
                                                  "them in the note to Claude.")], f"{len(craft.characters)} planned.")
-        names = [p.name.split()[0] for p in craft.characters if p.name]
+        names = [n for p in craft.characters if (n := re.sub(r"^(?:the|a|an|mr|mrs|ms|dr)\.?\s+", "", p.name.strip(), flags=re.I).split()[:1])]
+        names = [n[0] for n in names if n[0][:1].isupper()]  # "the bat twins" is not a name
         same = sorted({n for n in names if sum(o[:1].lower() == n[:1].lower() for o in names) > 1})
         stock = [n for n in names if n.lower() in AI_NAMES]
         found = []

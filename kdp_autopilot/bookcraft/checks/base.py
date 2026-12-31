@@ -140,7 +140,7 @@ def run(book: BookText, keys: set[str] | None = None) -> list[Result]:
             continue
         if made is None:
             out.append(Result(item.key, item.label, item.category, item.severity, Status.SKIP, 0.0,
-                              "Nothing to judge yet."))
+                              "There is nothing of this kind in the book."))
             continue
         score = max(0.0, min(100.0, float(made.score)))
         out.append(Result(item.key, item.label, item.category, item.severity, made.status or status_for(score), score,

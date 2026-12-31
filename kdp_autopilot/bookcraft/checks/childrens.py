@@ -47,8 +47,6 @@ def page_words(book: BookText) -> Outcome | None:
         n = w.count(text)
         if n > page * 1.25:
             found.append(Finding(f"{n} words; about {page} is enough for ages {ages}.", c.title, fix="Cut, or spread over two pages."))
-        if n < 4:
-            found.append(Finding("Hardly any words on this page.", c.title))
         long = [s for s in w.sentence_list(text) if w.count(s) > sentence + 4]
         found += [Finding(f"A sentence of {w.count(s)} words.", c.title, s[:200], "Cut it in two.") for s in long[:2]]
     return outcome(found, f"Every page suits ages {ages}.", each=70, per=max(1, len(book.chapters) / 2))

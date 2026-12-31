@@ -262,7 +262,7 @@ def _rich_chapters(book: epub.EpubBook, content: BookContent, layout, family, co
         return name
 
     for index, chapter in enumerate(content.chapters, start=1):
-        made = rich.parse(chapter)
+        made = rich.parse(rich.verse(chapter) if layout.picture_book else chapter)
         notes += made.problems
         drawn = [0]
 

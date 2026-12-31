@@ -24,6 +24,7 @@ from kdp_autopilot.production.kdp_specs import DEFAULT_SPEC
 from kdp_autopilot.quality import picture_books
 from kdp_autopilot.quality.reference_lists import check_first_note
 from kdp_autopilot.services import book_factory as bf
+from kdp_autopilot.services import book_pictures
 from kdp_autopilot.services import craft as cr
 from kdp_autopilot.services import kept_forms as kf
 from kdp_autopilot.services import manuscripts as ms
@@ -686,9 +687,10 @@ def _files_form(ctx: AppContext, project_id: str) -> kept_form.Form:
     with session_scope(ctx.session_factory) as session:
         saved = qb.last_choices(session, project_id)
         spec = prod.load_spec(session)
+        styles = [s.key for s in qb.cover_styles(session, project_id)]
     return kept_form.open_form(
         ctx, kf.FILES + project_id, prefix="cb_f", save_label="Make the book files", saved=saved,
-        choices={"colors": list(SETS), "style": [s.key for s in qb.COVER_STYLES],
+        choices={"colors": list(SETS), "style": styles,
                  "trim": [t.key for t in spec.trim_sizes], "paper": [p for p in PaperType if p in spec.paper], "layout": list(layouts.LAYOUTS)})
 
 
@@ -698,18 +700,23 @@ def _step_files(ctx: AppContext, project_id: str, form: kept_form.Form) -> None:
                "cover picture and a Word file. You can fine-tune any of them later in Cover Studio.")
     with session_scope(ctx.session_factory) as session:
         spec = prod.load_spec(session)
+        styles = {s.key: s.label for s in qb.cover_styles(session, project_id)}
+        with_picture = book_pictures.pictures(session, project_id)
+        pages = {c.id: f"{c.position}. {c.title}" for c in bf.get_project(session, project_id).manuscript.chapters if c.id in with_picture}
     trims = [t.key for t in spec.trim_sizes]
     trim_labels = {t.key: t.label for t in spec.trim_sizes}
     papers = [p for p in PaperType if p in spec.paper]
     form.notice()
     author = st.text_input("Author name on the cover", form["author"], max_chars=120,
                            help="Your name or a pen name.", **form.box("author"))
-    styles = {s.key: s.label for s in qb.COVER_STYLES}
     colors = st.selectbox("Cover colors", list(SETS), format_func=lambda k: SETS[k].label,
                           **form.pick("colors", list(SETS)))
     _cover_pictures(ctx, project_id, colors, author)
     style = st.radio("Cover design", list(styles), format_func=styles.get,
                      help="The plain designs have colors of their own.", **form.pick("style", list(styles)))
+    cover_page = None
+    if style == qb.FROM_THE_BOOK:
+        cover_page = st.selectbox("Which picture goes on the cover?", list(pages), format_func=pages.get, key="cb_cover_page")
     cols = st.columns(2)
     trim = cols[0].selectbox("Paperback size", trims, format_func=trim_labels.get,
                              **form.pick("trim", trims))
@@ -724,7 +731,7 @@ def _step_files(ctx: AppContext, project_id: str, form: kept_form.Form) -> None:
                 with session_scope(ctx.session_factory) as session:
                     build = qb.make_files(session, ctx.settings.resolved_data_dir, project_id, author=author,
                                           style_key=style, colors=colors, back_text=back_text, trim_key=trim, paper=paper,
-                                          layout_key=design)
+                                          layout_key=design, cover_page=cover_page)
                     pages = build.page_count
                     form.saved(session)
         except qb.QuickBookError as exc:
