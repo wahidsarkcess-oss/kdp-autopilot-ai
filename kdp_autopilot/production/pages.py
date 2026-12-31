@@ -412,9 +412,11 @@ def _table(block: md.Table, sheet: Sheet, width: float) -> Flowable:
              ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 5)]
     if empty:
         style += [("INNERGRID", (0, 0), (-1, -1), 0.5, line), ("BOX", (0, 0), (-1, -1), 0.7, line)]
+    if len(data) <= 8:  # a short table stays whole; not a KeepTogether, which a heading above it can't hold on to
+        style.append(("NOSPLIT", (0, 0), (-1, -1)))
     table.setStyle(TableStyle(style))
     table.spaceBefore, table.spaceAfter = sheet.lead * 0.4, sheet.lead * 0.8
-    return KeepTogether([table]) if len(data) <= 7 else table
+    return table
 
 
 def _cell_height(row: list, widths: list[float], sheet: Sheet) -> float:

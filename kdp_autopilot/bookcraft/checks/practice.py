@@ -50,7 +50,7 @@ def steps(book: BookText) -> Outcome | None:
 @check("safety_first", "Warnings come before the step", k.ACCURACY, MAJOR, kinds=("guide",))
 def safety_first(book: BookText) -> Outcome | None:
     """A dangerous job must have a warning, and it must stand before the numbered steps."""
-    risky = re.compile(r"\b(?:mains|electric(?:al|ity)?|wiring|drill|saw|chainsaw|ladder|bleach|ammonia|solvent|gas (?:line|pipe|valve)|"
+    risky = re.compile(r"\b(?:mains|electric(?:al|ity)?|wiring|drill|(?:a|the|hand|circular) ?saw|sawing|chainsaw|ladder|bleach|ammonia|solvent|gas (?:line|pipe|valve)|"
                        r"boiling|hot oil|blade|chisel|asbestos|lye|acid)\b", re.I)
     found, seen = [], 0
     for c in book.chapters:

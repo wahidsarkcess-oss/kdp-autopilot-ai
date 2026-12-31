@@ -141,10 +141,14 @@ def depth(book: BookText) -> Outcome | None:
         if _ANSWERS.search(c.title):
             continue
         paras = [p for p in prose_paragraphs(c.content) if w.count(p) >= 25]
-        total += len(paras)
+        shown = 0  # a set of steps or a table is detail too, and in a practical book most of it
+        if book.kind.family in (k.PRACTICE, k.TEACHING):
+            shown = len(re.findall(r"^\s{0,3}1[.)]\s", c.content, re.M)) + len(re.findall(r"^\|?\s*:?-{3,}", c.content, re.M))
+        total += len(paras) + 2 * shown
+        good += 2 * shown
         flat = [p for p in paras if len(_DETAIL.findall(p)) == 0]
         good += len(paras) - len(flat)
-        if len(paras) >= 4 and len(flat) / len(paras) > 0.5:
+        if len(paras) >= 4 and len(flat) / (len(paras) + 2 * shown) > 0.5:
             found.append(Finding(f"{len(flat)} of {len(paras)} paragraphs give no example, figure, reason or condition.",
                                  c.title, w.plain_text(flat[0])[:240], "Show it: a case, a number, a because."))
     if total < 4:

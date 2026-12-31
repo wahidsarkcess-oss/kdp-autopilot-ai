@@ -9,7 +9,7 @@ The stages and what closes each one:
 5. Copyediting              language, spelling and repetition checks have no failure
 6. Fact-checking            no made-up authority, wrong sum, contradiction or open fact is left
 7. Final proofreading       the owner has read and approved the newest text
-8. Publication validation   the files are made from that text and pass their checks
+8. Publication validation   the files are made from that text and pass, and rights and AI use are declared
 
 One copy and paste covers stages 4 to 7 for as many chapters as fit in an answer. Nothing goes into the text without the
 owner's tick, every change is a new saved version of its chapter, and an approved text never changes by itself.
@@ -423,7 +423,7 @@ CRITERIA = (
     ("Copyediting", "The language, spelling and repetition checks show no failure."),
     ("Fact-checking", "No made-up authority, wrong sum, contradiction or open fact is left."),
     ("Final proofreading", "You have read and approved the newest text."),
-    ("Publication validation", "The book files are made from that text and pass their checks."))
+    ("Publication validation", "The book files are made from that text and pass their checks, and rights and AI use are declared."))
 _COPY = {"grammar", "spelling", "worn_phrases", "empty_sentences", "repeated_passages", "repeated_ideas", "placeholders"}
 
 
@@ -547,6 +547,7 @@ def _stages(session: Session, project: Project, book: BookText, results: Sequenc
     structure = {r.key for r in results if r.category == k.STRUCTURE} | {"editor_rewrites", "covers_plan"}
     accuracy = {r.key for r in results if r.category == k.ACCURACY} - {"facts_checked"}
     unread = len([c for c in chapters if c.id not in read])
+    declared = any(r.key == "ai_declared" and r.status == Status.PASS for r in results)
     rows = (
         (planned, "Approved." if planned else outline[0].detail if outline else "Approve the outline."),
         (bool(chapters) and not left, "Nothing left to look up." if not left else f"{len(left)} fact(s) still to look up."),
@@ -558,7 +559,8 @@ def _stages(session: Session, project: Project, book: BookText, results: Sequenc
         (drafted and not worst(accuracy) and not left, "Nothing open." if drafted and not worst(accuracy) and not left else worst(accuracy)
          or (f"{len(left)} fact(s) still to look up." if left else "Waits for the chapters.")),
         (approved is not None, "You approved this text." if approved is not None else "Read the text and approve it."),
-        (approved is not None and files_ok, "The files pass." if approved is not None and files_ok else "Make the book files." if approved is None or
+        (approved is not None and files_ok and declared, "The files pass and the rights are declared." if approved is not None and files_ok and declared
+         else "Declare the rights and the use of AI on the Quality Control page." if approved is not None and files_ok else "Make the book files." if approved is None or
          prod.latest_build(session, approved.id) is None else "The files have a problem."))
     return tuple(Stage(i, name, done, detail, criteria) for i, ((name, criteria), (done, detail)) in enumerate(zip(CRITERIA, rows, strict=True), 1))
 
