@@ -1,23 +1,31 @@
-"""How good the book is and whether it is ready: ten scores, what stops it, and what to do next.
+"""How good the book is: ten scores, each with what it rests on, how sure it can be and why it is not higher.
 
-The scores are earned, not given:
+The scores are earned, not given (stricter since v0.38):
 
-* every score is worked out from checks on the text itself; a check that had nothing to judge lowers trust, never raises it;
-* a failed critical check holds its score at 35 or lower, and the whole book under 50, 5 points less for each one more;
-* the app can't read like an editor, so content quality can't pass 70 until an editor (Claude, or the owner) has been
-  through the text. An editor's rating counts only with words quoted from the book. It can lower a score all the way, and
-  lift it by at most 15 points; the four scores that need a reader stay at 85 or lower without a rating;
-* "publication-ready" needs every stage done and no critical problem, whatever the average is.
+* every score is worked out from checks on the text and the files themselves. That a chapter exists, that a stage was
+  passed or that somebody ticked a box earns no points: such things only hold a score down while they are missing;
+* a failed critical check, or a problem that keeps the book from the shop, holds its score at 35 or lower and the whole
+  book under 50, 5 points less for each one more;
+* an AI's rating counts only with words quoted from the book, and it can only lower a score. An AI that says the book is
+  good proves nothing, the less so when the same AI wrote it;
+* every score has a ceiling for as long as something was not looked at: facts nobody looked up, sums nobody worked out,
+  text no editor has been through, files that don't exist yet, rights that were not declared;
+* and every score says how sure it is: checked by the app, partly checked, limited verification, or unverified.
+
+The score says how good the book looks to these checks. Whether it may be published is a different question, answered by
+``services.gate``: a book with a high score and one open blocker is not ready.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from dataclasses import dataclass, field
+from collections.abc import Collection, Sequence
+from dataclasses import dataclass, field, replace
 
 from kdp_autopilot.bookcraft import kinds as k
 from kdp_autopilot.bookcraft.checks.base import CRITICAL, MAJOR, SEVERITY_WEIGHT, Finding, Result, Status
 from kdp_autopilot.bookcraft.edits import Rating
+from kdp_autopilot.verify import model as md
+from kdp_autopilot.verify.model import Basis, Problem
 
 CATEGORIES: tuple[tuple[str, str], ...] = (
     (k.CONTENT, "Content quality"), (k.ACCURACY, "Accuracy and reliability"), (k.ORIGINALITY, "Originality"),
@@ -30,20 +38,23 @@ WEIGHTS = {k.CONTENT: 1.6, k.ACCURACY: 1.2, k.ORIGINALITY: 1.0, k.STRUCTURE: 1.0
 CRITICAL_CAP, MAJOR_CAP, UNREAD_CAP, NOTHING_JUDGED = 35.0, 70.0, 70.0, 50.0
 RATED = (k.CONTENT, k.STRUCTURE, k.AUDIENCE, k.READABILITY)
 UNRATED_CAP = 85.0  # what checks alone can give a score that needs a reader
-BLIND = {k.ACCURACY: (95.0, "No higher: the app can't tell whether a statement is true."),
-         k.ORIGINALITY: (95.0, "No higher: the app can't search other books.")}
 READY_OVERALL, READY_EACH = 80.0, 65.0
+# Being there earns nothing. Missing, these hold a score down.
+GATES = {"all_written", "ai_declared", "edited", "editor_facts", "editor_rewrites", "outline_approved", "pictures_there"}
+# Which score a problem of the publication gate holds down.
+HOLDS = {md.SECTIONS: k.COMPLETENESS, md.EDITING: k.EDITORIAL, md.PICTURES: k.VISUAL, md.ANSWERS: k.ACCURACY, md.SUMS: k.ACCURACY,
+         md.CONSISTENCY: k.ACCURACY, md.FACTS: k.ACCURACY, md.FILES: k.PUBLISHING, md.PARTS: k.PUBLISHING, md.LAYOUT: k.PUBLISHING,
+         md.METADATA: k.PUBLISHING, md.ORIGINAL: k.ORIGINALITY, md.READERS: k.AUDIENCE}
 
 READY, UNFINISHED, WORK, STOPPED = "READY", "UNFINISHED", "WORK", "STOPPED"
-STATUS_LABELS = {READY: "Publication-ready", UNFINISHED: "Good so far, not finished", WORK: "Needs more work",
-                 STOPPED: "Not ready: serious problems"}
+STATUS_LABELS = {READY: "Good quality", UNFINISHED: "Good so far, not finished", WORK: "Needs more work", STOPPED: "Serious problems"}
 
 LIMITS = (
     "A high score means the checks and the edit found little left to put right. It doesn't promise that readers will like the book or that it will sell.",
-    "The app compares the chapters with each other, with the texts you added for comparison and with the titles you saved. It can't "
-    "search the web or other books, so it can't promise that nothing resembles another work.",
+    "The app compares the chapters with each other, with the texts you added for comparison, with your other books and with the titles you saved. It can't "
+    "search the web or other people's books, so it can't promise that nothing resembles another work.",
     "It finds claims without a source, wrong sums and facts that disagree. It can't tell whether a statement is true: that is your check.",
-    "An editor's rating comes from an AI's reading, not from readers or a professional editor.")
+    "An editor's rating comes from an AI's reading, not from readers or a professional editor. It can lower a score here, never lift it.")
 
 
 @dataclass(frozen=True)
@@ -55,6 +66,14 @@ class CategoryScore:
     note: str  # why it is not higher, in a few words
     results: tuple[Result, ...] = ()
     judged: bool = True  # False: nothing could be looked at yet, so the score only holds a place
+    confidence: str = md.PARTLY
+    evidence: tuple[str, ...] = ()  # what the score rests on
+    limits: tuple[str, ...] = ()  # what nobody looked at, or what the app can't see
+    outstanding: tuple[str, ...] = ()  # what would make it surer
+
+    @property
+    def confidence_label(self) -> str:
+        return md.CONFIDENCE_LABELS[self.confidence]
 
 
 @dataclass(frozen=True)
@@ -78,6 +97,7 @@ class Report:
     unfinished: tuple[str, ...] = ()  # stages still open, in plain words
     limits: tuple[str, ...] = LIMITS
     strengths: tuple[str, ...] = field(default_factory=tuple)
+    confidence: str = md.PARTLY  # of the whole score: as sure as its least sure weighty part
 
     @property
     def label(self) -> str:
@@ -95,55 +115,204 @@ def _small(label: str) -> str:
     return label[:1].lower() + label[1:]
 
 
-def _category(key: str, results: Sequence[Result], rating: float | None, read: float, weight: float) -> CategoryScore:
+# --- how sure a score can be, and how high it may go ------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class _Trust:
+    ceiling: float
+    why: str  # said when the ceiling holds the score
+    confidence: str
+    evidence: tuple[str, ...] = ()
+    limits: tuple[str, ...] = ()
+    outstanding: tuple[str, ...] = ()
+
+
+def _n(count: int, one: str, many: str | None = None) -> str:
+    return f"{count:,} {one if count == 1 else many or one + 's'}"
+
+
+def _trust(key: str, b: Basis, rated: bool) -> _Trust:
+    edited = b.read_share >= 0.95
+    who = "you" if b.edited_by_owner else "Claude"
+    round_ = f"The editing round covered {b.read_share:.0%} of the words (by {who})."
+    if key == k.CONTENT:
+        if not edited:
+            return _Trust(UNREAD_CAP, "It can't go higher until every chapter has had its edit.", md.LIMITED, (round_,) if b.read_share else (),
+                          ("Only the app's own checks looked at the text.",), ("Give every chapter its editing round.",))
+        if b.second_read:
+            return _Trust(90, "No higher: no professional editor or test reader has seen it.", md.PARTLY, (round_, "A second, cold reading found nothing serious that is still open."),
+                          ("Both readings were made by an AI, not by readers.",) if not b.edited_by_owner else ("No outside reader has seen it.",))
+        return _Trust(88 if b.edited_by_owner else 85, "No higher until a second, cold reading has been through it.", md.PARTLY, (round_,),
+                      ("The editor saw the text once, and may be the AI that wrote it.",) if not b.edited_by_owner else (), ("Let a new chat read the finished text (optional).",))
+    if key in (k.STRUCTURE, k.AUDIENCE):
+        own = (f"The approved outline is kept and was compared with the {'text' if key == k.STRUCTURE else 'chapters'}.",) if b.outline_kept and key == k.STRUCTURE else ()
+        if not rated:
+            return _Trust(UNRATED_CAP, "It can't go higher until an editor has rated it.", md.PARTLY, own, ("No reader has judged this yet.",), ("Give every chapter its editing round.",))
+        return _Trust(92, "No higher: no reader from outside has tried it.", md.PARTLY, (*own, "An editor read it with this question in mind."), ("No real reader has tried it.",))
+    if key == k.READABILITY:
+        return _Trust(95, "", md.CHECKED, ("Sentence length, word length and rhythm were measured in every chapter.",), ("A measure can't tell whether a passage is dull.",))
+    if key == k.ACCURACY:
+        return _accuracy(b)
+    if key == k.ORIGINALITY:
+        evidence = ("Every chapter was compared with every other one, sentence by sentence.",)
+        if b.originality_run:
+            evidence += (f"The approved text was compared with {_n(b.compared_with, 'text')} of yours and with the titles you saved." if b.compared_with else
+                         "The approved text was compared with your other books and the titles you saved.",)
+        return _Trust(85 if b.originality_run else 75, "No higher: it was compared with your own texts only, not with other people's books.", md.LIMITED, evidence,
+                      ("No comparison with other people's books or the web took place.",), () if b.originality_run else ("Run the originality check on the approved text.",))
+    if key == k.COMPLETENESS:
+        if b.outline_kept:
+            return _Trust(97, "", md.CHECKED, ("The text was compared with the outline you approved, chapter by chapter.",))
+        return _Trust(90, "No higher: there is no approved outline to compare with.", md.PARTLY, ("Every planned chapter was looked for.",), ("There is no approved outline on record.",))
+    if key == k.EDITORIAL:
+        found = ("Spelling, grammar, repetition and leftover marks were checked in every sentence.",)
+        if not edited:
+            return _Trust(60, "Only the language was checked. No editor has been through every chapter.", md.LIMITED, found,
+                          ("This is a check of the language, not an edit of the content.",), ("Give every chapter its editing round.",))
+        if b.second_read:
+            return _Trust(94, "", md.PARTLY, (*found, round_, "A second, cold reading came after the edit."))
+        return _Trust(88, "No higher until a second, cold reading has been through it.", md.PARTLY, (*found, round_), ("Nobody has read the text again after the edit.",) if not b.approved else
+                      ("Your own reading is the only one after the edit.",), ("Let a new chat read the finished text (optional).",))
+    if key == k.VISUAL:
+        if b.files != md.PASSED:
+            return _Trust(75, "No higher until the book files are made and checked.", md.LIMITED, ("Figures and tables were checked in the text.",),
+                          ("Nobody has seen the finished pages.",), ("Make the book files.",))
+        seen = ("You looked through every printed page.",) if b.pages_looked else ()
+        return _Trust(95 if b.pages_looked else 90, "" if b.pages_looked else "No higher until you have looked through the printed pages.", md.PARTLY,
+                      ("The pictures, figures and pages of the finished files were measured.", *seen), ("The app can't see whether a picture shows what the words say, or whether a page looks good.",),
+                      () if b.pages_looked else ("Look through every printed page.",))
+    return _shop(b)
+
+
+def _accuracy(b: Basis) -> _Trust:
+    evidence, limits, left = [], ["The app can't tell whether a statement is true."], []
+    if b.sums:
+        evidence.append(f"{_n(b.sums, 'answer')} with figures {'was' if b.sums == 1 else 'were'} worked out again from the question.")
+    if b.facts_sourced:
+        evidence.append(f"{_n(b.facts_sourced, 'statement')} {'was' if b.facts_sourced == 1 else 'were'} looked up, with a word on where.")
+    if b.fiction:
+        evidence.append("Ages, looks, family ties and dates were compared across the chapters.")
+        limits = ["A slip that no list of details shows can still be there."]
+    else:
+        evidence.append("Figures and claims were compared with each other across the chapters.")
+    if b.facts_waiting or b.sums_waiting:
+        if b.facts_waiting:
+            limits.append(f"Nobody has looked up {_n(b.facts_waiting, 'statement')}.")
+            left.append(f"Look up {_n(b.facts_waiting, 'statement')}.")
+        if b.sums_waiting:
+            limits.append(f"The app could not work out {_n(b.sums_waiting, 'answer')}.")
+            left.append(f"Work out {_n(b.sums_waiting, 'answer')} by hand.")
+        return _Trust(75, "Unverified: statements or answers are waiting for somebody to check them.", md.UNVERIFIED, tuple(evidence), tuple(limits), tuple(left))
+    if b.fiction:
+        return _Trust(92, "", md.PARTLY, tuple(evidence), tuple(limits))
+    if b.facts > b.facts_sourced:
+        said = b.facts - b.facts_sourced
+        limits.append(f"{_n(said, 'statement')} {'rests' if said == 1 else 'rest'} on your word, without a source.")
+        return _Trust(85, "No higher: some statements rest on your word alone.", md.PARTLY, tuple(evidence), tuple(limits), ("Write down where you looked.",))
+    if not b.facts:
+        limits.append("The app found no statement that needs a source; it can miss one.")
+        return _Trust(88, "No higher: no statement of the book was looked up.", md.PARTLY, tuple(evidence), tuple(limits))
+    return _Trust(93, "", md.PARTLY, tuple(evidence), tuple(limits))
+
+
+def _shop(b: Basis) -> _Trust:
+    left, evidence, limits = [], [], []
+    if b.files == md.PASSED:
+        evidence.append("The finished PDF, EPUB and Word file were opened and compared with the approved text.")
+        limits.append("EPUBCheck was run and its report read." if b.epubcheck else "EPUBCheck, the official test for EPUB files, was not run.")
+        if b.epubcheck:
+            evidence.append(limits.pop())
+    else:
+        left.append("Make the book files." if b.files == md.NOT_ASSESSED else "Correct what the file checks found, then make the files again.")
+    if not b.declared:
+        left.insert(0, "Declare your rights and the use of AI.")
+        return _Trust(40, "It can't go higher until you declare your rights and the use of AI.", md.UNVERIFIED, tuple(evidence), (*limits, "Nobody has declared the rights or the use of AI."), tuple(left))
+    evidence.append("You declared your rights and the use of AI.")
+    if b.files != md.PASSED:
+        return _Trust(40, "It can't go higher until the book files are made and pass.", md.LIMITED, tuple(evidence), tuple(limits), tuple(left))
+    if not b.listing:
+        return _Trust(60, "It can't go higher until the shop listing is saved.", md.PARTLY, tuple(evidence), tuple(limits), ("Write and save the shop listing.",))
+    evidence.append("The listing was checked against KDP's rules.")
+    return _Trust(100 if b.epubcheck else 95, "", md.CHECKED, tuple(evidence), tuple(limits))
+
+
+# --- the scores -------------------------------------------------------------------------------------------------------------
+
+def _category(key: str, results: Sequence[Result], rating: float | None, basis: Basis, weight: float, held: Sequence[Problem]) -> CategoryScore:
     mine = [r for r in results if r.category == key]
-    judged = [r for r in mine if r.status != Status.SKIP]
+    # A gate only shows when it is closed: that everything is written or ticked is no merit of the text.
+    judged = [r for r in mine if r.status != Status.SKIP and not (r.key in GATES and r.status == Status.PASS)]
+    trust = _trust(key, basis, rating is not None)
     if not judged:
-        return CategoryScore(key, LABELS[key], NOTHING_JUDGED, weight, "It is judged when the book files are made." if key == k.VISUAL else "Nothing could be checked yet.",
-                             tuple(mine), False)
+        note = "It is judged when the book files are made." if key == k.VISUAL else "Nothing could be checked yet."
+        score = min(NOTHING_JUDGED, trust.ceiling) if not held else CRITICAL_CAP
+        return CategoryScore(key, LABELS[key], score, weight, note if not held else f"Stopped by: {_small(held[0].title)}.", tuple(mine), False, md.NONE, (), trust.limits, trust.outstanding)
     total = sum(SEVERITY_WEIGHT[r.severity] for r in judged)
     measured = sum(r.score * SEVERITY_WEIGHT[r.severity] for r in judged) / total
     score, note = measured, ""
-    if rating is not None and key in RATED:
-        score = rating if rating < measured else min(measured + 15, 0.5 * measured + 0.5 * rating)
-        note = f"The editor gave {rating:.0f}." if rating < measured else ""
-    elif key in RATED and score > UNRATED_CAP:
-        score, note = UNRATED_CAP, "It can't go higher until an editor has rated it."
-    if key == k.CONTENT and read < 0.95 and score > UNREAD_CAP:
-        score, note = UNREAD_CAP, "It can't go higher until every chapter has had its edit."
-    if key in BLIND and score > BLIND[key][0]:
-        score, note = BLIND[key]
+    if rating is not None and key in RATED and rating < measured:
+        score, note = rating, f"The editor gave {rating:.0f}."
+    if score > trust.ceiling:
+        score, note = trust.ceiling, trust.why
     if any(r.status == Status.FAIL and r.severity == MAJOR for r in judged) and score > MAJOR_CAP:
         worst = min((r for r in judged if r.status == Status.FAIL and r.severity == MAJOR), key=lambda r: r.score)
         score, note = MAJOR_CAP, f"Held back by: {_small(worst.label)}."
-    if stopped := [r for r in judged if r.status == Status.FAIL and r.severity == CRITICAL]:
-        score, note = min(score, CRITICAL_CAP), f"Stopped by: {_small(stopped[0].label)}."
+    stopped = [_small(r.label) for r in judged if r.status == Status.FAIL and r.severity == CRITICAL] + [_small(p.title) for p in held]
+    if stopped:
+        score, note = min(score, CRITICAL_CAP), f"Stopped by: {stopped[0]}."
     if not note:
         weak = min(judged, key=lambda r: (r.score, -SEVERITY_WEIGHT[r.severity]))
         note = f"Lowest: {_small(weak.label)}." if weak.score < 85 else ""
-    return CategoryScore(key, LABELS[key], round(max(0.0, min(100.0, score)), 1), weight, note, tuple(mine))
+    checks = len(judged)
+    evidence = (f"{_n(checks, 'check')} on the text{' and the files' if key in (k.PUBLISHING, k.VISUAL) and basis.files != md.NOT_ASSESSED else ''}, "
+                f"{sum(r.status == Status.PASS for r in judged)} passed.", *trust.evidence)
+    return CategoryScore(key, LABELS[key], round(max(0.0, min(100.0, score)), 1), weight, note, tuple(mine), True, trust.confidence, evidence, trust.limits, trust.outstanding)
 
 
 NOT_DONE_YET = {"all_written", "pictures_there"}
+_SURE = {md.CHECKED: 3, md.PARTLY: 2, md.LIMITED: 1, md.UNVERIFIED: 0, md.NONE: 0}
 
 
-def build(kind: k.WrittenKind, results: Sequence[Result], *, ratings: Sequence[Rating] = (), read_share: float = 0.0,
-          unfinished: Sequence[str] = ()) -> Report:
-    """The report for one book. ``ratings`` are only those already proven with a quotation (``edits.proven_ratings``)."""
+def _whole(categories: Sequence[CategoryScore]) -> str:
+    """The confidence of the overall score: unverified or limited as soon as a weighty part is."""
+    judged = [c for c in categories if c.judged]
+    if not judged:
+        return md.NONE
+    if any(c.confidence == md.UNVERIFIED for c in judged if c.key in (k.ACCURACY, k.CONTENT)):
+        return md.UNVERIFIED
+    share = sum(c.weight * _SURE[c.confidence] for c in judged) / sum(c.weight for c in judged)
+    return md.CHECKED if share > 2.6 else md.PARTLY if share >= 1.6 else md.LIMITED
+
+
+def accepted_result(result: Result) -> Result:
+    """A failed check whose findings the owner has all explained: it no longer stops the score, and is still no pass."""
+    return replace(result, status=Status.WARN, score=max(result.score, 72.0), detail=f"{result.detail} You explained why it stays.")
+
+
+def build(kind: k.WrittenKind, results: Sequence[Result], *, ratings: Sequence[Rating] = (), read_share: float = 0.0, unfinished: Sequence[str] = (),
+          basis: Basis | None = None, problems: Collection[Problem] = ()) -> Report:
+    """The report for one book. ``ratings`` are only those already proven with a quotation (``edits.proven_ratings``);
+    ``problems`` are the open blockers that the evidence checks found."""
+    basis = basis or Basis(read_share=read_share, fiction=kind.fiction)
+    held: dict[str, list[Problem]] = {}
+    for p in problems:
+        if p.severity == md.BLOCKER and p.requirement in HOLDS:
+            held.setdefault(HOLDS[p.requirement], []).append(p)
     by_area: dict[str, list[float]] = {}
     for r in ratings:
         by_area.setdefault(r.area, []).append(r.score)
-    categories = tuple(_category(key, results, sum(v) / len(v) if (v := by_area.get(key)) else None, read_share,
-                                 WEIGHTS[key] * kind.weights.get(key, 1.0)) for key, _ in CATEGORIES)
+    categories = tuple(_category(key, results, sum(v) / len(v) if (v := by_area.get(key)) else None, basis, WEIGHTS[key] * kind.weights.get(key, 1.0),
+                                 held.get(key, ())) for key, _ in CATEGORIES)
     overall = sum(c.score * c.weight for c in categories) / sum(c.weight for c in categories)
     critical = [r for r in results if r.severity == CRITICAL and r.status == Status.FAIL]
-    if critical:
-        overall = min(overall, max(10.0, 54.0 - 5.0 * len(critical)))  # 49 for one, less for each one more
-    if any(r.key not in NOT_DONE_YET for r in critical):
+    serious = len(critical) + sum(len(v) for v in held.values())
+    if serious:
+        overall = min(overall, max(10.0, 54.0 - 5.0 * serious))  # 49 for one, less for each one more
+    if held or any(r.key not in NOT_DONE_YET for r in critical):
         status = STOPPED
     elif critical:  # only work that is still to come, not a fault in what is there
         status = UNFINISHED
-    elif overall < READY_OVERALL - 5 or any(c.judged and c.score < READY_EACH - 5 for c in categories):
+    elif overall < READY_OVERALL - 15 or any(c.judged and c.score < READY_EACH - 5 for c in categories if c.key != k.PUBLISHING and c.key != k.EDITORIAL):
         status = WORK
     elif unfinished or overall < READY_OVERALL or any(c.score < READY_EACH for c in categories):
         status = UNFINISHED
@@ -153,8 +322,8 @@ def build(kind: k.WrittenKind, results: Sequence[Result], *, ratings: Sequence[R
     bad = [r for r in results if r.status in (Status.FAIL, Status.WARN)]
     bad.sort(key=lambda r: (r.status != Status.FAIL, order.get(r.severity, 2), r.score))
     todos = tuple(Todo(r.label, _advice(r), r.severity if r.status == Status.FAIL else "HINT", r.category, r.findings) for r in bad)
-    strong = tuple(r.detail for r in results if r.status == Status.PASS and r.severity != "MINOR" and r.score >= 95)[:4]
-    return Report(round(overall, 1), status, categories, todos, tuple(results), tuple(unfinished), strengths=strong)
+    strong = tuple(r.detail for r in results if r.status == Status.PASS and r.severity != "MINOR" and r.score >= 95 and r.key not in GATES)[:4]
+    return Report(round(overall, 1), status, categories, todos, tuple(results), tuple(unfinished), strengths=strong, confidence=_whole(categories))
 
 
 def _advice(result: Result) -> str:

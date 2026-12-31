@@ -357,9 +357,9 @@ def readiness(session: Session, project_id: str) -> Readiness:
     if out.quality is None or not any(c["key"] == "content_policy" for c in blockers(out.quality)):
         # Read live, so a report made before a placeholder rule existed can't let one through.
         out.reasons.extend(placeholder_reasons(session, newest))
-    # Critical problems of the readiness report, for books planned with a kind (v0.37). Older books are only advised.
-    from kdp_autopilot.services import editorial
-    out.reasons.extend(r for r in editorial.blocking_reasons(session, project_id) if not any(r[:40] in x for x in out.reasons))
+    # What the publication gate has open (v0.38). A book made before v0.37 is only held by what every book needs.
+    from kdp_autopilot.services import gate
+    out.reasons.extend(gate.reasons(session, project_id))
     # The check of the printed pages, once it has run on the newest files (publishing.current_items runs it).
     out.reasons.extend(page_look.written_problems(session, prod.latest_build(session, newest.id)))
     out.ready = not out.reasons

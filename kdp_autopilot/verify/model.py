@@ -60,6 +60,7 @@ class Problem:
     keeps: str = ""  # what an explanation must say when the owner may keep it; "" = it can only be fixed
     mark: str = ""  # tells two problems of one check apart when neither quote nor title does
     old_books: bool = True  # also stops books made without a kind (before v0.37)
+    advice: bool = False  # it would stop a newer book; this one is only told about it
 
     @property
     def key(self) -> str:

@@ -49,6 +49,17 @@ _OPINION = re.compile(r"\b(?:I think|I believe|I find|in my (?:view|opinion|expe
 _ANSWERS = re.compile(r"\banswers?\b|\bpractice\b|\bcheck yourself\b|\bexercises?\b|\bworked example\b|\bexample\b|\bshopping list\b|\bobjectives?\b", re.I)
 
 
+# "Looked it up" says that somebody looked, not where. A source names something a reader could open.
+_NO_SOURCE = re.compile(r"^\W*(?:(?:i|we)\s+)?(?:have\s+)?(?:looked (?:it |this |them )?up|checked(?: it| this| them)?|verified|confirmed|ok(?:ay)?|yes|right|correct|true|done|known|"
+                        r"it is (?:right|true|correct)|i know (?:it|this)|own (?:knowledge|experience)|common knowledge|google|the internet|internet|online|web)\W*$", re.I)
+
+
+def state_of(source: str) -> str:
+    """What the owner's word is worth: with a source somebody could open, or on its own."""
+    words = " ".join((source or "").split())
+    return SAID if len(words) < 6 or _NO_SOURCE.match(words) else SOURCED
+
+
 @dataclass(frozen=True)
 class Statement:
     text: str
@@ -109,7 +120,7 @@ def find(book: BookText) -> list[Statement]:
     """Every statement to look up, in reading order: the facts of the plan first, then the sentences of the text."""
     out, seen = [], set()
     for i, f in enumerate(book.craft.facts if book.craft else []):
-        out.append(Statement(f.text, None, PLAN, (SOURCED if len(f.note.split()) >= 2 else SAID) if f.checked else WAITING, f.note, i))
+        out.append(Statement(f.text, None, PLAN, state_of(f.note) if f.checked else WAITING, f.note, i))
     if not applies(book):
         return out
     teaching = book.kind.family == k.TEACHING or book.kind.key == "workbook"
@@ -163,7 +174,7 @@ def settle(found: list[Statement], known: dict[str, dict], verdicts: dict[str, s
         if s.kind != PLAN:
             row = known.get(s.key)
             if row and row.get("by") == "owner":
-                s = replace(s, state=SOURCED if len(str(row.get("source", "")).split()) >= 2 else SAID, source=str(row.get("source", "")))
+                s = replace(s, state=state_of(str(row.get("source", ""))), source=str(row.get("source", "")))
             elif verdicts.get(s.key, "").startswith("VERIFIED"):
                 s = replace(s, state=SOURCED, source="Verified in Quality Control")
             elif (f := backed_by_plan(s, plan)) is not None and f.state != WAITING:

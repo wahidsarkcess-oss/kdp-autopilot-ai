@@ -116,6 +116,8 @@ def approve_outline(session: Session, project: Project, *, actor: str = OWNER) -
     craft.approved_outline = fingerprint(project)
     craft.approved_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     save(session, project.id, craft, actor=actor, what="outline approved")
+    from kdp_autopilot.services import verification  # imported here: it reads this module's records
+    verification.keep_outline(session, project)
 
 
 def edit_outline(session: Session, project: Project, changes: dict[int, tuple[str, str]], *, actor: str = OWNER) -> int:

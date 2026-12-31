@@ -54,7 +54,7 @@ def _sentences(book: BookText):
 def _problem(check: str, what: str, chapter: str, quote: str, other: str, mark: str) -> Problem:
     return Problem(check, CONSISTENCY, BLOCKER, what, "A reader who notices it stops believing the rest of the book.",
                    "Decide which is right and change the other.", chapter, quote=quote[:300], detail=other, mark=mark,
-                   keeps="why both are right (for example, years have passed, or it is another person)")
+                   keeps="why both are right (for example, years have passed, or it is another person)", old_books=False)
 
 
 def ages(book: BookText) -> list[Problem]:

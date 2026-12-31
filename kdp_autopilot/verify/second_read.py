@@ -92,4 +92,4 @@ def problem(found: Found, title: str) -> Problem:
              "reader": "This may not suit your reader", "repeat": "This was said before", "language": "This does not say what it means"}
     return Problem("second_read", KINDS[found.kind], BLOCKER if found.serious else WARNING, f"{names[found.kind]}: {found.why[:180]}" if found.why else names[found.kind],
                    "The second reading marked it as serious." if found.serious else "The second reading noticed it.", found.fix or "Look at it, and change it if the reader is right.",
-                   title, quote=found.find, keeps="why it is right as it is", mark=f"read {found.find}")
+                   title, quote=found.find, keeps="why it is right as it is", old_books=False, mark=f"read {found.find}")

@@ -230,10 +230,14 @@ def _contents(exp: Expected, pages: list[PdfPage], starts: list[int], bands: dic
             out.append(Problem("pdf_contents_wrong", LAYOUT, BLOCKER, f"The contents do not send the reader to page {start} for this part",
                                "The reader would turn to the wrong page.", "Make the files again.", part.title, page=3, mark="toc"))
     wrong = [n for n in numbered if n <= len(pages) and str(n) not in [fold(x) for x in bands[n][2]]]
-    unnumbered = [p.number for p in pages if first <= p.number and p.number not in numbered and p.lines]
-    if wrong or unnumbered:
-        out.append(Problem("pdf_numbers", LAYOUT, BLOCKER, f"{len(wrong) + len(unnumbered)} page(s) have a wrong page number or none", "The contents and the pages would not match.",
-                           "Make the files again.", page=(wrong or unnumbered)[0]))
+    own_end = next((p.number for p in reversed(pages) if p.lines and fold(p.text) != "notes"), len(pages))
+    without = [p.number for p in pages if first <= p.number <= own_end and p.number not in numbered and p.lines]
+    if wrong:
+        out.append(Problem("pdf_numbers", LAYOUT, BLOCKER, f"{len(wrong)} page(s) have a wrong page number", "The contents and the pages would not match.",
+                           "Make the files again.", page=wrong[0]))
+    if without:
+        out.append(warning("pdf_no_number", LAYOUT, f"{len(without)} page(s) of the text have no page number", "It looks like a slip.", "Make the files again.", page=without[0],
+                           items=tuple(f"page {n}" for n in without[:12])))
     return f"The contents name {len(exp.parts)} parts, each with the page where it really starts; {len(numbered)} page numbers were read back.", out
 
 
@@ -274,7 +278,7 @@ def _blank(pages: list[PdfPage], padded: int, starts: list[int]) -> tuple[str, l
                            items=tuple(f"page {n}" for n in inside[:12])))
     if tail > BLANKS_AT_END:
         out.append(Problem("pdf_blank_end", LAYOUT, BLOCKER, f"The last {tail} pages are empty", f"KDP sends back a file with more than {BLANKS_AT_END} empty pages at the end.",
-                           "Write more text, or sell the book only for Kindle: it is too short for a printed book.", page=len(pages) - tail + 1))
+                           "Make the files again: the app now fills so many pages with lined Notes pages. A longer text is better still.", page=len(pages) - tail + 1))
     said = f"{len(pages)} pages; {len(blank)} are empty" if blank else f"None of the {len(pages)} pages is empty"
     return said + (f", {tail} of them at the end to reach KDP's smallest number of pages." if tail and padded else "."), out
 
@@ -283,7 +287,8 @@ def _page_ends(exp: Expected, starts: list[int], bands: dict, pages: list[PdfPag
     out = []
     names = {fold(h): h for p in exp.parts for h in p.headings if fold(h)}
     alone, short = [], []
-    last_pages = {s - 1 for s in starts if s} | {len(pages)}
+    own_end = next((p.number for p in reversed(pages) if p.lines and fold(p.text) != "notes"), len(pages))
+    last_pages = {s - 1 for s in starts if s} | {own_end}
     for page in pages:
         body = bands[page.number][1]
         if not body or page.number < min([s for s in starts if s] or [1]):

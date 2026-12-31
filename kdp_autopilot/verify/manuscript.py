@@ -12,12 +12,18 @@ from kdp_autopilot.bookcraft.checks.base import BookText, Status
 from kdp_autopilot.bookcraft.checks.structure import _ANSWERS
 from kdp_autopilot.factory import additions
 from kdp_autopilot.quality.text import ChapterText, sentences
-from kdp_autopilot.verify.model import BLOCKER, EDITING, NOTE, SECTIONS, WARNING, Problem
+from kdp_autopilot.verify.model import BLOCKER, EDITING, NOTE, SECTIONS, WARNING, Problem as _Problem
+
+
+
+def Problem(*args, **more) -> _Problem:  # noqa: N802 - books made before v0.37 have no outline or edits on record, so these only advise there
+    return _Problem(*args, **{"old_books": False, **more})
+
 
 # --- the approved outline -----------------------------------------------------------------------------------------------
 
 
-def outline_problems(book: BookText, outline: Sequence[dict]) -> list[Problem]:
+def outline_problems(book: BookText, outline: Sequence[dict]) -> list[_Problem]:
     """``outline`` is the approved list of {"id", "title"}; the text must still have those chapters, in that order."""
     if not outline:
         return []
@@ -44,7 +50,7 @@ def outline_problems(book: BookText, outline: Sequence[dict]) -> list[Problem]:
     return out
 
 
-def unfinished(book: BookText) -> list[Problem]:
+def unfinished(book: BookText) -> list[_Problem]:
     """Chapters that are far too short for their plan, or that end on an announcement of something that never comes."""
     out = []
     for c in book.chapters:
@@ -75,7 +81,7 @@ class Edit:
     taken: bool
 
 
-def edit_problems(book: BookText, edits: Sequence[Edit]) -> tuple[list[Problem], int]:
+def edit_problems(book: BookText, edits: Sequence[Edit]) -> tuple[list[_Problem], int]:
     """(problems, how many agreed changes are really in the text)."""
     texts = dict(zip(book.chapter_ids, book.chapters, strict=False))
     out, there = [], 0
@@ -106,7 +112,7 @@ _AFTER_EDIT = {"grammar", "spelling", "spelling_style", "arithmetic", "contradic
 _WHAT = {"grammar": "grammar", "spelling": "spelling", "spelling_style": "spelling", "worn_phrases": "a worn phrase"}
 
 
-def new_mistakes(book: BookText, before: dict[int, str]) -> tuple[list[Problem], int]:
+def new_mistakes(book: BookText, before: dict[int, str]) -> tuple[list[_Problem], int]:
     """(what is wrong now and was not before the edits, how many chapters were compared). ``before`` holds the text of the edited chapters
     as it stood before their edits."""
     pairs = list(zip(book.chapter_ids, book.chapters, strict=False))
