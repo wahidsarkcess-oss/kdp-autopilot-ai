@@ -83,7 +83,7 @@ _WRITTEN_RULES = (
 def _made_rules(kind: str) -> tuple[tuple[re.Pattern[str], Fix], ...]:
     make = f"Make the book files on the {maker_page(kind)} page"
     return (  # a listing check can quote any words ("money making"), so it goes first
-        _rule(r"^Page check, ", get_kind(kind).page_key, f"Correct it on the {maker_page(kind)} page"),
+        _rule(r"^(Page|Puzzle) check, ", get_kind(kind).page_key, f"Correct it on the {maker_page(kind)} page"),
         _rule(r"^Listing check ", "kdp-listing-builder", "Fix it in the KDP Listing Builder"),
         _rule(r"^Save the book's listing", "kdp-listing-builder", "Save it in the KDP Listing Builder"),
         _rule(r"[Mm]ake the (book )?files|making|been made yet|outside the book's folder|changed after it was made",

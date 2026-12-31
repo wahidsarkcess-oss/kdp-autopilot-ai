@@ -13,6 +13,7 @@ import streamlit as st
 from pydantic import ValidationError
 
 from kdp_autopilot import cloud_sync
+from kdp_autopilot.db.models import ColoringBook
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.domain.enums import (
     AI_DISCLOSURE_LABELS,
@@ -26,6 +27,7 @@ from kdp_autopilot.makers.kinds import FACTS, LESSONS, PAGE_KINDS, TRACING, WYR,
 from kdp_autopilot.services import coloring as cs
 from kdp_autopilot.services import coloring_publishing as cp
 from kdp_autopilot.services import owner_auth as auth
+from kdp_autopilot.services import puzzle_check
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui.pages import STATUS_BADGE
 from kdp_autopilot.ui.research_pages import _flash, _validation_message, flash_listing_saved, keyword_boxes
@@ -330,6 +332,8 @@ def render_coloring_publishing(ctx: AppContext, signed_in: bool, kind: str = COL
                          expanded=True):
             open_items.render(snap.problems, kind=kind, book_id=book_id, key="pm_fix", here="publishing-manager")
             page_look_panel.show_problem_pages(snap.print_files, snap.page_report)
+    if snap is not None and snap.puzzle_report is not None:
+        _puzzles(ctx, book_id, snap.puzzle_report)
     if status == PublicationStatus.READY_FOR_APPROVAL and snap is not None and not snap.problems:
         _approval_form(ctx, book_id, snap, signed_in, kind)
     if info:
@@ -343,6 +347,15 @@ def render_coloring_publishing(ctx: AppContext, signed_in: bool, kind: str = COL
     if events:
         st.subheader("Status history")
         st.dataframe(events, hide_index=True, width="stretch")
+
+
+def _puzzles(ctx: AppContext, book_id: str, report) -> None:
+    """Every puzzle solved again from the printed pages, in one line, with the report behind it."""
+    right, total = report.facts.get("right", 0), report.facts.get("puzzles", 0)
+    (st.success if report.ok else st.error)(f"Puzzle check: {right} of {total} puzzles were solved again from the printed pages and match the answers at the back.")
+    with session_scope(ctx.session_factory) as session:
+        text = puzzle_check.report_markdown(session.get(ColoringBook, book_id), report)
+    st.download_button("Download the puzzle check", text, file_name="puzzle-check.md", mime="text/markdown", key="pm_puzzles", icon=":material/download:")
 
 
 def json_snapshot(session, approval) -> dict:

@@ -336,7 +336,7 @@ def _pictures(exp: Expected, pages: list[PdfPage], starts: list[int]) -> tuple[s
 def _figures(exp: Expected, texts: list[str | None], starts: list[int]) -> tuple[str, list[Problem]]:
     from kdp_autopilot.production import figures as fig
 
-    out, seen, want = [], 0, 0
+    out, seen, want, labels = [], 0, 0, set()
     for part, text, start in zip(exp.parts, texts, starts, strict=False):
         have = fold(text or "")
         for body in fig.blocks(part.source):
@@ -352,13 +352,15 @@ def _figures(exp: Expected, texts: list[str | None], starts: list[int]) -> tuple
                                    part.title, start, quote=f.title))
                 continue
             seen += 1
-        if exp.layout.figure_word and not exp.layout.indent and exp.layout.key != "classic":
-            word = exp.layout.figure_word
-            shown = set(re.findall(rf"\b{word}\s+(\d+\.\d+)", text or ""))
-            asked = set(re.findall(rf"\b{word}\s+(\d+\.\d+)", part.source))
-            for number in sorted(asked - shown):
-                out.append(Problem("pdf_figure_reference", PICTURES, BLOCKER, f"The text sends the reader to {word} {number}, which is not in this part", "The reader looks for it in vain.",
-                                   f"Write the right number, or 'the {word.lower()} below'.", part.title, start, quote=f"{word} {number}", mark=number))
+            if exp.layout.figure_word and (label := re.search(rf"{fold(exp.layout.figure_word)}(\d{{2,4}}){fold(f.title)}", have)):
+                labels.add(label.group(1))  # "Figure 2.1" printed over it
+    word = exp.layout.figure_word
+    if word and not exp.layout.indent and exp.layout.key != "classic":  # designs that print "Figure 2.1" over a figure
+        for part, start in zip(exp.parts, starts, strict=False):
+            for number in sorted(set(re.findall(rf"\b{word}\s+(\d+\.\d+)", part.source))):
+                if number.replace(".", "") not in labels:
+                    out.append(Problem("pdf_figure_reference", PICTURES, BLOCKER, f"The text sends the reader to {word} {number}, which is not in the book", "The reader looks for it in vain.",
+                                       f"Write the right number, or 'the {word.lower()} below'.", part.title, start, quote=f"{word} {number}", mark=number))
     return f"{seen} of {want} figures were found in the file by their title.", out
 
 

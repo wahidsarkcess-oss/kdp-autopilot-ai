@@ -77,6 +77,7 @@ from kdp_autopilot.services import listing as lst
 from kdp_autopilot.services import originality as og
 from kdp_autopilot.services import owner_auth as auth
 from kdp_autopilot.services import page_look as pl
+from kdp_autopilot.services import puzzle_check as pz
 from kdp_autopilot.services.audit import record_audit
 from kdp_autopilot.services.publishing import (
     ACTION_LABELS,
@@ -463,6 +464,9 @@ def current_items(session: Session, book_id: str, files_root: Path) -> Snapshot:
         if not problems and (files := pl.made_files(files_root, book)) is not None:
             out.print_files, out.page_report = files, pl.report_for(session, files)
             out.problems.extend(out.page_report.problems)
+            if pz.applies(book):
+                out.puzzle_report = pz.report_for(session, files, book)
+                out.problems.extend(pz.problem_lines(out.puzzle_report))
     listing = latest_listing(session, book_id)
     if listing is None:
         out.problems.append("Save the book's listing in the KDP Listing Builder first.")
@@ -509,7 +513,8 @@ def approval_problems(session: Session, approval: ColoringApproval, files_root: 
     then = approved_items(approval)
     reasons = [_ITEM_REASONS.get(key, f"{key} changed.") for key in sorted(set(then) | set(now.items))
                if then.get(key) != now.items.get(key)]
-    reasons.extend(p for p in now.problems if "changed" in p or "missing" in p or "not made" in p
+    # The puzzle check speaks at the next approval; it cancels none that was given before it existed.
+    reasons.extend(p for p in now.problems if not p.startswith(pz.PREFIX) and ("changed" in p or "missing" in p or "not made" in p)
                    or p.startswith(pl.PROBLEM))
     if hashlib.sha256(_canonical(then).encode()).hexdigest() != approval.fingerprint:
         reasons.append("The stored approval record does not match its fingerprint.")

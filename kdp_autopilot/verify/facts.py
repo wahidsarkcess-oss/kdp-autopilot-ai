@@ -28,7 +28,7 @@ _UNIT = (r"(?:%|percent|per cent|°\s?[cf]\b|degrees?|hours?|days?|weeks?|months
          r"cm|mm|km|m\b|kg|g\b|grams?|pounds?|lbs?|ounces?|oz|ml|liters?|litres?|cups?|tablespoons?|teaspoons?|calories|kcal|volts?|watts?|"
          r"dollars?|euros?|times)")
 _COUNT = r"(?:\d[\d,.]*|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|ninety|a hundred|a thousand)"
-_MEASURED = re.compile(rf"\b{_COUNT}(?:\s*(?:to|-|–|or|and)\s*{_COUNT})?\s?{_UNIT}|\$\s?\d", re.I)
+_MEASURED = re.compile(rf"\b(?!one cup\b){_COUNT}(?:\s*(?:to|-|–|or|and)\s*{_COUNT})?\s?{_UNIT}|\$\s?\d", re.I)
 # "Wait ten minutes" tells the reader what to do; "it keeps for ten days" says how the world is.
 _IS = re.compile(r"\b(?:is|are|was|were|has|have|had|can|can't|cannot|will|won't|needs?|takes?|lasts?|keeps?|grows?|lives?|dies?|contains?|holds?|"
                  r"weighs?|costs?|reach(?:es)?|becomes?|turns?|starts?|stops?|happens?|suffers?|requires?|drops?|falls?|rises?|spreads?|stays?|"

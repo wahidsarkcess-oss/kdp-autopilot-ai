@@ -676,7 +676,7 @@ def kept_approval(session: Session, project: Project) -> tuple[ManuscriptVersion
                           .order_by(ManuscriptVersion.version_no.desc()).limit(1))
     if last is None:
         return None, 0
-    then = {e["chapter_id"]: e.get("content_hash") for e, _ in ms.version_chapters(session, last)}
+    then = {e["chapter_id"]: rev.content_hash for e, rev in ms.version_chapters(session, last) if rev is not None}
     now = {e["chapter_id"]: e["content_hash"] for e in ms.current_state(session, project.manuscript).chapters}
     return last, sum(1 for cid, h in now.items() if h and then.get(cid) == h)
 

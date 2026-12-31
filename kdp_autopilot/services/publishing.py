@@ -59,6 +59,7 @@ from kdp_autopilot.services import production as prod
 from kdp_autopilot.services import quality as qc
 from kdp_autopilot.services import verification as vf
 from kdp_autopilot.services.audit import record_audit
+from kdp_autopilot.verify.contents import FileReport
 
 log = get_logger("services.publishing")
 OWNER = "owner"
@@ -124,6 +125,7 @@ class Snapshot:
     problems: list[str] = field(default_factory=list)
     print_files: pl.PrintFiles | None = None  # the PDFs to look through (not part of what an approval records)
     page_report: pl.PageReport | None = None
+    puzzle_report: FileReport | None = None  # of a puzzle book: every puzzle solved again from the printed pages
 
     @property
     def fingerprint(self) -> str:
