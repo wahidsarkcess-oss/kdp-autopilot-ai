@@ -555,6 +555,8 @@ def render_manuscript_editor(ctx: AppContext) -> None:
     edit_tab, versions_tab = st.tabs(["Chapters", "Versions"])
     with edit_tab:
         names = dict(chapters)
+        if (wanted := st.session_state.pop("editor_chapter_next", None)) in names:  # a button on another page chose it
+            st.session_state["editor_chapter"] = wanted
         chapter_id = st.selectbox("Chapter", list(names), format_func=names.get, key="editor_chapter")
         _chapter_editor(ctx, chapter_id, locked)
     with versions_tab:

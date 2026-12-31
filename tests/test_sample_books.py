@@ -93,8 +93,11 @@ def test_a_good_sample_earns_a_good_report(session_factory, settings, name, kind
     assert pages[0] <= count <= pages[1]
     with session_scope(session_factory) as session:
         after = el.report(session, pid)
-        assert after.score.overall >= 85 and not after.score.critical
-        assert [s.number for s in after.stages if not s.done] == [8]  # rights and AI use are still to be declared
+        # Well made, and still not scored as if everything had been proven: nobody looked up the facts, no person read it a second time.
+        assert 78 <= after.score.overall <= 85 and not after.score.critical
+        print(name, after.score.overall, [(s.number, s.detail) for s in after.stages if not s.done])
+        waiting = {"stats": [6, 8], "ferry": [8], "herbs": [6, 8]}[name]  # sums no computer can check; statements to look up; declarations
+        assert [s.number for s in after.stages if not s.done] == waiting
         assert after.score.status == sc.UNFINISHED
         assert cr.stored(session, pid).kind == kind and qb.last_choices(session, pid)["layout"] == layout
         text = el.report_markdown(session, pid)
@@ -153,5 +156,5 @@ def test_the_picture_story_needs_its_pictures_and_prints_them(session_factory, s
     assert "The river rocked the reeds to sleep." in pdf.pages[4].extract_text()
     with session_scope(session_factory) as session:
         report = el.report(session, pid)
-        assert not report.score.critical and report.score.overall >= 85
+        assert not report.score.critical and 78 <= report.score.overall <= 85
         assert qb.last_choices(session, pid)["style"] == qb.FROM_THE_BOOK

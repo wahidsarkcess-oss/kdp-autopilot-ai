@@ -575,7 +575,7 @@ def check_missing_pages(files: BuildFiles, facts: PdfFacts) -> QualityCheck:
     detail = (f"All {pages} pages are present and each of the {files.expected_chapters} chapters opens on its "
               f"recorded page.")
     if empty:
-        detail += f" {len(empty)} page(s) are intentionally blank (before chapters or padding)."
+        detail += f" {len(empty)} page(s) hold no text (pictures, or empty pages before chapters and at the end)."
     return _check("missing_pages", CheckStatus.PASS, detail)
 
 

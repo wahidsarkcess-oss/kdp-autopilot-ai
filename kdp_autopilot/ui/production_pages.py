@@ -36,6 +36,7 @@ from kdp_autopilot.services import production as prod
 from kdp_autopilot.services.audit import record_audit
 from kdp_autopilot.services.quick_book import cover_seed
 from kdp_autopilot.services import rules_age as ra
+from kdp_autopilot.services import verification
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui.pages import STATUS_BADGE
 from kdp_autopilot.ui.quality_pages import _project_with_versions, _version_picker
@@ -359,7 +360,8 @@ def _epubcheck(ctx: AppContext, build_id: int, epub: tuple[str, bytes | None] | 
     filename, data = epub
     st.caption("The check above is the app's own. For the official W3C validator, download the EPUB, install "
                f"EPUBCheck (free, needs Java: {epubcheck.DOWNLOAD_URL}) and run this in the folder with the EPUB, "
-               "then upload the report it makes. The app checks that the report is for this exact file.")
+               "then upload the report it makes. The app checks that the report is for this exact file and keeps its result "
+               "for the publication check.")
     st.code(epubcheck.command_for(filename), language=None, wrap_lines=True)
     key = f"cs_epubcheck_{build_id}"
     upload = st.file_uploader("EPUBCheck report (.json)", type=["json"], key=f"{key}_upload", max_upload_size=25)
@@ -368,6 +370,7 @@ def _epubcheck(ctx: AppContext, build_id: int, epub: tuple[str, bytes | None] | 
         with session_scope(ctx.session_factory) as session:
             record_audit(session, "epubcheck_report_read", actor="owner", entity_type="production_build",
                          entity_id=str(build_id), details={"status": result.status.value, "version": result.version})
+            verification.keep_epubcheck(session, prod.get_build(session, build_id), result)
         st.session_state[key] = result
     result = st.session_state.get(key)
     if result is None:

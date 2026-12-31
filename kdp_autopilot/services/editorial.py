@@ -7,19 +7,24 @@ The stages and what closes each one:
 3. Drafting                 every chapter is written, and none stops halfway
 4. Developmental editing    an editor has been through every chapter, and no structure problem is left
 5. Copyediting              language, spelling and repetition checks have no failure
-6. Fact-checking            no made-up authority, wrong sum, contradiction or open fact is left
+6. Fact-checking            no made-up authority, wrong sum, contradiction or statement nobody looked up is left
 7. Final proofreading       the owner has read and approved the newest text
-8. Publication validation   the files are made from that text and pass, and rights and AI use are declared
+8. Publication validation   the files hold exactly that text and pass, and rights and AI use are declared
 
 One copy and paste covers stages 4 to 7 for as many chapters as fit in an answer. Nothing goes into the text without the
-owner's tick, every change is a new saved version of its chapter, and an approved text never changes by itself.
+owner's tick, every change is a new saved version of its chapter, and an approved text never changes by itself. A stage is
+closed for a text, not for good: when a chapter changes, the stages that spoke about it open again, and the others stay.
+
+Whether the book may be published is decided in ``services.gate``.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -41,8 +46,14 @@ from kdp_autopilot.services import book_pictures as bp
 from kdp_autopilot.services import claims as claims_svc
 from kdp_autopilot.services import craft as cr
 from kdp_autopilot.services import manuscripts as ms
+from kdp_autopilot.services import page_look as pl
 from kdp_autopilot.services import production as prod
+from kdp_autopilot.services import verification as vf
 from kdp_autopilot.services.audit import record_audit
+from kdp_autopilot.verify import facts as fc
+from kdp_autopilot.verify import findings as fnd
+from kdp_autopilot.verify import manuscript as mv
+from kdp_autopilot.verify.model import BLOCKED, BLOCKER, CONSISTENCY, FACTS, PASSED, SUMS, WARNING, Problem
 
 OWNER = "owner"
 _EDIT = "craft-edit:"
@@ -103,16 +114,43 @@ def _save_log(session: Session, project_id: str, log: EditLog) -> None:
 
 
 def chapters_read(session: Session, project: Project, log: EditLog | None = None) -> dict[int, str]:
-    """{chapter id: who edited it}. A chapter written again by an AI after its edit counts as unread."""
+    """{chapter id: who edited it}. An edit holds for the text it was about: a chapter written again by an AI afterwards, or
+    changed in more than a few sentences by hand, counts as unread. The edits of the other chapters stay."""
     log = log or _log(session, project.id)
     out = {}
     for c in project.manuscript.chapters:
         entry = log.read.get(str(c.id))
-        if entry and session.scalar(select(ChapterRevision.id).where(
-                ChapterRevision.chapter_id == c.id, ChapterRevision.revision_no > int(entry.get("rev", 0)),
-                ChapterRevision.generation_id.is_not(None)).limit(1)) is None:
-            out[c.id] = entry.get("by", CLAUDE)
+        if not entry:
+            continue
+        at = int(entry.get("rev", 0))
+        if session.scalar(select(ChapterRevision.id).where(ChapterRevision.chapter_id == c.id, ChapterRevision.revision_no > at,
+                                                           ChapterRevision.generation_id.is_not(None)).limit(1)) is not None:
+            continue
+        fresh, share = _since(session, c.id, at)
+        if (fresh > 150 and share > 0.12) or (fresh > 40 and share > 0.3):
+            continue
+        out[c.id] = entry.get("by", CLAUDE)
     return out
+
+
+def _since(session: Session, chapter_id: int, revision_no: int) -> tuple[int, float]:
+    """(new words, their share of the chapter) since this revision. Changes made by an editing step here don't count."""
+    rows = session.execute(select(ChapterRevision.revision_no, ChapterRevision.note, ChapterRevision.content).where(
+        ChapterRevision.chapter_id == chapter_id, ChapterRevision.revision_no >= revision_no).order_by(ChapterRevision.revision_no)).all()
+    words, share = 0, 0.0
+    for before, after in zip(rows, rows[1:], strict=False):
+        if (after.note or "").startswith(EDITED + "tidied"):
+            continue
+        n, _ = mv.changed_share(before.content, after.content)
+        words += n
+        share = words / max(1, len(after.content.split()))
+    return words, share
+
+
+def changed_since_edit(session: Session, project: Project, log: EditLog | None = None) -> dict[int, int]:
+    """{chapter id: words changed after its edit}, for the chapters whose edit still holds."""
+    log = log or _log(session, project.id)
+    return {cid: n for cid in chapters_read(session, project, log) if (n := _since(session, cid, int(log.read[str(cid)].get("rev", 0)))[0])}
 
 
 def mark_edited(session: Session, project_id: str, chapter_ids: Sequence[int], *, confirmed: bool, actor: str = OWNER) -> int:
@@ -166,7 +204,6 @@ def next_round_ids(session: Session, project: Project) -> tuple[list[int], int]:
 
 
 def _print(texts: Sequence[str]) -> str:
-    import hashlib
     return hashlib.sha256("\x00".join(texts).encode()).hexdigest()[:16]
 
 
@@ -292,6 +329,8 @@ def apply_round(session: Session, project_id: str, draft: Draft, keep: Sequence[
     log.rewrites += [{"chapter": numbers[r.chapter], "heading": r.heading, "why": r.why, "done": False} for r in draft.rewrites if r.chapter in numbers]
     out.facts, out.rewrites = len(draft.facts), len(draft.rewrites)
     _save_log(session, project_id, log)
+    vf.keep_edits(session, project_id, [mv.Edit(numbers[p.fix.chapter], p.fix.kind, p.fix.find, p.fix.replace, p.fix.why, bool(yes))
+                                        for p, yes in zip(draft.planned, keep, strict=True) if p.ok and p.fix.chapter in numbers], [numbers[n] for n in numbers])
     record_audit(session, "editing_round_applied", actor=actor, entity_type="project", entity_id=project_id,
                  details={"chapters": len(draft.chapter_ids), "fixes": out.changed, "facts": out.facts, "rewrites": out.rewrites, "tool": tool})
     return out
@@ -305,11 +344,12 @@ def open_facts(session: Session, project_id: str) -> list[tuple[int, dict]]:
             if not f.get("done") and f.get("chapter") in texts and additions.locate(texts[f["chapter"]][2], f.get("find", "")) is not None]
 
 
-def close_fact(session: Session, project_id: str, index: int, *, actor: str = OWNER) -> None:
+def close_fact(session: Session, project_id: str, index: int, *, source: str = "", actor: str = OWNER) -> None:
+    """The owner looked the statement up. ``source`` says where; without one it rests on the owner's word."""
     log = _log(session, project_id)
     if not 0 <= index < len(log.facts):
         raise EditorialError("That fact is no longer listed.")
-    log.facts[index]["done"] = True
+    log.facts[index].update(done=True, source=" ".join(source.split())[:400])
     _save_log(session, project_id, log)
     record_audit(session, "editor_fact_checked", actor=actor, entity_type="project", entity_id=project_id, details={"fact": index})
 
@@ -318,10 +358,11 @@ def open_rewrites(session: Session, project_id: str) -> list[tuple[int, dict]]:
     return [(i, r) for i, r in enumerate(_log(session, project_id).rewrites) if not r.get("done")]
 
 
-def close_rewrite(session: Session, project_id: str, index: int) -> None:
+def close_rewrite(session: Session, project_id: str, index: int, *, reason: str = "") -> None:
+    """Keep a part that the editor wanted written again. ``reason`` is kept with it."""
     log = _log(session, project_id)
     if 0 <= index < len(log.rewrites):
-        log.rewrites[index]["done"] = True
+        log.rewrites[index].update(done=True, reason=" ".join(reason.split())[:400])
         _save_log(session, project_id, log)
 
 
@@ -436,20 +477,23 @@ class EditorialReport:
     stages: tuple[Stage, ...]
     kind: k.WrittenKind
     read_share: float
-    legacy: bool  # made before v0.37: the report advises, it stops nothing
+    legacy: bool  # made before v0.37: the checks of the text advise, only what every book needs stops it
+    evidence: vf.Evidence
+    problems: tuple[Problem, ...]  # everything found in the text and the files, before the owner's explanations
+    approved: ManuscriptVersion | None = None  # the approved version, when it is the newest text
 
     @property
     def next_stage(self) -> Stage | None:
         return next((s for s in self.stages if not s.done), None)
 
 
-def _file_results(session: Session, project: Project, approved: ManuscriptVersion | None) -> tuple[list[Result], bool]:
-    """The checks of the finished files, as results of the report; and whether the files stand for the approved text."""
+def _file_results(session: Session, project: Project, approved: ManuscriptVersion | None) -> list[Result]:
+    """The measurements of the finished files, as results of the report."""
     if approved is None:
-        return [], False
+        return []
     build = prod.latest_build(session, approved.id)
     if build is None:
-        return [], False
+        return []
     out = []
     for c in prod.build_checks(build):
         status = {CheckStatus.PASS.value: Status.PASS, CheckStatus.WARNING.value: Status.WARN, CheckStatus.FAIL.value: Status.FAIL}.get(c["status"], Status.SKIP)
@@ -459,7 +503,7 @@ def _file_results(session: Session, project: Project, approved: ManuscriptVersio
     ok = not any(r.status == Status.FAIL for r in out)
     if cr.stored(session, project.id) is not None:
         out.append(_design_result(session, project, build, ok))
-    return out, ok
+    return out
 
 
 def _design_result(session: Session, project: Project, build, ok: bool) -> Result:
@@ -497,7 +541,7 @@ def _extra_results(session: Session, project: Project, log: EditLog, approved: M
     from kdp_autopilot.services import quality as qc
 
     declared = qc.latest_declaration(session, project.id)
-    out.append(Result("ai_declared", "Rights and AI use are declared", k.PUBLISHING, MAJOR, Status.PASS if declared else Status.WARN, 100.0 if declared else 60.0,
+    out.append(Result("ai_declared", "Rights and AI use are declared", k.PUBLISHING, MAJOR, Status.PASS if declared else Status.WARN, 100.0 if declared else 40.0,
                       "Declared. KDP asks the same question." if declared else "KDP asks whether AI made the text or pictures. Declare it on the Quality Control page.",
                       () if declared else (Finding("Not declared yet.", fix="Declare it on the Quality Control page."),)))
     if approved is not None and (report := og.latest_report(session, approved.id)) is not None:
@@ -508,8 +552,37 @@ def _extra_results(session: Session, project: Project, log: EditLog, approved: M
     return out
 
 
-def report(session: Session, project_id: str) -> EditorialReport:
-    """The readiness report for the newest text of a book."""
+_CHECKED: dict[str, list[Result]] = {}
+
+
+def _check_text(book: BookText) -> list[Result]:
+    """The checks of the text, kept for the last few texts: one page of the app asks several times."""
+    key = hashlib.sha256(repr(book).encode()).hexdigest()
+    if key not in _CHECKED:
+        while len(_CHECKED) >= 12:
+            _CHECKED.pop(next(iter(_CHECKED)))
+        _CHECKED[key] = ck.run(book)
+    return list(_CHECKED[key])
+
+
+def _advise_only(problems: Sequence[Problem]) -> list[Problem]:
+    return [replace(p, severity=WARNING, keeps="", advice=True) if p.holds and not p.old_books else p for p in problems]
+
+
+def _pages_looked(session: Session, files_root: Path | None, build) -> bool:
+    if build is None:
+        return False
+    files = pl.written_files(session, files_root or Path("."), build)  # the path is not opened here
+    return files is not None and pl.look_at(session, files, build.page_count).done
+
+
+def report(session: Session, project_id: str, files_root: Path | None = None) -> EditorialReport:
+    """The scores, the stages and everything the checks found, for the newest text of a book.
+
+    With ``files_root`` (the data folder) the finished files are opened and compared with the text; without it the kept
+    results of the last file check are used."""
+    from kdp_autopilot.services import gate, listing as lst, originality as og, quality as qc
+
     project = bf.get_project(session, project_id)
     m = project.manuscript
     stored = cr.stored(session, project_id)
@@ -518,81 +591,103 @@ def report(session: Session, project_id: str) -> EditorialReport:
     newest = ms.latest_version(session, m.id)
     state = ms.current_state(session, m)
     approved = newest if newest is not None and newest.locked_at is not None and newest.content_hash == state.content_hash else None
-    file_results, files_ok = _file_results(session, project, approved)
-    planned = cr.outline_checks(session, project) if stored is not None else []
-    results = ck.run(book) + planned + _extra_results(session, project, log, approved) + file_results
     read = chapters_read(session, project, log)
     texts = {c.id: ms.latest_revision(session, c.id) for c in m.chapters}
     words = sum(r.word_count for r in texts.values() if r is not None)
     share = sum(r.word_count for cid, r in texts.items() if r is not None and cid in read) / words if words else 0.0
-    results.append(Result("edited", "Every chapter had its edit", k.EDITORIAL, MAJOR, Status.PASS if share > 0.95 else Status.WARN,
-                          35 + 65 * share, f"{len(read)} of {len(m.chapters)} chapters have been edited."))
+
+    listing = lst.listing_for_version(session, approved.id) if approved is not None else None
+    sold = lst.listing_data(listing) if listing is not None else None
+    compared = og.latest_report(session, approved.id) if approved is not None else None
+    evidence = vf.collect(
+        session, project, book, doubts=log.facts, read_share=share, edited_by_owner=bool(read) and all(by == OWNER_READ for by in read.values()), edit_mark=EDITED,
+        approved=approved, files_root=files_root, sells=(sold.sell_kindle, sold.sell_paperback) if sold is not None else (True, True), listing=listing is not None,
+        declared=qc.latest_declaration(session, project_id) is not None, originality_run=compared is not None,
+        compared_with=json.loads(compared.settings_json).get("comparison_texts", 0) + json.loads(compared.settings_json).get("other_books", 0) if compared is not None else 0,
+        pages_looked=_pages_looked(session, files_root, prod.latest_build(session, approved.id) if approved is not None else None))
+    planned = cr.outline_checks(session, project) if stored is not None else []
+    results = _check_text(book) + planned + _extra_results(session, project, log, approved) + _file_results(session, project, approved)
+    problems = [p for r in results for p in fnd.problems_of(r)]
+    known = {(p.chapter, p.requirement) for p in problems if p.check == "whole_chapters"}
+    problems += [p for p in evidence.problems if not (p.check == "chapter_abrupt" and (p.chapter, p.requirement) in known)]
+    if stored is None:
+        problems = _advise_only(problems)
+    problems = list({p.key: p for p in reversed(problems)}.values())[::-1]
+    accepted = gate.accepted_keys(session, project_id, problems, {t.chapter_id: t.content for t in texts.values() if t is not None}, project)
+    results = fnd.explained(results, accepted)
+    open_ = [p for p in problems if p.holds and p.key not in accepted]
     ratings = ed.proven_ratings([ed.Rating(r["area"], float(r["score"]), r["quote"]) for r in log.ratings], book.text)
-    stages = _stages(session, project, book, results, read, approved, files_ok, stored)
+    stages = _stages(session, project, book, results, read, approved, evidence, open_, stored)
     unfinished = [f"{s.name}: {s.detail}" for s in stages if not s.done]
-    return EditorialReport(sc.build(book.kind, results, ratings=ratings, read_share=share, unfinished=unfinished), stages, book.kind, share, stored is None)
+    from_results = {p.key for r in results for p in fnd.problems_of(r)}
+    score = sc.build(book.kind, results, ratings=ratings, read_share=share, unfinished=unfinished, basis=evidence.basis, problems=[p for p in open_ if p.key not in from_results])
+    return EditorialReport(score, stages, book.kind, share, stored is None, evidence, tuple(problems), approved)
 
 
-def _stages(session: Session, project: Project, book: BookText, results: Sequence[Result], read: dict[int, str], approved, files_ok: bool, stored
-            ) -> tuple[Stage, ...]:
+def _stages(session: Session, project: Project, book: BookText, results: Sequence[Result], read: dict[int, str], approved, evidence: vf.Evidence,
+            open_: Sequence[Problem], stored) -> tuple[Stage, ...]:
     failed = {r.key: r for r in results if r.status == Status.FAIL}
     chapters = project.manuscript.chapters
 
     def worst(keys) -> str:
         return next((f"{r.label}: {r.detail}" for key, r in failed.items() if key in keys), "")
+
+    def stopped(*about: str) -> str:
+        return next((f"{p.title}." for p in open_ if p.requirement in about and p.severity == BLOCKER), "")
     outline = [r for r in cr.outline_checks(session, project) if r.status == Status.FAIL and r.severity == CRITICAL]
     started = bool(book.chapters)
     planned = bool(chapters) and not outline and (started or cr.outline_approved(session, project))
-    facts = (stored.facts if stored else [])
-    left = [f for f in facts if not f.checked]
+    plan_left = [s for s in evidence.waiting if s.kind == fc.PLAN]
     parts = cr.parts(session, project.id)
-    drafted = bool(chapters) and not book.missing and "whole_chapters" not in failed and not parts
+    halfway = stopped("sections")
+    drafted = bool(chapters) and not book.missing and not halfway and not parts
     structure = {r.key for r in results if r.category == k.STRUCTURE} | {"editor_rewrites", "covers_plan"}
-    accuracy = {r.key for r in results if r.category == k.ACCURACY} - {"facts_checked"}
     unread = len([c for c in chapters if c.id not in read])
-    declared = any(r.key == "ai_declared" and r.status == Status.PASS for r in results)
+    editing = worst(structure) or stopped("editing")
+    waiting, by_hand = len(evidence.waiting), len(evidence.sums_by_hand)
+    wrong = stopped(FACTS, SUMS, CONSISTENCY, "answers") or worst({r.key for r in results if r.category == k.ACCURACY} - {"facts_checked"})
+    checked = drafted and not wrong and not waiting and not by_hand
+    declared, files_ok = evidence.basis.declared, evidence.basis.files == PASSED
+    later = changed_since_edit(session, project)
+    edited = "Done." + (f" {sum(later.values())} words changed since, in {len(later)} chapter(s): a small change, so the edit still counts." if later else "")
+    last, unchanged = kept_approval(session, project)
     rows = (
         (planned, "Approved." if planned else outline[0].detail if outline else "Approve the outline."),
-        (bool(chapters) and not left, "Nothing left to look up." if not left else f"{len(left)} fact(s) still to look up."),
-        (drafted, "All written." if drafted else f"{len(book.missing)} chapter(s) to write." if book.missing else worst({"whole_chapters"})
-         or f"{len(parts)} chapter(s) stopped halfway."),
-        (drafted and not unread and not worst(structure), "Done." if drafted and not unread and not worst(structure) else
-         f"{unread} chapter(s) still need their editing round." if unread else worst(structure)),
+        (bool(chapters) and not plan_left, "Nothing left to look up." if not plan_left else f"{len(plan_left)} fact(s) of the plan still to look up."),
+        (drafted, "All written." if drafted else f"{len(book.missing)} chapter(s) to write." if book.missing else halfway or f"{len(parts)} chapter(s) stopped halfway."),
+        (drafted and not unread and not editing, edited if drafted and not unread and not editing else
+         f"{unread} chapter(s) still need their editing round." if unread else editing or "Waits for the chapters."),
         (drafted and not worst(_COPY), "Clean." if drafted and not worst(_COPY) else worst(_COPY) or "Waits for the chapters."),
-        (drafted and not worst(accuracy) and not left, "Nothing open." if drafted and not worst(accuracy) and not left else worst(accuracy)
-         or (f"{len(left)} fact(s) still to look up." if left else "Waits for the chapters.")),
-        (approved is not None, "You approved this text." if approved is not None else "Read the text and approve it."),
-        (approved is not None and files_ok and declared, "The files pass and the rights are declared." if approved is not None and files_ok and declared
-         else "Declare the rights and the use of AI on the Quality Control page." if approved is not None and files_ok else "Make the book files." if approved is None or
-         prod.latest_build(session, approved.id) is None else "The files have a problem."))
+        (checked, "Nothing open." if checked else wrong or (f"{waiting} statement(s) still to look up." if waiting else
+         f"{by_hand} answer(s) to work out by hand." if by_hand else "Waits for the chapters.")),
+        (approved is not None, f"You approved this text (version {approved.version_no})." if approved is not None else
+         f"The text changed after you approved version {last.version_no}. {unchanged} of {len(chapters)} chapters are as you approved them; read the others and approve again."
+         if last is not None else "Read the text and approve it."),
+        (approved is not None and files_ok and declared, "The files hold the approved text and the rights are declared." if approved is not None and files_ok and declared
+         else "Make the book files." if approved is None or prod.latest_build(session, approved.id) is None else
+         stopped("files", "parts", "layout", "pictures") or "The files have a problem." if evidence.basis.files == BLOCKED else
+         "The files were not opened and checked yet." if not files_ok else "Declare the rights and the use of AI on the Quality Control page."))
     return tuple(Stage(i, name, done, detail, criteria) for i, ((name, criteria), (done, detail)) in enumerate(zip(CRITERIA, rows, strict=True), 1))
 
 
+def kept_approval(session: Session, project: Project) -> tuple[ManuscriptVersion | None, int]:
+    """(the newest version you approved, how many chapters still have exactly that text)."""
+    last = session.scalar(select(ManuscriptVersion).where(ManuscriptVersion.manuscript_id == project.manuscript.id, ManuscriptVersion.locked_at.is_not(None))
+                          .order_by(ManuscriptVersion.version_no.desc()).limit(1))
+    if last is None:
+        return None, 0
+    then = {e["chapter_id"]: rev.content_hash for e, rev in ms.version_chapters(session, last) if rev is not None}
+    now = {e["chapter_id"]: e["content_hash"] for e in ms.current_state(session, project.manuscript).chapters}
+    return last, sum(1 for cid, h in now.items() if h and then.get(cid) == h)
+
+
 def blocking_reasons(session: Session, project_id: str) -> list[str]:
-    """Critical problems of a book with a stored kind (v0.37), one line each, for the approval to publish."""
-    if cr.stored(session, project_id) is None:
-        return []
-    made = report(session, project_id)
-    return [f"{r.label}: {r.detail}" for r in made.score.critical if not r.key.startswith("file_") and r.key != "originality_review"]
+    """What the publication gate has open for this book, one line each (kept here for the readers of v0.37)."""
+    from kdp_autopilot.services import gate
+    return gate.reasons(session, project_id)
 
 
-def report_markdown(session: Session, project_id: str) -> str:
+def report_markdown(session: Session, project_id: str, files_root: Path | None = None) -> str:
     """The whole report as a file the owner can keep."""
-    project = bf.get_project(session, project_id)
-    made = report(session, project_id)
-    s = made.score
-    out = [f"# Readiness report: {project.manuscript.title}", "", f"Kind of book: {made.kind.label}. Status: **{s.label}**. Overall: **{s.overall:.0f} out of 100**.",
-           "", "## Scores", "", "| | Score | |", "|---|---|---|"]
-    out += [f"| {c.label} | {c.score:.0f} | {c.note} |" for c in s.categories]
-    out += ["", "## Editing stages", ""] + [f"{x.number}. {x.name}: {'done' if x.done else 'open'}. {x.detail}" for x in made.stages]
-    out += ["", "## What to do", ""]
-    for t in s.todos:
-        tag = {CRITICAL: "MUST FIX", MAJOR: "Fix"}.get(t.severity, "Hint")
-        out.append(f"- **{tag}: {t.title}.** {t.detail}")
-        out += [f"  - {f.chapter + ': ' if f.chapter else ''}{f.message}{' “' + ' '.join(f.quote.split())[:160] + '”' if f.quote else ''}" for f in t.findings[:6]]
-    if not s.todos:
-        out.append("Nothing.")
-    out += ["", "## Every check", "", "| Check | Result | |", "|---|---|---|"]
-    out += [f"| {r.label} | {r.status.value.lower()} | {r.detail.replace('|', '/')} |" for r in s.results]
-    out += ["", "## What this report can't tell", ""] + [f"- {x}" for x in s.limits]
-    return "\n".join(out) + "\n"
+    from kdp_autopilot.services import gate
+    return gate.report_markdown(session, project_id, files_root)

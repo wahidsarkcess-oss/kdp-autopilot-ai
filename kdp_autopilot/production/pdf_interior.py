@@ -115,6 +115,31 @@ class InteriorResult:
     notes: list[str] = field(default_factory=list)
 
 
+MOST_BLANK = 10  # KDP sends back a file with more empty pages than this at its end
+
+
+def padding_note(count: int, least: int) -> str:
+    what = "lined Notes" if count > MOST_BLANK else "blank"
+    return f"{count} {what} page(s) were added at the end to reach KDP's minimum of {least} pages."
+
+
+def end_pages(count: int, mark, heading, height: float) -> list:
+    """The pages added to reach KDP's smallest number of pages: empty ones, or lined "Notes" pages when there would be too
+    many empty ones in a row. ``mark`` ends the page numbers, on the first of them, so the last page of text keeps its own."""
+    from kdp_autopilot.production.pages import Lines  # imported here: that module builds on this one
+
+    out: list = []
+    for i in range(count):
+        out.append(PageBreak())
+        if i == 0:
+            out.append(mark)
+        if count > MOST_BLANK:
+            out += [heading, Lines(max(1, int(height // 24)), 24, "#9a9a9a")]
+        else:
+            out.append(Spacer(1, 1))
+    return out
+
+
 def _story(content: BookContent, styles: Styles, geometry: InteriorGeometry, pad_pages: int) -> tuple[list, list]:
     width = geometry.live_area(1).width * PT
     height = (geometry.live_area(1).height - FOOTER_IN) * PT
@@ -151,9 +176,7 @@ def _story(content: BookContent, styles: Styles, geometry: InteriorGeometry, pad
             notes.append(f"{doc.title}: {len(doc.document.images)} Markdown image(s) are shown as their "
                          "description only; images are not embedded from Markdown.")
     if pad_pages:
-        story.append(_Marker(False))
-        for _ in range(pad_pages):
-            story += [PageBreak(), Spacer(1, 1)]
+        story += end_pages(pad_pages, _Marker(False), Paragraph("Notes", styles.contents_heading), height - styles.contents_heading.leading * 2)
     return story, notes
 
 
@@ -194,7 +217,6 @@ def render_interior(path: Path, content: BookContent, spec: KdpSpec, *, trim: Tr
             continue
         result.gutter_required = need
         if result.padded_pages:
-            result.notes.append(f"{result.padded_pages} blank page(s) were added at the end to reach KDP's "
-                                f"minimum of {limits.min_pages} pages.")
+            result.notes.append(padding_note(result.padded_pages, limits.min_pages))
         return result
     raise RuntimeError("The interior layout did not settle on a page count; try other margins or font size.")

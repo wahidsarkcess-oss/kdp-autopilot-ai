@@ -3,6 +3,42 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.38.0: a strict answer to "Is it ready?"
+
+- **One card, one answer.** *Create a book*, *Edit and score a book* and the *Publishing Manager* show
+  "Is it ready?": not assessed, in progress, needs attention, awaiting verification, blocked or
+  publication-ready, with the next step and a button to the place where you do it.
+- **A high score is no longer enough.** Quality, checked facts and files, editing and approval, shop
+  rules, and the final answer are five separate questions. One serious problem stops the book, whatever
+  it scores. The Publishing Manager refuses the approval for the same reasons.
+- **Every score says what it rests on** and how sure it is: checked by the app, partly checked, limited
+  verification or unverified. What nobody checked holds a score down. An AI's praise can lower a score
+  and never lifts one.
+- **Answers in course books and workbooks are worked out again** (mean, median, mode, range, quartiles,
+  percent and other sums). A wrong answer in the key stops the book; what the app can't work out is
+  listed for you.
+- **Statements that need a source are listed** with a box for where you looked. "Looked up" alone is no
+  source. Claude can look for sources first, by copy and paste; its word is a lead, not a proof.
+- **A second, cold reading** of the finished text by a new chat, by copy and paste: it lists problems
+  only and gives no scores. If somebody you trust read the text instead, say who and when.
+- **People, ages, hands and dates of a story** are compared with the plan and across the chapters.
+- **Every problem has a number**, a place, the exact words, why it matters and what to do. It closes by
+  itself when a new check no longer finds it, and opens again when it comes back. You can keep something
+  as it is with an explanation where a check can be wrong, never for a broken file, a missing part or
+  a missing declaration.
+- **The finished files are opened and read again**: every approved sentence, contents page, page numbers, names
+  at the top, empty pages, words over words, figures, pictures and links in the PDF, the EPUB and the
+  Word file. Without a report from EPUBCheck the app says that EPUBCheck was not run.
+- **Puzzle books are solved again from the printed pages** (word search, sudoku, maze) and compared with
+  their answer pages.
+- **Your approval belongs to one text and its files.** A small change asks for a new approval and leaves
+  the rest standing; a chapter that changed much also needs its edit and second reading again.
+- **Fixed on the way:** a short book ended with up to 18 empty pages, more than KDP takes; more than ten
+  are now lined pages for notes. The last page of text could lose its number.
+- **Books made before stay as they are.** Approvals you gave still stand. Books from before v0.37 get
+  most of this as advice; only broken files, wrong sums and missing declarations stop them.
+- No database change, no new package, no cost. An older version of the app still opens the same data.
+
 ## v0.37.0: a proper way of working for every kind of book
 
 - **Say what kind of book it is.** *Create a book*, step 2, has a list: non-fiction, practical guide,

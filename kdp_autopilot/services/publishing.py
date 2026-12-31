@@ -50,16 +50,20 @@ from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.listing.kdp_sheet import BookFacts, facts_from_written
 from kdp_autopilot.logging_setup import get_logger
 from kdp_autopilot.research.amazon_urls import KDP_URL, AmazonUrlError, canonical_url, normalize_asin
+from kdp_autopilot.services import gate as pg
 from kdp_autopilot.services import listing as lst
 from kdp_autopilot.services import manuscripts as ms
 from kdp_autopilot.services import owner_auth as auth
 from kdp_autopilot.services import page_look as pl
 from kdp_autopilot.services import production as prod
 from kdp_autopilot.services import quality as qc
+from kdp_autopilot.services import verification as vf
 from kdp_autopilot.services.audit import record_audit
+from kdp_autopilot.verify.contents import FileReport
 
 log = get_logger("services.publishing")
 OWNER = "owner"
+VERIFIED = "verification"
 CHECKLIST_KEY = "publishing.checklist."
 S = PublicationStatus
 
@@ -121,6 +125,7 @@ class Snapshot:
     problems: list[str] = field(default_factory=list)
     print_files: pl.PrintFiles | None = None  # the PDFs to look through (not part of what an approval records)
     page_report: pl.PageReport | None = None
+    puzzle_report: FileReport | None = None  # of a puzzle book: every puzzle solved again from the printed pages
 
     @property
     def fingerprint(self) -> str:
@@ -172,11 +177,14 @@ def current_items(session: Session, project_id: str, files_root: Path) -> Snapsh
                                            "reviewed": gate.originality.reviewed_at is not None}
     if not gate.ready:
         out.problems.extend(gate.reasons)
+    # The check behind the decision (v0.38): which text, which files were opened, and what the owner explained.
+    out.items[VERIFIED] = pg.stamp(session, project_id, files_root)
     return out
 
 
 def _check_pages(session: Session, project_id: str, files_root: Path, out: Snapshot) -> None:
-    """Run the page check on the newest build's PDFs (or take its kept result), when those files can be trusted."""
+    """Run the page check on the newest build's PDFs and open its PDF, EPUB and Word file (or take the kept results), when
+    those files can be trusted."""
     manuscript = _project(session, project_id).manuscript
     version = ms.latest_version(session, manuscript.id) if manuscript is not None else None
     build = prod.latest_build(session, version.id) if version is not None else None
@@ -185,6 +193,7 @@ def _check_pages(session: Session, project_id: str, files_root: Path, out: Snaps
     out.print_files = pl.written_files(session, files_root, build)
     if out.print_files is not None:
         out.page_report = pl.report_for(session, out.print_files)
+    vf.check_files(session, files_root, build)
 
 
 _ITEM_REASONS = {
@@ -196,6 +205,7 @@ _ITEM_REASONS = {
     "declaration": "The rights and AI declaration changed.",
     "quality_report": "The quality report changed (new checks were run).",
     "originality_report": "The originality report changed.",
+    "verification": "What the publication check rests on changed (its text, its files or an explanation of yours).",
 }
 
 
@@ -209,10 +219,13 @@ def approval_problems(session: Session, approval: PublicationApproval, files_roo
         return [approval.invalidation_reason or "The approval was invalidated."]
     now = current_items(session, approval.project_id, files_root)
     then = approved_items(approval)
+    if VERIFIED not in then:  # approved before v0.38: it stays valid for the same text and files
+        now.items.pop(VERIFIED, None)
     reasons = [_ITEM_REASONS.get(key, f"{key} changed.") for key in sorted(set(then) | set(now.items))
                if then.get(key) != now.items.get(key)]
-    # Files that changed on disk without any database change.
-    reasons.extend(p for p in now.problems if "changed on disk" in p or "missing" in p
+    # Files that changed on disk without any database change. A new rule of the publication check cancels nothing by
+    # itself: it speaks at the next approval.
+    reasons.extend(p for p in now.problems if not p.startswith(pg.PREFIX) and ("changed on disk" in p or "missing" in p)
                    or p.startswith(pl.PROBLEM))  # an approval from before a page rule existed must meet it too
     if hashlib.sha256(_canonical(then).encode()).hexdigest() != approval.fingerprint:
         reasons.append("The stored approval record does not match its fingerprint.")
@@ -344,6 +357,7 @@ def approve(session: Session, project_id: str, token: str | None, files_root: Pa
         raise PublishingError(f"The book is '{PUBLICATION_STATUS_LABELS[project.status]}', not ready for approval.")
     if current_approval(session, project_id) is not None:
         raise PublishingError("This book already has a valid approval.")
+    pg.check(session, project_id, files_root)
     snap = current_items(session, project_id, files_root)
     if snap.problems:
         raise PublishingError("Not ready for approval: " + " ".join(dict.fromkeys(snap.problems)))

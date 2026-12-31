@@ -44,6 +44,7 @@ _WRITTEN_RULES = (
     _rule(r"^Page check, no real title", "book-factory", "Choose the title in Book Factory"),
     _rule(PAGE_CHECK_COVER, "cover-studio", "Correct it in Cover Studio"),
     _rule(r"^Page check, ", "manuscript-editor", "Correct the text in the Manuscript Editor"),
+    _rule(r"^Publication check: ", "edit-and-score", "See it under 'Is it ready?'"),
     # Placeholder text left in a chapter (from the gate, or the report's content policy check). First, because a
     # chapter title quoted in it can contain any words.
     _rule(r"Placeholder text in '", "manuscript-editor", "Delete it in the Manuscript Editor"),
@@ -82,7 +83,7 @@ _WRITTEN_RULES = (
 def _made_rules(kind: str) -> tuple[tuple[re.Pattern[str], Fix], ...]:
     make = f"Make the book files on the {maker_page(kind)} page"
     return (  # a listing check can quote any words ("money making"), so it goes first
-        _rule(r"^Page check, ", get_kind(kind).page_key, f"Correct it on the {maker_page(kind)} page"),
+        _rule(r"^(Page|Puzzle) check, ", get_kind(kind).page_key, f"Correct it on the {maker_page(kind)} page"),
         _rule(r"^Listing check ", "kdp-listing-builder", "Fix it in the KDP Listing Builder"),
         _rule(r"^Save the book's listing", "kdp-listing-builder", "Save it in the KDP Listing Builder"),
         _rule(r"[Mm]ake the (book )?files|making|been made yet|outside the book's folder|changed after it was made",
@@ -111,6 +112,8 @@ _PICKERS = {"quality-control": ("qc_project", "qc_version"), "originality-guard"
             "cover-studio": ("cs_project", "cs_version"), "manuscript-editor": ("editor_project", None),
             "book-factory": ("factory_project", None), "kdp-listing-builder": ("lb_project", None),
             "publishing-manager": ("pm_project", None)}
+# The page that picks its book straight from its own key.
+_DIRECT = {"edit-and-score": "er_project"}
 
 
 def next_key(widget_key: str) -> str:
@@ -135,6 +138,8 @@ def aim(page: str, kind: str, book_id: str, version_id: int | None = None) -> di
     select = SELECT_KEYS.get(("text" if kind == WRITTEN else kind, page))
     if select:
         out[select] = book_id
+    elif kind == WRITTEN and page in _DIRECT:
+        out[_DIRECT[page]] = book_id
     elif kind == WRITTEN and page in _PICKERS:
         project_key, version_key = _PICKERS[page]
         out[next_key(project_key)] = book_id

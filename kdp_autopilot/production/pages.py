@@ -34,7 +34,7 @@ from kdp_autopilot.production.kdp_specs import (
     POINTS_PER_INCH as PT, InteriorGeometry, KdpSpec, TrimSize, effective_margins, interior_geometry, required_gutter)
 from kdp_autopilot.production.layouts import Layout
 from kdp_autopilot.production.pdf_flow import _code_markup, markup
-from kdp_autopilot.production.pdf_interior import InteriorResult
+from kdp_autopilot.production.pdf_interior import InteriorResult, end_pages, padding_note
 
 FOOTER_IN, HEADER_IN = 0.3, 0.32
 COLOR_PAPER = (PaperType.STANDARD_COLOR_WHITE, PaperType.PREMIUM_COLOR_WHITE)
@@ -622,9 +622,8 @@ def _build_once(path: Path, content: BookContent, geometry: InteriorGeometry, sh
     make = _picture_story if sheet.layout.picture_book else _story
     story, notes = make(content, sheet, geometry, pad)
     if pad:
-        story.append(_Mark(numbering=False))
-        for _ in range(pad):
-            story += [PageBreak(), Spacer(1, 1)]
+        height = (geometry.live_area(1).height - FOOTER_IN - (HEADER_IN if sheet.layout.running_heads else 0)) * PT
+        story += end_pages(pad, _Mark(numbering=False), Paragraph("Notes", sheet["contents"]), height - sheet["contents"].leading * 2)
     doc.multiBuild(story, maxPasses=6)
     from pypdf import PdfReader
 
@@ -654,7 +653,6 @@ def render_pages(path: Path, content: BookContent, spec: KdpSpec, layout: Layout
             continue
         result.gutter_required = need
         if result.padded_pages:
-            result.notes.append(f"{result.padded_pages} blank page(s) were added at the end to reach KDP's minimum of {limits.min_pages} "
-                                "pages.")
+            result.notes.append(padding_note(result.padded_pages, limits.min_pages))
         return result
     raise RuntimeError("The interior layout did not settle on a page count; try other margins or font size.")

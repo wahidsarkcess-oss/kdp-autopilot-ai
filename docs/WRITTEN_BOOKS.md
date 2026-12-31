@@ -1,4 +1,4 @@
-# Written books: how the parts fit together (v0.37)
+# Written books: how the parts fit together (v0.38)
 
 | Part | Where | What it does |
 |---|---|---|
@@ -16,11 +16,10 @@
 
 * A failed critical check caps its category at 35 and the total at 49, 5 less for each one more.
 * A failed major check caps its category at 70. Content stays at 70 or lower until every chapter had its edit.
-* An editor's rating counts only with words that are really in the book, and lifts a category by 15 at most;
-  a rating below what the app measured becomes the score. Without a rating, the four categories that need a reader stay at 85 or lower.
-* Accuracy and originality stop at 95, because the app can't check the world outside the book.
-* *Publication-ready* needs 80 in total, 65 in each category and all eight stages, the last of which needs the
-  files to pass and the rights and AI use to be declared.
+* An editor's rating counts only with words that are really in the book, and can only lower a score.
+* Each category has a ceiling that depends on what was really checked (`score.Basis`): unread statements, sums nobody worked
+  out, no second reading, no originality check, files not read, no declaration, pages nobody looked at.
+* The score never decides whether a book is ready. That is the publication gate: see [PUBLICATION_GATE.md](PUBLICATION_GATE.md).
 * Books without a kind (made before v0.37) get the report as advice only.
 
 ## Add a check

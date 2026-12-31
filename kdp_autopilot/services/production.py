@@ -349,10 +349,13 @@ def build_production_files(session: Session, files_root: Path, version_id: int, 
     background = design_background(session, files_root, design_row)
     layout = layouts.get(options.layout)
     pictures: dict[int, bytes] = {}
+    picture_shas: dict[int, str] = {}
     if layout.key != "classic":
         from kdp_autopilot.services import book_pictures
         try:
             pictures = book_pictures.for_build(session, files_root, version.manuscript.project)
+            shas = book_pictures.pictures(session, project_id)
+            picture_shas = {c.position: shas[c.id].sha for c in version.manuscript.chapters if c.id in shas}
         except book_pictures.PictureError as exc:
             raise ProductionError(str(exc)) from None
     content = book_content(session, version, design, options, f"urn:uuid:{uuid.uuid4()}", pictures)
@@ -430,6 +433,7 @@ def build_production_files(session: Session, files_root: Path, version_id: int, 
             "numbered_pages": interior.numbered_pages, "chapter_pages": interior.chapter_pages,
             "padded_pages": interior.padded_pages, "gutter_required": interior.gutter_required,
             "cover": geometry.as_dict(), "font": family.key, "identifier": content.identifier,
+            "pictures": {str(p): s for p, s in picture_shas.items()},
         }),
         formatting_status=worst, formatting_json=json.dumps([c.to_dict() for c in checks]),
         notes_json=json.dumps(notes), created_by=actor,
@@ -445,10 +449,11 @@ def build_production_files(session: Session, files_root: Path, version_id: int, 
                           "pages": build.page_count, "trim": trim.key, "paper": options.paper.value,
                           "formatting": worst.value,
                           "files": {role.value: stored[role].sha256 for role in BUILD_ROLES}})
-    from kdp_autopilot.services import page_look  # imported here: it reads this module's records
+    from kdp_autopilot.services import page_look, verification  # imported here: they read this module's records
 
     session.refresh(build)
     page_look.check_written(session, files_root, build)
+    verification.check_files(session, files_root, build)
     return build
 
 
