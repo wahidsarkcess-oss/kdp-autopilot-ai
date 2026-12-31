@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.35.0.** All eight phases of the build specification are built,
+> **Status: v0.36.0.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -260,7 +260,7 @@ or account is needed, and it works on any computer.
    saved yet**. Tap outside a box before you leave, so its last words are kept
    too. Your saved listing and an approval change only when you press the button.
    The same goes (v0.34) for a book's title, author and **back cover text**, for
-   your own weekly questions in a designed journal, for step 5 of **Create a
+   the words or weekly questions of a designed journal, for step 5 of **Create a
    book** and for the cover design in **Cover Studio**.
 6. **Approve and publish.** Press **Next: approve it in Publishing Manager**
    under the saved listing (or open **Publishing Manager** and choose
@@ -326,14 +326,23 @@ made by the app's own code on your computer: no AI, no account, no cost.
   sections, the line spacing (wide, college or narrow), how many pages (22 to
   400), the size and the paper. The book starts with a title page and a "This
   journal belongs to" page. Planner pages are undated, so they work in any year.
-* **Journal and planner, Designed journal.** Guided pages with painted flowers
-  and leaves. Start from one of five ready-made journals (a nurse's first year,
-  the first months with a baby, caring for someone at home, living with a
-  long-term condition, self-care), then change what you like: how many months
-  and weeks, how often each of the 25 page types comes back, your own weekly
-  questions, the look (wild rose, lavender, meadow, eucalyptus, bluebell), size,
-  paper and cover. Color paper gets paintings; black-and-white paper gets fine
-  ink drawings of the same plants. All artwork is drawn by the app's own code
+* **Journal and planner, Designed journal.** Guided pages with painted artwork and
+  a matching cover, for any readers (v0.36). Type **who** will write in it and
+  **what** it is about, pick a log book, a guided journal or a planner, then
+  copy the app's prompt into Claude and paste the answer: the questions, the log
+  page, the table, the title and the listing words are then written for these
+  readers. Or use the app's own general questions, without Claude. The app leaves
+  out quotations, brand names, health promises and anything that doesn't fit, tells
+  you what it left out, and writes the safety note itself. Read every page: the
+  app can't judge whether a question is good.
+  Five ready-made journals (self-care, the first months with a baby, caring for
+  someone at home, living with a long-term condition, a nurse's first year) are
+  in the same list. Change what you like: how many months and weeks, how often
+  each of the 27 page types comes back, the printed words (or, in a ready-made
+  journal, your own weekly questions), the look (wild rose, lavender, meadow,
+  eucalyptus, bluebell, or map lines without flowers in navy, green or charcoal),
+  size, paper and cover. Color paper gets paintings; black-and-white paper gets
+  fine ink drawings of the same shapes. All artwork is drawn by the app's own code
   and runs to the edge of the page, so these books use KDP's *Bleed (PDF only)*
   setting. Making a color book takes about 10 seconds to half a minute.
 * **KDP Listing Builder and Publishing Manager.** Both pages now offer
@@ -1006,7 +1015,7 @@ Older databases upgrade automatically on first start, after a backup.
 
 - Competitor classes come from English word lists and the book's title and category only (no descriptions are read). Books in German, French, Spanish or Italian stores are matched only on the words you type in your planned book, so check their classes by hand.
 
-- Puzzle books and journals: puzzles are word searches, sudoku (9 x 9) and mazes (square grids); simple journals are the six page types listed above, and designed journals have five plant looks. Their questions are in English and were written with an AI assistant, so the AI answer for the text starts at "AI-generated". Their health pages are places to write, not medical advice. Order a proof copy to see the printed colors. Like coloring books, they skip the Originality Guard and Quality Control pages. Word search words are English. Categories in the draft are suggestions; check them on KDP's own category picker. Low-content rules can change: read KDP's help page before you publish a journal.
+- Puzzle books and journals: puzzles are word searches, sudoku (9 x 9) and mazes (square grids); simple journals are the six page types listed above, and designed journals have five looks with plants and three without. The ready-made questions are in English; Claude can write yours in another language with the Latin alphabet, but the page names and headings the app prints stay English. All of them were written with an AI assistant, so the AI answer for the text starts at "AI-generated". Their health pages are places to write, not medical advice. Order a proof copy to see the printed colors. Like coloring books, they skip the Originality Guard and Quality Control pages. Word search words are English. Categories in the draft are suggestions; check them on KDP's own category picker. Low-content rules can change: read KDP's help page before you publish a journal.
 
 - Tracing books: print letters only (no cursive or other school styles), in English, in black and white, with no dot-to-dot pictures. The order and the letter shapes follow published teaching guides, but no teacher and no child has tried the pages. Order a proof copy before you publish.
 
@@ -1187,7 +1196,9 @@ kdp_autopilot/
   makers/large_print.py      What counts as large print, and which words claim it
   makers/journal_book.py     Journal and planner interior pages
   makers/designed/           Designed journals: plants, painting and ink, looks, page plans, pages, book, cover
-  services/designed_journals.py  Designed journals: ready-made plans, look, questions, cover, previews
+  makers/designed/own.py     Journals for any readers: Claude's prompt and answer, the general words, safety notes
+  makers/designed/lines.py   The artwork without flowers: map lines, ridges and a compass ring
+  services/designed_journals.py  Designed journals: ready-made plans, words, look, questions, cover, previews
   listing/designed_journals.py   Designed journal listing words and claim checks
   ui/designed_journal_page.py    Designed journal tab
   makers/tracing/            Tracing books: the stroke alphabet, pictures, parts and ready-made books, pages, book, cover
@@ -1219,7 +1230,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (1,994 tests at v0.35.0).
+v0.13.0 and the online mode of v0.14.0 are built and tested (2,055 tests at v0.36.0).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.

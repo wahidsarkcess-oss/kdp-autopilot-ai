@@ -3,6 +3,33 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.36.0: designed journals for any readers and any topic
+
+- **Type who and what.** *Journal and planner*, *Designed journal* starts with two boxes: who
+  will write in it (weekend anglers) and what it is about (bass fishing). Pick a log book, a
+  guided journal or a planner. The five ready-made journals are still in the same list.
+- **Claude writes the words, by copy and paste.** The app makes the prompt; you paste the
+  answer. You get 36 weekly questions (none repeats for 12 weeks), a welcome page, a log page
+  and a table with their own headings, a title, a back cover text, a description, keywords and
+  categories. Or use the app's own general questions, without Claude.
+- **The answer is checked.** Quotations, verses, brand names, health promises, doses, years,
+  web addresses, letters the fonts don't have and words too long for the page are left out, and
+  the app tells you which. A missing part gets the app's general words. The safety note on the
+  welcome page (health, grief, money, children and so on) is always the app's own. Journals about
+  self-harm or eating disorders are refused, and so are brand names as a topic.
+- **You can change every printed word**, or paste a new answer later. Text you didn't save is kept.
+- **Two new pages:** a log page (date, two boxes, circles to tick, five prompts, a rating) and a
+  table. **Three looks without flowers:** map lines in navy, green or charcoal, for the pages and
+  the cover. Any designed journal can use them.
+- **Everything after it follows:** page check, listing, approval and *Put it on KDP*. A new file
+  check reads the printed words again each time you make the files.
+- **From research to the book.** A niche whose book is a journal or planner opens the maker with
+  its readers and subject filled in.
+- **Nursing is one choice of many.** It moved down the list of ready-made journals, the
+  best-seller buttons and the book templates, and the examples name other niches.
+- Ready-made journals and books you made before stay as they are. No database change, no new
+  package, no cost. An older version of the app can't open a journal made for your own readers.
+
 ## v0.35.0: no yes for a niche where competition is hard
 
 - **What was wrong.** Competition is a fifth of the score, so keen readers and good prices could

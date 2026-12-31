@@ -229,7 +229,7 @@ def _design_facts(book: ColoringBook, build: dict | None) -> dict:
         return {}
     design = designed.design_of(book)
     return {"preset": design.preset.key, "look": design.theme.key,
-            "bleed": bool((build or {}).get("bleed", True))}
+            "bleed": bool((build or {}).get("bleed", True)), **({"own": design.preset} if design.words else {})}
 
 
 def _picture_count(book: ColoringBook) -> int:

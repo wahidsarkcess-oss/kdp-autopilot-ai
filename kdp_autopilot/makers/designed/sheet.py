@@ -61,12 +61,15 @@ class Colors:
     rule: str
     tint: str
     grey: bool = False
+    plain: bool = False  # a look without flowers: no small leaves between the words
 
 
 def colors_of(theme: Theme, grey: bool) -> Colors:
     if grey:  # black-and-white paper: solid dark words, light panels, and lines dark enough to print cleanly
-        return Colors("#1f1f1f", "#1f1f1f", "#3a3a3a", "#efefef", "#f5f5f5", "#8c8c8c", "#ffffff", True)
-    return Colors(theme.ink, theme.accent, theme.accent2, theme.soft, theme.soft2, theme.rule, theme.tint)
+        return Colors("#1f1f1f", "#1f1f1f", "#3a3a3a", "#efefef", "#f5f5f5", "#8c8c8c", "#ffffff", True,
+                      theme.plain)
+    return Colors(theme.ink, theme.accent, theme.accent2, theme.soft, theme.soft2, theme.rule, theme.tint,
+                  plain=theme.plain)
 
 
 # ------------------------------------------------------------------------------------------ what can be drawn
@@ -198,6 +201,11 @@ class Sheet:
 
     def sprig(self, x: float, y: float) -> None:
         k, c = self.k, self.c.accent2
+        if self.c.plain:
+            for side in (-1, 1):
+                self.ops.append(Rule(x + side * 7 * k, y, x + side * 44 * k, y, 0.5, c))
+            self.ops.append(Outline(((x, y - 3.4 * k), (x + 2.6 * k, y), (x, y + 3.4 * k), (x - 2.6 * k, y)), self.c.accent))
+            return
         for side in (-1, 1):
             self.ops.append(Rule(x + side * 17 * k, y, x + side * 44 * k, y, 0.5, c))
             self.ops.append(Outline(leaf_outline(x + side * 4 * k, y, 0 if side > 0 else math.pi, 10 * k, 4.4 * k),

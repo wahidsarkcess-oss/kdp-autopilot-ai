@@ -11,6 +11,7 @@ import random
 from dataclasses import dataclass, replace
 
 from kdp_autopilot.makers.designed import flora as fl
+from kdp_autopilot.makers.designed import lines
 from kdp_autopilot.makers.designed.flora import PETAL, PETAL2, PETAL3, Shape
 
 
@@ -31,6 +32,7 @@ class Theme:
     flowers: tuple[str, ...]  # biggest first
     greens: tuple[str, ...]
     extras: tuple[str, ...]
+    plain: bool = False  # no flowers: height lines and ridges (makers.designed.lines)
 
 
 THEMES: dict[str, Theme] = {t.key: t for t in (
@@ -59,6 +61,18 @@ THEMES: dict[str, Theme] = {t.key: t for t in (
            "petal2": "#4f7cbb", "petal3": "#e6f0fa", "center": "#e9bf4e", "anther": "#94702f", "berry": "#5b80b5"},
           "#f6f9fc", "#38424f", "#2f5f98", "#557567", "#e2ecf7", "#e7efe8", "#adbccd", "#22406a",
           ("wild_rose", "wild_rose", "daisy"), ("rose_leaves", "fern", "willow"), ("berries",)),
+    Theme("harbor", "Map lines - navy and brass (no flowers)", "Height lines from a map and a compass ring, no flowers",
+          {"leaf": "#a9c1d3", "leaf2": "#3f6c91", "leaf3": "#cfdde6", "stem": "#27496b", "petal": "#8fb3cc",
+           "petal2": "#3f6c91", "petal3": "#dfe9ef", "center": "#c8963e", "anther": "#27496b", "berry": "#7596af"},
+          "#f7f9fa", "#2e3a46", "#244a70", "#8a6426", "#e4ecf2", "#f3ecdf", "#aebcc8", "#1b3350", (), (), (), True),
+    Theme("ridge", "Map lines - forest and stone (no flowers)", "Height lines and ridges in green and brown, no flowers",
+          {"leaf": "#a8b89c", "leaf2": "#4c6b50", "leaf3": "#d5dcc9", "stem": "#3b553f", "petal": "#c0ad8c",
+           "petal2": "#8a6a43", "petal3": "#e9e2d2", "center": "#b9722f", "anther": "#3b553f", "berry": "#86977f"},
+          "#faf9f4", "#363c34", "#3b5a40", "#8a5a2b", "#e8ede1", "#f2eadb", "#b9bcab", "#24392b", (), (), (), True),
+    Theme("graphite", "Map lines - charcoal and copper (no flowers)", "Height lines in gray with copper marks, no flowers",
+          {"leaf": "#b9bec4", "leaf2": "#565e67", "leaf3": "#dadde0", "stem": "#3d444c", "petal": "#d9b49c",
+           "petal2": "#a85f36", "petal3": "#ebe6e2", "center": "#b5673a", "anther": "#3d444c", "berry": "#8d949b"},
+          "#faf9f8", "#33373c", "#3d444c", "#9a5227", "#ebedef", "#f5e9e1", "#b9bcc0", "#282d33", (), (), (), True),
 )}
 THEME_LABELS = {k: t.label for k, t in THEMES.items()}
 DEFAULT_THEME = "wildrose"
@@ -100,6 +114,8 @@ def extra(name: str, line, rng: random.Random, length: float) -> list[Shape]:
 def corner(theme: Theme, rng: random.Random, x: float, y: float, reach: float, toward: tuple[float, float], *,
            blooms: int = 3, big: float = 0.3, reach_out: float = 0.8) -> list[Shape]:
     """A spray growing from the corner (x, y) along both edges. ``toward`` is (-1 or 1, -1 or 1): into the page."""
+    if theme.plain:
+        return lines.corner(theme, rng, x, y, reach, toward, blooms=blooms, big=big, reach_out=reach_out)
     sx, sy = toward
 
     def angle(a: float) -> float:  # 0 runs along the top or bottom edge, pi/2 along the side
@@ -130,6 +146,8 @@ def corner(theme: Theme, rng: random.Random, x: float, y: float, reach: float, t
 def sprig(theme: Theme, rng: random.Random, x: float, y: float, angle: float, length: float, *, bend: float = 0.3,
           bloom: float = 0.13, which: int = 0) -> list[Shape]:
     """Two stems and a small flower."""
+    if theme.plain:
+        return lines.sprig(theme, rng, x, y, angle, length, bend=bend, bloom=bloom, which=which)
     g = theme.greens
     out = green(g[which % len(g)], fl.arc(x, y, angle, length, bend), rng, length)
     out += green(g[(which + 1) % len(g)], fl.arc(x, y, angle + 0.42, length * 0.62, bend), rng, length * 0.7)
@@ -141,6 +159,8 @@ def sprig(theme: Theme, rng: random.Random, x: float, y: float, angle: float, le
 
 def vine(theme: Theme, rng: random.Random, x: float, y0: float, y1: float, sway: float) -> list[Shape]:
     """Two climbing stems along the outside edge, one from the top and one from the bottom."""
+    if theme.plain:
+        return lines.vine(theme, rng, x, y0, y1, sway)
     height = y1 - y0
     size = _calm(height, 688)
     out: list[Shape] = []
@@ -165,6 +185,8 @@ def vine(theme: Theme, rng: random.Random, x: float, y0: float, y1: float, sway:
 def meadow(theme: Theme, rng: random.Random, width: float, bottom: float, height: float) -> list[Shape]:
     """Plants growing up from the bottom edge, taller at the sides and low in the middle: a pale row behind a
     stronger one."""
+    if theme.plain:
+        return lines.meadow(theme, rng, width, bottom, height)
     out: list[Shape] = []
     tops = []
     names = [g for g in theme.greens if g not in ("eucalyptus", "fern")] or list(theme.greens)
@@ -198,6 +220,8 @@ def faded(shapes: list[Shape], amount: float) -> list[Shape]:
 def wreath(theme: Theme, rng: random.Random, cx: float, cy: float, rx: float, ry: float, *, weight: float = 1.0,
            ) -> list[Shape]:
     """A ring of stems with flowers at the lower left and upper right."""
+    if theme.plain:
+        return lines.wreath(theme, rng, cx, cy, rx, ry, weight=weight)
     out: list[Shape] = []
 
     def at(a: float, k: float = 1.0) -> tuple[float, float]:

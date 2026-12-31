@@ -65,8 +65,8 @@ SECTIONS: tuple[Section, ...] = (
             "and cover.", built=True, group=MAKE,
             hint="Word searches, sudoku and mazes, also in large print."),
     Section("journal-maker", "Journal and planner", ":material/menu_book:", 5,
-            "The app draws guided journals with painted flowers, or simple lined, dotted and planner pages, plus "
-            "the print PDF and cover.", built=True, group=MAKE,
+            "The app makes guided journals, log books and planners for any readers you type in, or simple lined, "
+            "dotted and planner pages, plus the print PDF and cover.", built=True, group=MAKE,
             hint="Guided journals, planners and lined notebooks."),
     Section("tracing-book", "Tracing book", ":material/gesture:", 5,
             "Ready-made tracing workbooks for young children: lines, shapes, letters, numbers and first words, with every "

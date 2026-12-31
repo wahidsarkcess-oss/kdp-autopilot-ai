@@ -69,14 +69,6 @@ TEMPLATES: tuple[BookTemplate, ...] = (
          "Reflection questions", "Chapter summary"),
         back_matter="Answer key: worked answers to every practice exercise in the book, by chapter."),
     BookTemplate(
-        "nursing_clinical", "Nursing clinical skills manual",
-        "Step-by-step clinical skills with rationales, safety points and competency checklists.", BookType.EDUCATIONAL,
-        ("Learning objectives", "Indications and contraindications", "Equipment", "Preparation and patient safety",
-         "Step-by-step procedure with the rationale for each step", "Safety alerts and common errors",
-         "Documentation", "Competency checklist", "Case study", "Review questions"),
-        back_matter="Answer key to the review questions, by chapter, with a short rationale for each answer.",
-        clinical=True),
-    BookTemplate(
         "practice_exercises", "Practice exercise book",
         "Mostly exercises, from easy to hard, with short explanations.", BookType.WORKBOOK,
         ("What you will practise", "Quick reminder of the method", "Warm-up exercises", "Core exercises",
@@ -93,6 +85,14 @@ TEMPLATES: tuple[BookTemplate, ...] = (
         ("Purpose of this checklist", "How to use it", "The checklist", "Self-assessment questions",
          "Scoring and what it means", "Next steps"),
         back_matter="Answer key and scoring guide for the self-assessments, by chapter."),
+    BookTemplate(
+        "nursing_clinical", "Nursing clinical skills manual",
+        "Step-by-step clinical skills with rationales, safety points and competency checklists.", BookType.EDUCATIONAL,
+        ("Learning objectives", "Indications and contraindications", "Equipment", "Preparation and patient safety",
+         "Step-by-step procedure with the rationale for each step", "Safety alerts and common errors",
+         "Documentation", "Competency checklist", "Case study", "Review questions"),
+        back_matter="Answer key to the review questions, by chapter, with a short rationale for each answer.",
+        clinical=True),
 )
 BY_KEY = {t.key: t for t in TEMPLATES}
 

@@ -342,7 +342,7 @@ def make_another(session: Session, source: ColoringBook, *, title: str, subtitle
     if designed is not None:  # the same look, plan and questions, with every plant drawn again
         design = designed.design_of(source)
         book = designed.create(session, preset=design.preset.key, title=title, subtitle=subtitle,
-                               author=source.author, look=design.theme.key, plan=design.plan,
+                               author=source.author, look=design.theme.key, plan=design.plan, words=design.words,
                                questions=design.questions, level=level or source.level,
                                trim_key=trim_key or source.trim_key, paper=source.paper, actor=actor, rng=rng)
     else:
@@ -938,6 +938,8 @@ def build_files(session: Session, book: ColoringBook, files_root: Path, *, actor
                              layout="designs" if book.kind == COLORING else "pages") + extra_checks
         if book.kind == PUZZLE:
             checks += _print_checks(book, design, interior)
+        if designed is not None:
+            checks += designed.word_checks(session, book)
 
         # Swap the new files in only once they are all written.
         old = folder.with_name(f".old-{book.id}")

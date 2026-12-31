@@ -21,6 +21,7 @@ from kdp_autopilot.services.listing_drafts import _fits
 
 DETAILS = "details-form:"  # the Book details of a made book: title, author, back cover text...
 QUESTIONS = "questions-form:"  # the owner's own weekly questions of a designed journal
+ANSWER = "journal-words:"  # Claude's answer with new words for a journal for the owner's own readers
 FILES = "files-form:"  # Create a book, "Make the cover and book files"
 COVER = "cover-form:"  # the cover design in Cover Studio
 MADE_BOOK = (DETAILS, QUESTIONS)
@@ -88,5 +89,5 @@ def waiting(session: Session, *prefixes: str) -> set[str]:
 
 def forget_book(session: Session, book_id: str) -> None:
     """The book is deleted for good."""
-    for prefix in MADE_BOOK:
+    for prefix in (*MADE_BOOK, ANSWER):
         drafts.clear_draft(session, prefix + book_id)

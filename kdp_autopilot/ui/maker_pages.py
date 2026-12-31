@@ -35,8 +35,8 @@ INTRO = {
              "exactly one answer. No AI and no internet are used. Pick the puzzle types, the difficulty and how "
              "many, look through them, make a new one for any you don't like, then make the print files. The "
              "answers go at the back of the book. Nothing is uploaded to Amazon: you publish on KDP yourself."),
-    JOURNAL: ("The app draws the journal pages itself. A designed journal is made for one group of readers, with "
-              "painted flowers, guided pages and a matching cover. Simple pages are plain lined, dot grid, graph, "
+    JOURNAL: ("The app draws the journal pages itself. A designed journal is made for the readers you type in, for "
+              "any niche, with guided pages, painted drawings and a matching cover. Simple pages are plain lined, dot grid, graph, "
               "planner and gratitude pages. Pick one, look through it, then make the print files. Nothing is "
               "uploaded to Amazon: you publish on KDP yourself. KDP calls journals and planners low-content books: "
               "the Listing Builder tells you what that changes."),

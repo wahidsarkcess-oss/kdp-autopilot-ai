@@ -60,7 +60,7 @@ def test_every_look_draws_every_arrangement_the_same_way_each_time():
     for theme in themes.THEMES.values():
         for name in themes.ARRANGEMENTS:
             shapes = themes.arrange(theme, name, 441, 666, 3)
-            assert len(shapes) > 10, (theme.key, name)
+            assert len(shapes) >= 10, (theme.key, name)
             assert shapes == themes.arrange(theme, name, 441, 666, 3)
             assert shapes != themes.arrange(theme, name, 441, 666, 4)
             roles = {r for s in shapes for r in (s.role, s.mix) if r}
@@ -185,7 +185,7 @@ def test_a_niche_points_to_the_right_journal():
     assert plans.preset_for("chronic pain journal").key == "health_log"
     assert plans.preset_for("fishing log book") is None and plans.preset_for(None, "") is None
     assert "student and new nurses" in feasibility_hints("journal", "nurses")[0]
-    assert "designed journals for nurses" in feasibility_hints("planner", "fishing")[0]
+    assert "for any readers you type in" in feasibility_hints("planner", "fishing")[0]
 
 
 # --- files -----------------------------------------------------------------------------------------
@@ -462,7 +462,7 @@ def test_owner_makes_a_designed_journal_from_the_page(env):  # noqa: F811
     widget(at.text_area, "Your questions, one on each line").input("What did we enjoy?")
     widget(at.button, "Save my questions").click().run()
     widget(at.selectbox, "Cover layout").set_value("meadow").run()
-    widget(at.button, "Draw new flowers").click().run()
+    widget(at.button, "Draw new artwork").click().run()
     ok(at)
     widget(at.button, "Make the book files").click().run()
     ok(at)

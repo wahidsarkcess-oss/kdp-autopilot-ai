@@ -34,6 +34,7 @@ PLANTS: dict[str, tuple[str, float]] = {
     "shift_log": ("vine", 30), "baby_day": ("vine", 30), "care_day": ("vine", 30), "health_day": ("vine", 30),
     "visit_notes": ("quiet", 28), "month_review": ("meadow", 56), "photo_page": ("letter", 58),
     "self_care": ("opposite", 42), "letter": ("letter", 62), "measurements": ("quiet", 28),
+    "own_day": ("vine", 30), "own_table": ("quiet", 28),
     "notes_lined": ("corner", 34), "notes_dots": ("corner", 34),
 }
 
@@ -337,7 +338,8 @@ def daily_page(s: Sheet) -> None:
     step = (top + h - start) / 3
     for i in range(3):
         ly = start + step * (i + 1)
-        s.ops.append(Outline(leaf_outline(1, ly - 4 * k, 0, 10 * k, 4.6 * k), s.c.accent2))
+        s.ops.append(Circle(6 * k, ly - 4 * k, 1.8 * k, s.c.accent2) if s.c.plain else
+                     Outline(leaf_outline(1, ly - 4 * k, 0, 10 * k, 4.6 * k), s.c.accent2))
         s.ops.append(Rule(16 * k, ly, s.w, ly, 0.6, s.c.rule))
     s.ask(0, *_wide(s, parts[1]), "What matters today", panel=True)
     s.ask(0, *_wide(s, parts[2]), "The moment I want to keep")
@@ -530,6 +532,49 @@ def measurements(s: Sheet) -> None:
                 "here.", 8.8, s.w, "italic", align="center", inset=0.07)
     s.table(y, s.bottom, (("Date", 1), ("What", 2.2), ("Number", 1.2), ("How I felt that day", 2.6)),
             row_h=max(s.spacing * 1.15, 23 * k))
+    s.footer()
+
+
+OWN_PROMPTS = ("What I did", "What went well", "What was hard", "Something to remember", "What I want to try next time")
+OWN_COLUMNS = ("Date", "What", "Where", "Notes")
+WIDE_COLUMNS = {"date": 1.0, "time": 1.0, "day": 1.0, "notes": 2.6, "note": 2.6, "size": 1.1, "weight": 1.1, "cost": 1.1,
+                "score": 1.1, "price": 1.1, "amount": 1.1, "miles": 1.1, "km": 1.0, "age": 0.9, "reps": 0.9, "sets": 0.9}
+
+
+def own_day(s: Sheet) -> None:
+    """The log page of a journal made for the owner's own readers: their boxes, circles, prompts and rating."""
+    k, own = s.k, s.at.texts.get("day")
+    title = getattr(own, "day_title", "") or "My log"
+    y = _day_head(s, title, "One page, one day" if getattr(own, "shape", "") == "guided" else "One time, one page", *((name, 2.0) for name in getattr(own, "day_fields", ())))
+    if own and own.day_options:
+        name = own.day_choice + ":"
+        x = s.words(0, y + 8 * k, name, 9.4, "italic", s.c.accent2, width=s.w * 0.3) + 10 * k
+        step = (s.w - x) / len(own.day_options)
+        for option in own.day_options:
+            s.ops.append(Circle(x + 6 * k, y + 5 * k, 5.4 * k, "#ffffff", s.c.accent2, 0.75))
+            s.words(x + 15 * k, y + 8 * k, option, 9, width=step - 18 * k)
+            x += step
+        y += 20 * k
+    prompts = getattr(own, "day_prompts", ()) or OWN_PROMPTS
+    parts = s.share(y, s.bottom - 24 * k, (1.3, 1.0, 1.05, 0.85), 9 * k)
+    s.ask(0, *_wide(s, parts[0]), prompts[0], panel=True)
+    s.ask(0, *_wide(s, parts[1]), prompts[1])
+    half = (s.w - 14 * k) / 2
+    s.ask(0, parts[2][0], half, parts[2][1], prompts[2])
+    s.ask(half + 14 * k, parts[2][0], half, parts[2][1], prompts[3])
+    s.ask(0, *_wide(s, parts[3]), prompts[4])
+    name, low, high = getattr(own, "day_scale", ()) or ("All in all", "poor", "great")
+    _scale(s, 0, s.bottom - 7 * k, s.w, name, low, high)
+    s.footer()
+
+
+def own_table(s: Sheet) -> None:
+    """A record with one line for each: the owner's readers' own columns."""
+    own = s.at.texts.get("day")
+    y = s.header(getattr(own, "table_title", "") or "My records", "One line at a time")
+    columns = getattr(own, "table_columns", ()) or OWN_COLUMNS
+    s.table(y, s.bottom, tuple((name, WIDE_COLUMNS.get(name.lower(), 1.8)) for name in columns),
+            row_h=max(s.spacing * 1.15, 23 * s.k))
     s.footer()
 
 

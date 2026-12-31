@@ -15,12 +15,13 @@ from kdp_autopilot.makers.designed.themes import THEMES
 
 COLOR_PAPERS = (PaperType.STANDARD_COLOR_WHITE, PaperType.PREMIUM_COLOR_WHITE)
 AI_NOTE = ("KDP asks whether the text, images or translations were made with AI tools. The questions, short texts and "
-           "handwritten lines in a designed journal were written with an AI assistant (Claude) when this app was made, "
-           "and KDP calls text made by an AI tool AI-generated even after you edit it. The flowers, pages and cover "
+           "handwritten lines in a designed journal were written with an AI assistant (Claude), when this app was made or "
+           "in the answer you pasted, and KDP calls text made by an AI tool AI-generated even after you edit it. The "
+           "drawings, pages and cover "
            "are drawn by the app's own drawing code (shapes, colors and random numbers), not by an AI picture tool. "
            "You choose the answers; read KDP's own explanation on its website before you answer there.")
 AI_START = ("The AI answers start at 'AI-generated' for the text, because the journal's questions were written with an "
-            "AI assistant when this app was made, and 'none' for the images, because the app draws them with its own "
+            "AI assistant, and 'none' for the images, because the app draws them with its own "
             "code. Read the note next to the question and change them if you see it differently.")
 HOOKS = {
     "new_nurse": ("A reflection journal for student nurses and nurses in their first year.",
@@ -58,21 +59,39 @@ COUNTED = {
 }
 
 
+def _preset(facts):
+    """The ready-made journal it started from, or the words made for the owner's own readers."""
+    return facts.own or get_preset(facts.preset)
+
+
+def _plain(facts) -> bool:
+    return facts.look in THEMES and THEMES[facts.look].plain
+
+
 def _pages(styles) -> list[str]:
     return [s for s in styles if s in PAGES]
 
 
 def description(facts) -> str:
-    hook, what = HOOKS[facts.preset]
+    own = facts.own.texts["day"] if facts.own else None
+    hook, what = (own.hook, own.what) if own else HOOKS[facts.preset]
     counts = facts.counts
-    items = [f"{counts[s]} {words[0 if counts[s] == 1 else 1]}" for s, words in COUNTED.items() if counts.get(s)]
+    items = [f"{counts['own_day']} {own.day_one if counts['own_day'] == 1 else own.day_many}"] \
+        if own and counts.get("own_day") else []
+    items += [f"{counts[s]} {words[0 if counts[s] == 1 else 1]}" for s, words in COUNTED.items() if counts.get(s)]
+    if own and (tables := counts.get("own_table")):
+        items.append(f"{own.table_title}: {'a record page' if tables == 1 else f'{tables} record pages'} to fill line by line")
     once = [PAGES[s][1] for s in ("placement", "milestones", "contacts", "self_care", "letter", "measurements")
             if counts.get(s)]
     if once:
         items.append((once[0] if len(once) == 1 else ", ".join(once[:-1]) + " and " + once[-1]).capitalize())
     color = facts.paper in COLOR_PAPERS
-    items.append("Painted flowers and leaves in full color" if color else
-                 "Fine ink drawings of flowers and leaves in black and white")
+    if _plain(facts):
+        items.append("Painted map lines and ridges in full color" if color else
+                     "Fine map lines and ridges in black and white")
+    else:
+        items.append("Painted flowers and leaves in full color" if color else
+                     "Fine ink drawings of flowers and leaves in black and white")
     paper = "cream" if facts.paper == PaperType.BW_CREAM else "white"
     items.append(f"{facts.trim_key.replace('x', ' x ')} inch, {paper} paper, undated: start on any day")
     lis = "".join(f"<li>{html.escape(i)}</li>" for i in items)
@@ -81,19 +100,19 @@ def description(facts) -> str:
 
 
 def keywords(facts) -> list[str]:
-    return list(get_preset(facts.preset).keywords)
+    return list(_preset(facts).keywords)
 
 
 def categories(facts) -> list[str]:
-    return list(get_preset(facts.preset).categories)
+    return list(_preset(facts).categories)
 
 
 def vocabulary(facts) -> str:
-    preset = get_preset(facts.preset)
+    preset = _preset(facts)
     words = ["journal", "guided journal", "notebook", "diary", "planner", "log", "log book", "prompts", "questions",
              "writing", "write", "notes", "pages", "paperback", "gift", "daily", "weekly", "monthly", "undated",
-             "women", "men", "adults", "self care", "reflection", "mindfulness", "wellbeing", "floral", "flowers",
-             "botanical", "illustrated", "leaves", facts.level, facts.level_label, preset.vocabulary, preset.buyers,
+             "women", "men", "adults", "self care", "reflection", "mindfulness", "wellbeing", "illustrated",
+             *(("map", "minimalist") if _plain(facts) else ("floral", "flowers", "botanical", "leaves")), facts.level, facts.level_label, preset.vocabulary, preset.buyers,
              preset.label, THEMES[facts.look].about if facts.look in THEMES else ""]
     words += [PAGES[s][0] + " " + PAGES[s][1] for s in _pages(facts.counts)]
     if facts.paper in COLOR_PAPERS:
@@ -128,7 +147,8 @@ def claims(text: str, facts, page_claim) -> tuple[list[str], list[str]]:
         page_claim(int(number), facts, "pages to write in", fails, warns)
     if facts.paper not in COLOR_PAPERS and (m := COLOR_WORDS.search(text)):
         fails.append(f"Says '{m.group(0)}', but this book is printed in black and white")
-    if m := HEALTH_PROMISES.search(text):
+    named = f"{facts.own.buyers} {facts.own.label}".lower() if facts.own else ""  # "weight loss" as the topic is no promise
+    if m := next((m for m in HEALTH_PROMISES.finditer(text) if m.group(0).lower() not in named), None):
         fails.append(f"Says '{m.group(0)}': a journal is for writing things down, so it must not promise a health "
                      "result")
     for pattern, styles, what in MENTIONS:

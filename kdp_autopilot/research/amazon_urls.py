@@ -44,7 +44,6 @@ class BestsellerPage:
 ALL_BOOKS = "All books"
 _BESTSELLER_PATHS: dict[str, tuple[tuple[str, str], ...]] = {
     "amazon.com": (
-        ("Nursing", "/Best-Sellers-Nursing/zgbs/books/227640"),
         ("Journals", "/Best-Sellers-Journal-Writing-Self-Help/zgbs/books/4742"),
         ("Puzzles and games", "/gp/bestsellers/books/4402"),
         ("Word search", "/Best-Sellers-Word-Search-Games/zgbs/books/4455"),
@@ -52,16 +51,17 @@ _BESTSELLER_PATHS: dict[str, tuple[tuple[str, str], ...]] = {
         ("Children's books", "/Best-Sellers-Children's-Books/zgbs/books/4"),
         ("Kids' activity books", "/Best-Sellers-Children's-Activity-Books/zgbs/books/3373"),
         ("Self-help", "/Best-Sellers-Self-Help/zgbs/books/4736"),
+        ("Nursing", "/Best-Sellers-Nursing/zgbs/books/227640"),
         (ALL_BOOKS, "/Best-Sellers-Books/zgbs/books"),
     ),
     "amazon.co.uk": (
-        ("Nursing", "/Best-Sellers-Nursing/zgbs/books/922778"),
         ("Puzzles and quizzes", "/Best-Sellers-Puzzles-Quizzes/zgbs/books/270496"),
         ("Word games", "/Best-Sellers-Word-Games/zgbs/books/270521"),
         ("Adult coloring", "/Best-Sellers-Colouring-Books-for-Grown-Ups/zgbs/books/266870"),
         ("Children's books", "/Best-Sellers-Children's-Books/zgbs/books/69"),
         ("Kids' activity books", "/Best-Sellers-Activity-Books-for-Children/zgbs/books/492672"),
         ("Self-help", "/Best-Sellers-Health,-Family-Lifestyle-Self-Help/zgbs/books/532458"),
+        ("Nursing", "/Best-Sellers-Nursing/zgbs/books/922778"),
         (ALL_BOOKS, "/Best-Sellers-Books/zgbs/books"),
     ),
     "amazon.ca": ((ALL_BOOKS, "/Best-Sellers-Books/zgbs/books"),),

@@ -1,7 +1,7 @@
 """Covers that match a designed journal: the same plants and fonts, on a light or a dark ground.
 
 Three layouts (a wreath around the title, flowers in two corners with a fine frame, a meadow under the title) in
-the five looks. The full paperback cover is one picture at 300 dpi or more: the back with its words, the spine and
+every look. The full paperback cover is one picture at 300 dpi or more: the back with its words, the spine and
 the front, with bleed. KDP's barcode corner on the back stays clear.
 """
 
@@ -26,6 +26,8 @@ from kdp_autopilot.production.kdp_specs import POINTS_PER_INCH, Box, CoverGeomet
 
 PT = POINTS_PER_INCH
 LAYOUTS = {"wreath": "Wreath around the title", "corners": "Flowers in two corners", "meadow": "Meadow under the title"}
+PLAIN_LAYOUTS = {"wreath": "Compass ring around the title", "corners": "Map lines in two corners",
+                 "meadow": "Ridges under the title"}  # the same layouts in a look without flowers
 GROUNDS = {"light": "Light", "deep": "Dark"}
 CREAM = "#fbf4e6"
 SAFE = 0.42  # inches from the trim edge to the words
@@ -52,8 +54,8 @@ class CoverLook:
     def colors(self) -> Colors:
         t = self.theme
         if self.ground == "deep":
-            return Colors(CREAM, CREAM, "#e6d3a3", t.deep, t.deep, "#e6d3a3", t.deep)
-        return Colors(t.ink, t.accent, t.accent2, t.soft, t.soft2, t.rule, t.tint)
+            return Colors(CREAM, CREAM, "#e6d3a3", t.deep, t.deep, "#e6d3a3", t.deep, plain=t.plain)
+        return Colors(t.ink, t.accent, t.accent2, t.soft, t.soft2, t.rule, t.tint, plain=t.plain)
 
 
 def _front_art(look: CoverLook, width: float, height: float, dpi: float, bleed: float) -> Image.Image:
