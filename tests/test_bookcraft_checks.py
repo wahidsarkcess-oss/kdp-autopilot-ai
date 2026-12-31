@@ -201,7 +201,7 @@ POOR = ("In today's fast-paced world, towels are more important than ever. Studi
 def test_a_poor_book_never_scores_well_however_much_of_it_there_is():
     many = book("self_help", *[(f"Part {i}", POOR * 12) for i in range(1, 9)])
     made = sc.build(many.kind, ck.run(many), read_share=0.0, unfinished=("everything",))
-    assert made.status == sc.STOPPED and made.overall <= 49
+    assert made.status == sc.STOPPED and made.overall <= 34  # four serious problems or more
     broken = {r.key for r in made.critical}
     assert {"made_up_authority", "credentials", "promises", "repeated_passages"} <= broken
     assert made.todos[0].severity == CRITICAL

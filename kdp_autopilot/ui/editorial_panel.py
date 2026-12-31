@@ -326,7 +326,7 @@ def render_page(ctx: AppContext) -> None:
         st.info("No written book yet. Start one on the Create a book page.")
         theme.link("create-book", "Create a book")
         return
-    names = dict(books)
+    names = theme.told_apart(books)
     pid = st.selectbox("Book", list(names), format_func=names.get, key="er_project")
     made = report_of(ctx, pid)
     render_summary(made, limit=5)

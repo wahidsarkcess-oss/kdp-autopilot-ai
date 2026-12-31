@@ -37,7 +37,8 @@ using the app; this file keeps the history.
   paste the answer and each puzzle gets its own list and name.
 - **Fixed on the way:** the copy buttons of *Create a book*, *Why book* and *Designed journal* left the
   fixed rules out of the prompt (no invented facts, no copying); spoken lines in a story were read
-  as quotations without a source; a word search book had a maze on its title page.
+  as quotations without a source; a word search book had a maze on its title page; of two books
+  with the same title only one could be opened on *Create a book*.
 - **OpenRouter** (optional): a free request that fails for a passing reason is sent once more. A paid
   one never is.
 - Books made before stay as they are: same pages, same approvals. They can use the new page as

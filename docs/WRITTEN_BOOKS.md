@@ -14,10 +14,11 @@
 
 ## Rules the score keeps
 
-* A failed critical check caps its category at 35 and the total at 49.
+* A failed critical check caps its category at 35 and the total at 49, 5 less for each one more.
 * A failed major check caps its category at 70. Content stays at 70 or lower until every chapter had its edit.
 * An editor's rating counts only with words that are really in the book, and lifts a category by 15 at most;
   a rating below what the app measured becomes the score. Without a rating, the four categories that need a reader stay at 85 or lower.
+* Accuracy and originality stop at 95, because the app can't check the world outside the book.
 * *Publication-ready* needs 80 in total, 65 in each category and all eight stages, the last of which needs the
   files to pass and the rights and AI use to be declared.
 * Books without a kind (made before v0.37) get the report as advice only.

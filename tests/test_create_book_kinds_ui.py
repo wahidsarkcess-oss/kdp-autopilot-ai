@@ -126,3 +126,15 @@ def test_books_from_before_open_on_the_page_as_advice(env):  # noqa: F811
 
 def test_no_books_yet(env):  # noqa: F811
     ok(AppTest.from_string(PAGE, default_timeout=60).run())
+
+
+def test_two_books_with_one_title_can_both_be_opened(env):  # noqa: F811
+    pids = [begin(env.session_factory, KIND) for _ in range(2)]
+    write(env.session_factory, pids[0])
+    at = ok(AppTest.from_string(SCRIPT, default_timeout=60).run())
+    shown = []
+    for pid in pids:
+        widget(at.selectbox, "Book").set_value(pid).run()
+        ok(at)
+        shown.append(any(m.label == "Overall score" for m in at.metric))
+    assert shown == [True, False]

@@ -487,6 +487,16 @@ def esc(text: object) -> str:
 _MD_SPECIAL = re.compile(r"([\\`*_{}\[\]()<>#+\-.!|:$~])")
 
 
+def told_apart(books: list[tuple[str, str]]) -> dict[str, str]:
+    """Names for a list to pick from. A list goes by the words on the screen, so two books with one title get a number."""
+    names: dict[str, str] = {}
+    seen: dict[str, int] = {}
+    for key, name in books:
+        seen[name] = seen.get(name, 0) + 1
+        names[key] = name if seen[name] == 1 else f"{name} ({seen[name]})"
+    return names
+
+
 def plural(n: int, one: str, many: str | None = None) -> str:
     """A count with the right form of the word: "1 fix", "2 fixes", "1 finding", "4 findings"."""
     return f"{n:,} {one if n == 1 else (many or one + 's')}"

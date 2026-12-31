@@ -3,7 +3,7 @@
 The scores are earned, not given:
 
 * every score is worked out from checks on the text itself; a check that had nothing to judge lowers trust, never raises it;
-* a failed critical check holds its score at 35 or lower, and the whole book under 50;
+* a failed critical check holds its score at 35 or lower, and the whole book under 50, 5 points less for each one more;
 * the app can't read like an editor, so content quality can't pass 70 until an editor (Claude, or the owner) has been
   through the text. An editor's rating counts only with words quoted from the book. It can lower a score all the way, and
   lift it by at most 15 points; the four scores that need a reader stay at 85 or lower without a rating;
@@ -30,6 +30,8 @@ WEIGHTS = {k.CONTENT: 1.6, k.ACCURACY: 1.2, k.ORIGINALITY: 1.0, k.STRUCTURE: 1.0
 CRITICAL_CAP, MAJOR_CAP, UNREAD_CAP, NOTHING_JUDGED = 35.0, 70.0, 70.0, 50.0
 RATED = (k.CONTENT, k.STRUCTURE, k.AUDIENCE, k.READABILITY)
 UNRATED_CAP = 85.0  # what checks alone can give a score that needs a reader
+BLIND = {k.ACCURACY: (95.0, "No higher: the app can't tell whether a statement is true."),
+         k.ORIGINALITY: (95.0, "No higher: the app can't search other books.")}
 READY_OVERALL, READY_EACH = 80.0, 65.0
 
 READY, UNFINISHED, WORK, STOPPED = "READY", "UNFINISHED", "WORK", "STOPPED"
@@ -109,6 +111,8 @@ def _category(key: str, results: Sequence[Result], rating: float | None, read: f
         score, note = UNRATED_CAP, "It can't go higher until an editor has rated it."
     if key == k.CONTENT and read < 0.95 and score > UNREAD_CAP:
         score, note = UNREAD_CAP, "It can't go higher until every chapter has had its edit."
+    if key in BLIND and score > BLIND[key][0]:
+        score, note = BLIND[key]
     if any(r.status == Status.FAIL and r.severity == MAJOR for r in judged) and score > MAJOR_CAP:
         worst = min((r for r in judged if r.status == Status.FAIL and r.severity == MAJOR), key=lambda r: r.score)
         score, note = MAJOR_CAP, f"Held back by: {_small(worst.label)}."
@@ -134,7 +138,7 @@ def build(kind: k.WrittenKind, results: Sequence[Result], *, ratings: Sequence[R
     overall = sum(c.score * c.weight for c in categories) / sum(c.weight for c in categories)
     critical = [r for r in results if r.severity == CRITICAL and r.status == Status.FAIL]
     if critical:
-        overall = min(overall, 49.0)
+        overall = min(overall, max(10.0, 54.0 - 5.0 * len(critical)))  # 49 for one, less for each one more
     if any(r.key not in NOT_DONE_YET for r in critical):
         status = STOPPED
     elif critical:  # only work that is still to come, not a fault in what is there

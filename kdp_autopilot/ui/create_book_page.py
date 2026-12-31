@@ -84,7 +84,7 @@ def render_create_book(ctx: AppContext) -> None:
     st.caption(INTRO)
     with session_scope(ctx.session_factory) as session:
         books = [(p.id, p.manuscript.title or p.working_title) for p in bf.list_projects(session)]
-    names = dict(books)
+    names = theme.told_apart(books)
     options = [NEW_BOOK] + [pid for pid, _ in books]
     if pending := st.session_state.pop("cb_select_next", None):
         st.session_state["cb_project"] = pending  # a book just started: show it
