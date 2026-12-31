@@ -14,7 +14,11 @@ START = (
     ("Write a book with Claude", "create-book",
      "Create a book takes you from a topic to finished files in six steps. The app gives you a prompt, you paste "
      "it into claude.ai (free), and paste Claude's answer back. Right after each paste the writing check flags "
-     "sentences that need a source, with a ready-made fix prompt."),
+     "sentences that need a source, with a ready-made fix prompt. Say what kind of book it is (a novel, a course book, a picture "
+     "story...) and the plan, the checks and the pages follow it."),
+    ("Edit it and see its score", "edit-and-score",
+     "Ten scores for a written book with what to fix first, an editing round with Claude where you tick each change, and writing one "
+     "weak part again."),
     ("Make a coloring book, puzzle book or journal", "coloring-book",
      "The app draws the pages itself and makes the print PDF and cover. No AI or account needed."),
     ("Make a tracing book for young children", "tracing-book",

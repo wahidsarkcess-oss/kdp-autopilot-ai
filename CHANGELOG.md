@@ -3,6 +3,47 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.37.0: a proper way of working for every kind of book
+
+- **Say what kind of book it is.** *Create a book*, step 2, has a list: non-fiction, practical guide,
+  self-help, business, course book, workbook, novel, short stories, children's picture story,
+  activity book, reference book and guided journal. Each has its own planning questions, writing
+  rules, lengths, checks and page design. Word searches, sudoku, coloring, tracing and designed
+  journals are in the same list and open their own page. *Let Claude choose* still works.
+- **More to choose, if you want it.** Who it is for, the way of writing, how deep, and your own
+  number of chapters and words.
+- **You approve the outline first.** The app shows the promise, the chapters, the people of a story
+  and what Claude assumed, checks the plan, and lets you change titles and points.
+- **Chapters remember each other.** Every prompt carries the people, places, terms and facts of the
+  plan, what earlier chapters said and how the last one ended. Claude adds short notes after its
+  text; the app takes them out of the book.
+- **Nothing is thrown away when Claude stops halfway.** The part you pasted is kept and the next
+  prompt asks only for the rest.
+- **An editing round.** New page *Edit and score a book*, also in step 4: one prompt has Claude read
+  the text as an editor. You see each change in red and green and untick what you don't want. Weak
+  parts can be written again one by one, and doubtful statements are listed for you to look up.
+- **Ten scores and a report** (content, accuracy, originality, structure, readability, readers,
+  completeness, editing, look, ready for the shop) with what to fix first, eight stages and a list
+  of what the app can't tell. A serious problem (an invented study, a wrong sum, a question with no
+  answer, a changed eye color, a missing picture) holds the total at 49 or lower and stops the
+  book from being called ready.
+- **Pages that look like the kind of book.** Eight page designs with chapter openings, names at the
+  top of the page, boxes, tick boxes, writing lines, letters a) b) c), and eleven kinds of figure the
+  app draws itself (steps, charts, number lines, dot plots and more). The Word file and the Kindle
+  file follow the same design.
+- **Pictures for a picture story, free.** Claude writes each drawing as code and the app turns it into
+  a print picture (or upload your own). They fill the left pages, and one can go on the cover.
+- **A theme for every word search.** The puzzle book page has a prompt for word lists on any topic;
+  paste the answer and each puzzle gets its own list and name.
+- **Fixed on the way:** the copy buttons of *Create a book*, *Why book* and *Designed journal* left the
+  fixed rules out of the prompt (no invented facts, no copying); spoken lines in a story were read
+  as quotations without a source; a word search book had a maze on its title page.
+- **OpenRouter** (optional): a free request that fails for a passing reason is sent once more. A paid
+  one never is.
+- Books made before stay as they are: same pages, same approvals. They can use the new page as
+  advice. No database change, no new package, no cost. An older version of the app can open the
+  new books but can't make the files of a picture story again.
+
 ## v0.36.0: designed journals for any readers and any topic
 
 - **Type who and what.** *Journal and planner*, *Designed journal* starts with two boxes: who

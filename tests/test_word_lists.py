@@ -9,6 +9,7 @@ from kdp_autopilot.makers import puzzle_book as pb
 from kdp_autopilot.makers import wordlists as wl
 from kdp_autopilot.services import coloring as cs
 from kdp_autopilot.services.coloring import PUZZLE, ColoringError
+from tests.test_maker_ui import PUZZLE_PAGE, AppTest, env, ok, widget  # noqa: F401  (env is a fixture)
 
 ANSWER = """Here are your lists:
 1. **Famous rivers**: Nile, Volta, Amazon, Danube, Ganges, Mekong, Thames, Niger
@@ -80,3 +81,10 @@ def test_a_whole_book_with_named_lists_is_built(session_factory, tmp_path):
 def test_the_prompt_asks_for_the_format_the_app_reads():
     text = cs.word_lists_prompt("Ghana", 25, readers="older adults")
     assert "exactly 25 lists" in text and "Ghana" in text and "Theme name: word, word, word" in text
+
+
+def test_the_puzzle_page_writes_the_prompt(env):  # noqa: F811
+    at = ok(AppTest.from_string(PUZZLE_PAGE, default_timeout=60).run())
+    widget(at.text_input, "Topic of the book").input("Rivers of Africa").run()
+    ok(at)
+    assert "Rivers of Africa" in at.code[0].value and "30" in at.code[0].value

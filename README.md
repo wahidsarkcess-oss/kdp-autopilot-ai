@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.36.0.** All eight phases of the build specification are built,
+> **Status: v0.37.0.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -162,11 +162,17 @@ finished book files in six steps, with one thing to do in each step:
    topic without a market score can still become a book: tick the box to
    write it anyway (the choice is recorded). A market score only judges how
    well the book may sell; it is not needed to write it.
-2. **Plan the book.** Choose a length (short, standard or long). One prompt
-   asks Claude for the whole plan at once: title, subtitle, reader, every
+2. **Plan the book.** Choose the **kind of book** (novel, short stories,
+   children's picture story, non-fiction, practical guide, self-help,
+   business, course book, workbook, activity book, reference, guided
+   journal, or let Claude choose), a length and who it is for. Under *More
+   choices*: the way of writing, how deep, a structure, and your own number
+   of chapters and words. One prompt asks Claude for the whole plan at once: title, subtitle, reader, every
    chapter and what each one covers. Copy it into claude.ai, paste the answer
    back, press **Save the plan**. You can plan again until the first chapter
-   is written. Under **Structure** you can pick a template (educational
+   is written. The app then shows the **outline** with its own checks; change
+   titles or points if you like and approve it before anything is written.
+   Under **Structure** you can pick a template (educational
    workbook, nursing clinical skills manual, practice exercises, case
    studies, assessment checklists): every chapter then gets the same
    sections, with an answer key at the end. The clinical template also makes
@@ -175,8 +181,9 @@ finished book files in six steps, with one thing to do in each step:
    many as fit in one Claude answer). Paste the whole answer: the app splits
    it into chapters, removes Claude's chat lines ("Here are the chapters…",
    "Would you like me to continue?"), and checks every chapter. A chapter cut
-   off at the end of an answer is not saved and is asked for again in the
-   next prompt. Right after you paste, the **writing check** lists every
+   off at the end of an answer is kept, and the next prompt asks only for the
+   rest. Each prompt carries the people, terms and facts of the plan and what
+   the earlier chapters said. Right after you paste, the **writing check** lists every
    sentence Quality Control would block (a figure or clinical fact with no
    citation, research wording such as "studies show", a [SOURCE NEEDED]
    marker), with the reason and how to fix it. It gives a ready-made fix
@@ -186,7 +193,9 @@ finished book files in six steps, with one thing to do in each step:
    approving. Case studies, exercises and answers under their own headings
    are not flagged. The writing prompts list the sources in your Reference
    library, the only ones Claude may cite.
-4. **Read and approve.** Read each chapter on the page or download the text.
+4. **Read and approve.** The step starts with the **score** of the book, what
+   to fix first, the pictures of a picture story, and the **editing round**
+   (see *Edit and score a book* below). Read each chapter on the page or download the text.
    Chapters with a problem (for example a leftover placeholder) are listed
    with a link to the Manuscript Editor. The writing check runs again: fix
    what is left with Claude, or tick that you keep those sentences on
@@ -194,7 +203,8 @@ finished book files in six steps, with one thing to do in each step:
    box and approve.
 5. **Make the book files.** Type the author name, pick the cover colors
    and one of the cover designs (the pictures show them with your own title), the
-   paperback size and paper, and check the back cover text.
+   paperback size, paper and **page design**, and check the back cover text.
+   A book with pictures can have one of them on its cover.
    One click makes the interior PDF, the full cover PDF, the Kindle EPUB, the
    Kindle cover picture and a Word file.
 6. **Get it ready for KDP.** Download the files. The page lists what is
@@ -213,6 +223,38 @@ names anything that went wrong or out of date, and links to the next stage.
 With **Ollama** installed on your computer, steps 2 and 3 can run by
 themselves instead of copy and paste. The other pages (Book Factory,
 Manuscript Editor, Cover Studio) stay for fine control and show the same book.
+
+## Edit and score a book
+
+**Edit and score a book** is under *Check* in the menu, and part of step 4 of *Create a book*. It works
+for any written book.
+
+* **The report.** Ten scores (content, accuracy, originality, structure, readability, readers,
+  completeness, editing, look, ready for the shop), a total, the eight stages (planning, research,
+  drafting, developmental editing, copyediting, fact-checking, final proofreading, publication
+  validation) and every finding with the exact words. Checks depend on the kind of book: a course book
+  must have a right answer for every question, a novel must keep its people the same, a picture story
+  must have its pictures. A serious problem holds the total at 49 or lower.
+  *Publication-ready* needs all eight stages. **Download the report** saves it as a file.
+* **Edit with Claude.** One prompt holds as many chapters as fit. Claude answers with ratings (each must
+  quote the book, or it doesn't count), changes word for word, parts to write again and statements to
+  look up. You see every change first and untick what you don't want. The text before each change stays
+  in the chapter's history.
+* **Tidy the text** corrects small slips (double spaces, quotes, dashes, a space before a comma).
+* **Write one part again** replaces one section and leaves the rest of the chapter letter for letter.
+* **Facts to look up** lists what the plan rests on and what the editor doubts. Your tick is your word.
+* **What it can't tell** is listed in the report: it can't search the web or other books, and it can't
+  tell whether a statement is true. An editor's rating is an AI's reading.
+
+**Figures.** Claude may add a figure as a small block of text; the app draws it: steps, cycle, timeline,
+bars, line, number line, dot plot, scatter plot, fraction, tree and comparison. `[lines: 4]` makes
+writing lines and `[ ]` a tick box.
+
+**Pictures for a picture story.** Step 4 asks Claude to draw three pages at a time, as SVG code. Paste
+the answer; the app checks it (shapes only: no scripts, links or fonts) and turns it into a picture for
+print. Use one chat for the whole book so the characters stay the same, or upload your own pictures.
+
+How it is built, and how to add a kind or a check: [docs/WRITTEN_BOOKS.md](docs/WRITTEN_BOOKS.md).
 
 ## Coloring book (the app draws the pages)
 

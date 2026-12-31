@@ -131,7 +131,7 @@ def story_so_far(notes: list[tuple[int, str, ChapterNote]], *, limit: int = 9000
         text = "\n".join(lines)
     out = ["What earlier chapters already said (keep every fact; do not say it again):", text]
     if openings:
-        out += ["First sentences already used (start in a different way):"] + [f"- {o}" for o in openings[-8:]]
+        out += ["First sentences already used (start in a different way):"] + [f"- {o}" for o in dict.fromkeys(openings[-8:])]
     if examples:
         out += ["Examples already used (use new ones):", "- " + "; ".join(dict.fromkeys(examples[-24:]))]
     return "\n".join(out)

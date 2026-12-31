@@ -533,3 +533,32 @@ def test_a_reply_naming_the_free_router_itself_is_not_flagged(tmp_path, session_
     out = orr.generate(session_factory, settings_with(tmp_path), orr.Task.WRITING, REQ,
                        transport=FakeOpenRouter(model=orc.FREE_ROUTER))
     assert out.warnings == ()
+
+
+# --- one safe second try -----------------------------------------------------------------------------------------
+
+class Stumbles(FakeOpenRouter):
+    """Fails the first time for a passing reason, then answers."""
+
+    def __init__(self, first: int):
+        super().__init__()
+        self.first = first
+
+    def __call__(self, *args):
+        self.status = self.first if not self.calls else 200
+        return super().__call__(*args)
+
+
+@pytest.mark.parametrize("status", [429, 500, 503])
+def test_a_free_request_is_tried_once_more(status):
+    fake = Stumbles(status)
+    result = orc.OpenRouterProvider(KEY, orc.ChatOptions(FREE, free_only=True), fake).generate(REQ)
+    assert result.text == "A calm paragraph about ponds." and len(fake.calls) == 2
+
+
+@pytest.mark.parametrize(("model", "free", "status"), [(PAID, False, 429), (PAID, False, 500), (FREE, True, 401), (FREE, True, 402)])
+def test_paid_requests_and_final_errors_are_never_sent_twice(model, free, status):
+    fake = Stumbles(status)
+    with pytest.raises(orc.ProviderError):
+        orc.OpenRouterProvider(KEY, orc.ChatOptions(model, free_only=free), fake).generate(REQ)
+    assert len(fake.calls) == 1

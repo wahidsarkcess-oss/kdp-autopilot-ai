@@ -79,7 +79,8 @@ def render_pictures(ctx: AppContext, project_id: str, *, prefix: str) -> None:
         cid = st.selectbox("For page", list(labels), format_func=labels.get, index=list(labels).index(ids[0]), key=f"{prefix}_own_page")
         if shows.get(cid):
             st.caption(f"Planned: {theme.no_images(shows[cid])}")
-        file = st.file_uploader("PNG or JPEG, at least 2,600 pixels wide for a full page", type=["png", "jpg", "jpeg"], key=f"{prefix}_own_file")
+        file = st.file_uploader("PNG or JPEG, at least 2,600 pixels wide for a full page", type=["png", "jpg", "jpeg"], key=f"{prefix}_own_file",
+                                max_upload_size=25)
         rights = st.checkbox("I may use this picture in a book I sell", key=f"{prefix}_own_rights")
         if st.button("Use this picture", key=f"{prefix}_own_go", disabled=file is None):
             try:
