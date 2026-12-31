@@ -77,9 +77,9 @@ def test_a_guide_from_plan_to_report(env):  # noqa: F811
     widget(at.button, "Save these chapters").click().run()
     ok(at)
 
-    # Step 4 starts with the score and what to do about it.
-    assert any(m.label == "Overall score" for m in at.metric)
-    assert "Not ready: serious problems" in words(at) or "Needs more work" in words(at)
+    # Step 4 starts with the answer to one question and what to do about it.
+    assert "Is it ready?" in words(at) and "**Next:**" in words(at) and "Quality score" in words(at)
+    assert "Publication-ready" not in words(at)
 
 
 def test_an_editing_round_in_the_page(env):  # noqa: F811
@@ -121,7 +121,7 @@ def test_books_from_before_open_on_the_page_as_advice(env):  # noqa: F811
         qb.apply_plan(session, pid, qb.plan_request(session, pid, options), plan_json(), options=options)
     write(env.session_factory, pid)
     at = ok(AppTest.from_string(PAGE, default_timeout=60).run())
-    assert "advice only" in words(at)
+    assert "Most checks only advise here" in words(at)
 
 
 def test_no_books_yet(env):  # noqa: F811
@@ -136,5 +136,5 @@ def test_two_books_with_one_title_can_both_be_opened(env):  # noqa: F811
     for pid in pids:
         widget(at.selectbox, "Book").set_value(pid).run()
         ok(at)
-        shown.append(any(m.label == "Overall score" for m in at.metric))
+        shown.append("Is it ready?" in words(at))
     assert shown == [True, False]

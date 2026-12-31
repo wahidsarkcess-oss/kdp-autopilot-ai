@@ -179,7 +179,7 @@ def settle(found: list[Statement], known: dict[str, dict], verdicts: dict[str, s
                 s = replace(s, state=SOURCED, source="Verified in Quality Control")
             elif (f := backed_by_plan(s, plan)) is not None and f.state != WAITING:
                 s = replace(s, state=f.state, source=f.source)
-            elif row:
+            elif row and row.get("verdict") == "right":
                 s = replace(s, state=FOUND, source=str(row.get("source", "")))
         out.append(s)
     return out

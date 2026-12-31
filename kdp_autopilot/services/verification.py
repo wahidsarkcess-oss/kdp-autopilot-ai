@@ -87,15 +87,21 @@ def edits(session: Session, project_id: str) -> list[manuscript.Edit]:
     return out
 
 
-def say_facts(session: Session, project_id: str, keys: Sequence[str], source: str, *, by: str = "owner") -> int:
-    """The owner looked these statements up (``source`` says where), or Claude named a source for them (by="lookup")."""
+def say_facts(session: Session, project_id: str, keys: Sequence[str], source: str) -> int:
+    """The owner looked these statements up; ``source`` says where."""
     data = cr.read_json(session, FOUND_FACTS + project_id)
-    for key in keys:
-        if by == "lookup" and data.get(key, {}).get("by") == "owner":
-            continue
-        data[key] = {"source": " ".join(source.split())[:400], "by": by, "at": now()}
+    data.update({key: {"source": " ".join(source.split())[:400], "by": "owner", "at": now()} for key in keys})
     _save(session, FOUND_FACTS + project_id, data)
     return len(keys)
+
+
+def keep_lookup(session: Session, project_id: str, looked: Sequence[facts.Looked]) -> None:
+    """What Claude found on the web. It never replaces the owner's own word, and is no word of the owner's."""
+    data = cr.read_json(session, FOUND_FACTS + project_id)
+    for x in looked:
+        if data.get(x.statement.key, {}).get("by") != "owner":
+            data[x.statement.key] = {"source": x.source, "by": "lookup", "verdict": x.verdict, "better": x.better, "at": now()}
+    _save(session, FOUND_FACTS + project_id, data)
 
 
 def say_answers(session: Session, project_id: str, keys: Sequence[str]) -> int:
@@ -334,9 +340,15 @@ def collect(session: Session, project: Project, book: BookText, *, doubts: Seque
                                 "Work them out by hand, then say that they are right.", items=tuple(f"{e.unit}, {e.name}: {' '.join(e.question.split())[:140]} Answer: {' '.join(e.answer.split())[:100]}" for e in by_hand), mark="by hand"))
 
     # statements to look up
-    statements = facts.settle(list(seen.statements), cr.read_json(session, FOUND_FACTS + pid), claims_svc.verdict_map(session, pid))
+    looked = cr.read_json(session, FOUND_FACTS + pid)
+    statements = facts.settle(list(seen.statements), looked, claims_svc.verdict_map(session, pid))
     statements += _doubts(doubts, titles, texts, statements)
-    waiting = [s for s in statements if s.state in (facts.WAITING, facts.FOUND)]
+    doubted = [s for s in statements if s.state == facts.WAITING and looked.get(s.key, {}).get("verdict") in ("wrong", "depends")]
+    problems += [Problem("fact_wrong", FACTS, BLOCKER, "Claude found a source that says otherwise" if row["verdict"] == "wrong" else "Claude found that this is not always so",
+                         "A reader who looks it up finds the same.", f"Open the source. If it is right, write: {row['better']}" if row.get("better") else "Open the source and correct the sentence.",
+                         s.chapter, quote=s.text[:300], detail=f"Source named by Claude: {row['source']}" if row.get("source") else "", keeps="where you looked, and why your words are right",
+                         old_books=False) for s in doubted for row in (looked[s.key],)]
+    waiting = [s for s in statements if s.state in (facts.WAITING, facts.FOUND) and s not in doubted]
     if waiting:
         problems.append(Problem("facts_waiting", FACTS, WARNING if legacy else STEP, f"{len(waiting)} statement(s) that nobody has looked up", "A reader who knows better will say so in a review, and the shop acts on wrong health or safety advice.",
                                 "Look each one up in a source you trust, then say where you looked. Change the sentence if it is wrong.",
@@ -377,7 +389,7 @@ def collect(session: Session, project: Project, book: BookText, *, doubts: Seque
                                 "Look at every picture beside its words: who is there, what they wear, how many, day or night.", mark="by eye"))
     limits = tuple(x for r in reports.values() for x in r.limits if not (r.kind == "epub" and official))
     basis = Basis(read_share=read_share, edited_by_owner=edited_by_owner, second_read=bool(texts) and set(texts) <= read and not any(f.serious for _, f in found),
-                  facts=len(statements), facts_sourced=sum(s.state == facts.SOURCED for s in statements), facts_waiting=len(waiting),
+                  facts=len(statements), facts_sourced=sum(s.state == facts.SOURCED for s in statements), facts_waiting=len(waiting) + len(doubted),
                   sums=sum(e.state != exercises.WORDS for e in seen.sums), sums_waiting=len(by_hand), fiction=book.kind.fiction, originality_run=originality_run, compared_with=compared_with,
                   outline_kept=bool(rows), declared=declared, files=files, epubcheck=bool(official) and official["status"] != CheckStatus.FAIL.value, listing=listing,
                   approved=approved is not None, pages_looked=pages_looked, limits=limits)

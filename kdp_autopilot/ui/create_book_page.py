@@ -35,8 +35,9 @@ from kdp_autopilot.services import templates as tpl
 from kdp_autopilot.services import openrouter as orr
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui import openrouter_panel as orp
-from kdp_autopilot.ui import editorial_panel, kept_form, pictures_panel, theme
+from kdp_autopilot.ui import editorial_panel, kept_form, pictures_panel, readiness_panel, theme
 from kdp_autopilot.ui.drafts import draft_text_area, forget
+from kdp_autopilot.verify.model import BLOCKER
 from kdp_autopilot.ui.factory_pages import _provider
 from kdp_autopilot.ui.research_pages import _flash, _show_flash
 from kdp_autopilot.ui.workflow_panel import render_workflow
@@ -608,12 +609,10 @@ def _step_approve(ctx: AppContext, project_id: str, progress: qb.BookProgress) -
             pictures_panel.render_pictures(ctx, project_id, prefix="cb_pic")
             st.divider()
         st.markdown("**Edit and score**")
-        made = editorial_panel.report_of(ctx, project_id)
-        editorial_panel.render_summary(made)
-        editorial_panel.render_details(ctx, project_id, made, prefix="cb_er")
-        editorial_panel.render_editing(ctx, project_id, made, prefix="cb_er")
+        gate_report = readiness_panel.render(ctx, project_id, prefix="cb_gate", here="create-book")
+        editorial_panel.render_editing(ctx, project_id, gate_report.made, prefix="cb_er")
         st.divider()
-        if made.score.critical:
+        if any(i.problem.severity == BLOCKER for i in gate_report.blockers):
             st.warning("Serious problems are still open. You can approve the text now, but the app won't call the book ready for KDP until they are fixed.")
     st.markdown("**Writing check**")
     flagged = render_writing_check(ctx, project_id, prefix=f"cb_wc4_{project_id}")
@@ -799,9 +798,7 @@ def _step_done(ctx: AppContext, project_id: str) -> None:
     with session_scope(ctx.session_factory) as session:
         crafted = cr.stored(session, project_id) is not None
     if crafted:
-        made = editorial_panel.report_of(ctx, project_id)
-        editorial_panel.render_summary(made)
-        editorial_panel.render_details(ctx, project_id, made, prefix="cb_done")
+        readiness_panel.render(ctx, project_id, prefix="cb_done", here="create-book")
         _go("edit-and-score", "Edit the text further")
     st.markdown("#### Before you publish on KDP")
     with session_scope(ctx.session_factory) as session:

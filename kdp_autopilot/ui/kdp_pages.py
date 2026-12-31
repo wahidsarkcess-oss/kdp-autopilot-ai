@@ -35,7 +35,7 @@ from kdp_autopilot.services import publishing as pub
 from kdp_autopilot.services import rules_age as ra
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui import coloring_kdp_pages as ckp
-from kdp_autopilot.ui import kdp_upload_panel, open_items, page_look_panel
+from kdp_autopilot.ui import kdp_upload_panel, open_items, page_look_panel, readiness_panel
 from kdp_autopilot.ui.drafts import draft_text_area, forget
 from kdp_autopilot.ui.pages import STATUS_BADGE
 from kdp_autopilot.ui.research_pages import (
@@ -490,6 +490,8 @@ def render_publishing_manager(ctx: AppContext) -> None:
                    "To": e.to_status.value, "By": e.actor, "Note": e.note or ""} for e in pub.history(session,
                                                                                                     project_id)]
     st.markdown(f"**Status:** {PUBLICATION_STATUS_LABELS[status]} (`{status.value}`)")
+    if snap is not None:
+        readiness_panel.render_card(ctx, project_id, readiness_panel.report_of(ctx, project_id), prefix="pm_gate", here="publishing-manager", next_step=False)
     if snap is not None and snap.problems and status != PublicationStatus.READY_FOR_APPROVAL:
         with st.expander(f"Not ready for approval ({theme.plural(len(set(snap.problems)), 'open item')})",
                          expanded=True):
