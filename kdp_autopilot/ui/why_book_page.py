@@ -12,6 +12,7 @@ import hashlib
 
 import streamlit as st
 
+from kdp_autopilot.ai.manual import format_prompt_for_copy
 from kdp_autopilot.coloring.book import PALETTES
 from kdp_autopilot.db.session import session_scope
 from kdp_autopilot.domain.enums import PAPER_TYPE_LABELS, CheckStatus, PaperType
@@ -186,7 +187,7 @@ def _new_book(ctx: AppContext) -> None:
                    "use Claude below.")
     st.markdown("**Copy this prompt into Claude**")
     st.caption(COPY_HELP)
-    st.code(request.prompt, language=None, wrap_lines=True, height=220)
+    st.code(format_prompt_for_copy(request), language=None, wrap_lines=True, height=220)
 
     theme.section(2, "Make the book from Claude's answer")
     pasted = draft_text_area(ctx, "Paste Claude's whole answer here", key=f"{P}_answer", scope="page-book-plan",
@@ -453,7 +454,7 @@ def _more(ctx: AppContext, book_id: str, data: dict, count: int) -> None:
             if outcome is not None:
                 answer = outcome.result.text
         st.caption(COPY_HELP)
-        st.code(request.prompt, language=None, wrap_lines=True, height=180)
+        st.code(format_prompt_for_copy(request), language=None, wrap_lines=True, height=180)
         pasted = draft_text_area(ctx, "Paste Claude's answer here", key=f"{P}_more_answer_{book_id}",
                                  scope=f"page-book-more:{book_id}", height=160)
         if st.button(f"Add these {fmt.many}", key=f"{P}_more_add_{book_id}", type="primary") or answer is not None:

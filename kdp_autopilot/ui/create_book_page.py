@@ -10,15 +10,21 @@ from __future__ import annotations
 import streamlit as st
 
 from kdp_autopilot.ai.base import ProviderError, ProviderKind
+from kdp_autopilot.ai.manual import format_prompt_for_copy
+from kdp_autopilot.bookcraft import kinds as bk
+from kdp_autopilot.bookcraft import prompts as craft_prompts
+from kdp_autopilot.bookcraft.checks.base import CRITICAL, Status
 from kdp_autopilot.db.session import session_scope
-from kdp_autopilot.domain.enums import ASSET_KIND_LABELS, BOOK_TYPE_LABELS, PAPER_TYPE_LABELS, BookType, PaperType
+from kdp_autopilot.domain.enums import ASSET_KIND_LABELS, PAPER_TYPE_LABELS, PaperType
 from kdp_autopilot.makers.covers.colors import SETS
+from kdp_autopilot.production import layouts
 from kdp_autopilot.production.cover import CoverDesign, preview_png
 from kdp_autopilot.production.fonts import get_family
 from kdp_autopilot.production.kdp_specs import DEFAULT_SPEC
 from kdp_autopilot.quality import picture_books
 from kdp_autopilot.quality.reference_lists import check_first_note
 from kdp_autopilot.services import book_factory as bf
+from kdp_autopilot.services import craft as cr
 from kdp_autopilot.services import kept_forms as kf
 from kdp_autopilot.services import manuscripts as ms
 from kdp_autopilot.services import production as prod
@@ -28,7 +34,7 @@ from kdp_autopilot.services import templates as tpl
 from kdp_autopilot.services import openrouter as orr
 from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui import openrouter_panel as orp
-from kdp_autopilot.ui import kept_form, theme
+from kdp_autopilot.ui import editorial_panel, kept_form, pictures_panel, theme
 from kdp_autopilot.ui.drafts import draft_text_area, forget
 from kdp_autopilot.ui.factory_pages import _provider
 from kdp_autopilot.ui.research_pages import _flash, _show_flash
@@ -244,24 +250,49 @@ def _step_topic(ctx: AppContext) -> None:
 
 # --- step 2 ----------------------------------------------------------------------------------
 
+def _kind_label(key: str | None) -> str:
+    if key is None:
+        return "Let Claude choose"
+    if key in bk.MADE:
+        return f"{bk.MADE[key].label} (made by the app)"
+    return bk.KINDS[key].label
+
+
 def _step_plan(ctx: AppContext, project_id: str) -> None:
     st.subheader("2. Plan the book")
     st.caption("One answer gives the book its title, its reader and every chapter. You can plan again until you "
                "start writing.")
-    cols = st.columns(2)
-    keys = [p.key for p in qb.LENGTHS]
-    length = cols[0].selectbox("Length", keys, index=1, key="cb_length",
-                               format_func=lambda k: qb.length_preset(k).label)
-    kinds = [None] + list(BookType)
-    book_type = cols[1].selectbox("Kind of book", kinds, key="cb_kind",
-                                  format_func=lambda k: "Let Claude choose" if k is None
-                                  else BOOK_TYPE_LABELS.get(k, k.value))
-    templates = [None] + [t.key for t in tpl.TEMPLATES]
-    template = st.selectbox("Structure", templates, key="cb_template",
-                            format_func=lambda k: "Free structure (Claude decides)" if k is None
-                            else tpl.BY_KEY[k].label,
-                            help="A template gives every chapter the same sections, such as objectives, exercises "
-                                 "and a checklist, with an answer key at the end.")
+    kinds = [None, *bk.KINDS, *bk.MADE]
+    kind = st.selectbox("Kind of book", kinds, key="cb_kind", format_func=_kind_label,
+                        help="Each kind has its own way of planning, writing, editing, checking and page design.")
+    if kind in bk.MADE:
+        made = bk.MADE[kind]
+        st.info(f"{made.label}: {made.hint} The app makes the pages of this kind itself, on their own page.")
+        _go(made.page_key, f"Open the page for: {made.label}")
+        return
+    spec = bk.KINDS.get(kind)
+    presets = spec.lengths if spec else bk.KINDS["nonfiction"].lengths
+    by_key = {p.key: p for p in presets}
+    usual = spec.default_length if spec else "standard"
+    length = st.selectbox("Length", list(by_key), index=list(by_key).index(usual), key=f"cb_length_{kind}", format_func=lambda k: by_key[k].label)
+    audience = st.text_input("Who is it for? (optional)", key="cb_audience", max_chars=300,
+                             placeholder="for example: parents of children aged 4 to 7, first-time landlords")
+    with st.expander("More choices: style, depth, structure, your own length"):
+        styles = list(spec.styles) if spec else ["Clear and friendly", "Warm and personal", "Precise and professional", "Lively, with some humor"]
+        style = st.selectbox("Way of writing", [None, *styles], key=f"cb_style_{kind}", format_func=lambda x: "Let Claude choose" if x is None else x)
+        depth = st.selectbox("How deep", list(craft_prompts.DEPTHS), key="cb_depth", format_func=lambda k: craft_prompts.DEPTHS[k][0])
+        templates = [None] + [t.key for t in tpl.TEMPLATES]
+        template = st.selectbox("Structure", templates, key="cb_template",
+                                format_func=lambda k: "Free structure (Claude decides)" if k is None
+                                else tpl.BY_KEY[k].label,
+                                help="A template gives every chapter the same sections, such as objectives, exercises "
+                                     "and a checklist, with an answer key at the end.")
+        word = spec.chapters_word if spec else "chapters"
+        cols = st.columns(2)
+        fewest = 10 if kind == "childrens" else qb.MIN_WORDS
+        chapters = cols[0].number_input(f"Number of {word}", qb.MIN_CHAPTERS, qb.MAX_CHAPTERS, by_key[length].chapters, key=f"cb_n_{kind}_{length}")
+        words = cols[1].number_input("Words in each", fewest, qb.MAX_WORDS, by_key[length].words, step=5 if kind == "childrens" else 100,
+                                     key=f"cb_w_{kind}_{length}")
     if template is not None:
         chosen = tpl.BY_KEY[template]
         st.caption(f"{chosen.summary} Every chapter: {', '.join(chosen.parts)}.")
@@ -271,9 +302,8 @@ def _step_plan(ctx: AppContext, project_id: str) -> None:
                        "app never marks medical content as verified by itself.", icon=":material/medical_services:")
     notes = st.text_area("Anything Claude should know? (optional)", key="cb_notes", max_chars=1500,
                          placeholder="for example: for complete beginners, UK spelling, include checklists")
-    preset = qb.length_preset(length)
-    options = qb.PlanOptions(chapters=preset.chapters, words_per_chapter=preset.words,
-                             book_type=book_type, notes=notes, template=template)
+    options = qb.PlanOptions(chapters=int(chapters), words_per_chapter=int(words), notes=notes, template=template, kind=kind, style=style,
+                             depth=depth, audience=audience)
     how = _how(ctx, "cb_how_plan")
     try:
         with session_scope(ctx.session_factory) as session:
@@ -294,7 +324,7 @@ def _step_plan(ctx: AppContext, project_id: str) -> None:
         return
     st.markdown("**Copy this prompt into Claude**")
     st.caption(COPY_HELP)
-    st.code(request.prompt, language=None, wrap_lines=True, height=220)
+    st.code(format_prompt_for_copy(request), language=None, wrap_lines=True, height=220)
     answer = draft_text_area(ctx, "Paste Claude's answer here", key="cb_plan_answer", scope=f"cb-plan:{project_id}",
                              height=200)
     if st.button("Save the plan", type="primary", key="cb_plan_save"):
@@ -340,6 +370,53 @@ def _plan_summary(ctx: AppContext, project_id: str, progress: qb.BookProgress) -
             st.markdown(f"{n}\\. {theme.md(title)} · {done}")
 
 
+def _outline_ok(ctx: AppContext, project_id: str) -> bool:
+    """Look the outline over once before writing. Books planned without a kind (before v0.37) skip this."""
+    with session_scope(ctx.session_factory) as session:
+        project = bf.get_project(session, project_id)
+        craft = cr.stored(session, project_id)
+        if craft is None or cr.outline_approved(session, project):
+            return True
+        found = cr.outline_checks(session, project)
+        rows = cr.outline_rows(project)
+    st.markdown("**Look at the outline before Claude writes**")
+    if craft.promise:
+        st.markdown(f"What the reader gets: {theme.md(craft.promise)}")
+    if craft.positioning:
+        st.caption(theme.no_images(craft.positioning))
+    for _, title, summary, points in rows:
+        st.markdown(f"**{theme.md(title)}**  \n{theme.md(summary)}")
+        st.caption(theme.no_images("; ".join(points)))
+    if craft.characters:
+        st.markdown("**People:** " + "; ".join(f"{theme.md(p.name)} ({theme.md(p.role or p.looks)})" for p in craft.characters))
+    for text in craft.assumptions:
+        st.info(theme.no_images(f"Claude assumed: {text}"), icon=":material/help:")
+    problems = [x for x in found if x.status != Status.PASS]
+    for x in problems:
+        (st.error if x.severity == CRITICAL else st.warning)(theme.no_images(
+            f"{x.label}: " + " ".join(f"{f.message}{' ' + f.fix if f.fix else ''}" for f in x.findings[:4])))
+    with st.expander("Change titles or points", icon=":material/edit:"):
+        changes = {}
+        for cid, title, _, points in rows:
+            new_title = st.text_input("Title", title, key=f"cb_ot_{cid}", max_chars=200)
+            new_points = st.text_area("Points to cover, one on each line", "\n".join(points), key=f"cb_op_{cid}", height=110)
+            changes[cid] = (new_title, new_points)
+        if st.button("Save the outline", key="cb_outline_save"):
+            try:
+                with session_scope(ctx.session_factory) as session:
+                    n = cr.edit_outline(session, bf.get_project(session, project_id), changes)
+            except cr.CraftError as exc:
+                st.error(str(exc))
+            else:
+                _flash(f"Outline saved ({theme.plural(n, 'chapter')} changed).")
+    st.caption("Not right? Use 'Change the plan' above to ask for a new one.")
+    if st.button("The outline is good: start writing", type="primary", key="cb_outline_ok"):
+        with session_scope(ctx.session_factory) as session:
+            cr.approve_outline(session, bf.get_project(session, project_id))
+        st.rerun()
+    return False
+
+
 def _batch_ids(ctx: AppContext, project_id: str, count: int) -> list[int]:
     """The chapters the shown prompt asks for (kept while the owner copies and pastes)."""
     key = f"cb_ids_{project_id}"
@@ -367,6 +444,8 @@ def _step_write(ctx: AppContext, project_id: str, progress: qb.BookProgress) -> 
                 st.rerun()
             _step_plan(ctx, project_id)
             return
+        if not _outline_ok(ctx, project_id):
+            return
     if progress.chapters_written and not _checked_before_next(ctx, project_id):
         return
     how = _how(ctx, "cb_how_write")
@@ -382,7 +461,7 @@ def _step_write(ctx: AppContext, project_id: str, progress: qb.BookProgress) -> 
             _write_with_ollama(ctx, project_id, left)
         return
     default = min(qb.chapters_per_answer(target), left)
-    counts = list(range(1, min(5, left) + 1))
+    counts = list(range(1, min(qb.most_per_answer(target), left) + 1))
     count = st.selectbox("Chapters per answer", counts, index=counts.index(default), key=f"cb_count_{project_id}",
                          help="Claude can write only so much in one answer. Fewer chapters per answer means more "
                               "rounds but less chance that Claude stops halfway.")
@@ -390,8 +469,8 @@ def _step_write(ctx: AppContext, project_id: str, progress: qb.BookProgress) -> 
     with session_scope(ctx.session_factory) as session:
         request = qb.chapters_request(session, project_id, ids)
     st.markdown(f"**Copy this prompt into Claude** ({left} chapter(s) left)")
-    st.caption(COPY_HELP + " If Claude stops partway, type 'continue' in Claude and paste everything together.")
-    st.code(request.prompt, language=None, wrap_lines=True, height=220)
+    st.caption(COPY_HELP + " If Claude stops partway, paste what you have: the app keeps it and asks for the rest.")
+    st.code(format_prompt_for_copy(request), language=None, wrap_lines=True, height=220)
     answer = draft_text_area(ctx, "Paste Claude's answer here", key="cb_write_answer",
                              scope=f"cb-write:{project_id}", height=260)
     if st.button("Save these chapters", type="primary", key="cb_write_save"):
@@ -421,7 +500,7 @@ def _show_batch(result: qb.ChapterBatchResult) -> None:
     if result.saved:
         st.success("Saved: " + ", ".join(f"'{theme.md(t)}'" for t in result.saved) + ".")
     for title in result.cut_off:
-        st.warning(f"'{theme.md(title)}' stopped partway, so it was not saved. It is in the next prompt again.")
+        st.warning(f"'{theme.md(title)}' stopped partway. What Claude wrote is kept, and the next prompt asks for the rest of it.")
     for title in result.missing:
         st.warning(f"'{theme.md(title)}' was not in the answer. It is in the next prompt again.")
     for title, reason in result.refused:
@@ -521,6 +600,20 @@ def _step_approve(ctx: AppContext, project_id: str, progress: qb.BookProgress) -
         _redo_chapters(ctx, project_id, problems)
         _go("manuscript-editor", "Or fix them by hand in the Manuscript Editor")
         return
+    with session_scope(ctx.session_factory) as session:
+        crafted = cr.stored(session, project_id)
+    if crafted is not None:
+        if crafted.kind == "childrens":
+            pictures_panel.render_pictures(ctx, project_id, prefix="cb_pic")
+            st.divider()
+        st.markdown("**Edit and score**")
+        made = editorial_panel.report_of(ctx, project_id)
+        editorial_panel.render_summary(made)
+        editorial_panel.render_details(ctx, project_id, made, prefix="cb_er")
+        editorial_panel.render_editing(ctx, project_id, made, prefix="cb_er")
+        st.divider()
+        if made.score.critical:
+            st.warning("Serious problems are still open. You can approve the text now, but the app won't call the book ready for KDP until they are fixed.")
     st.markdown("**Writing check**")
     flagged = render_writing_check(ctx, project_id, prefix=f"cb_wc4_{project_id}")
     kept = True
@@ -548,7 +641,7 @@ def _redo_chapters(ctx: AppContext, project_id: str, problems: list[tuple[int, s
     redo = {cid: details for cid, _, details in problems}
     left = len(redo)
     default = min(qb.chapters_per_answer(target), left)
-    counts = list(range(1, min(5, left) + 1))
+    counts = list(range(1, min(qb.most_per_answer(target), left) + 1))
     count = st.selectbox("Chapters per answer", counts, index=counts.index(default), key=f"cb_redo_count_{project_id}",
                          help="If Claude's chapters keep coming back too short, ask for fewer chapters per answer.")
     ids = [cid for cid, _, _ in problems][:count]
@@ -571,7 +664,7 @@ def _redo_chapters(ctx: AppContext, project_id: str, problems: list[tuple[int, s
                     st.session_state["cb_batch"] = result
                     st.rerun()
     st.caption(COPY_HELP + " The new text replaces the old text of these chapters.")
-    st.code(request.prompt, language=None, wrap_lines=True, height=220)
+    st.code(format_prompt_for_copy(request), language=None, wrap_lines=True, height=220)
     answer = draft_text_area(ctx, "Paste Claude's new answer here", key="cb_redo_answer",
                              scope=f"cb-redo:{project_id}", height=220)
     if st.button("Save the new text", type="primary", key="cb_redo_save"):
@@ -596,7 +689,7 @@ def _files_form(ctx: AppContext, project_id: str) -> kept_form.Form:
     return kept_form.open_form(
         ctx, kf.FILES + project_id, prefix="cb_f", save_label="Make the book files", saved=saved,
         choices={"colors": list(SETS), "style": [s.key for s in qb.COVER_STYLES],
-                 "trim": [t.key for t in spec.trim_sizes], "paper": [p for p in PaperType if p in spec.paper]})
+                 "trim": [t.key for t in spec.trim_sizes], "paper": [p for p in PaperType if p in spec.paper], "layout": list(layouts.LAYOUTS)})
 
 
 def _step_files(ctx: AppContext, project_id: str, form: kept_form.Form) -> None:
@@ -622,13 +715,16 @@ def _step_files(ctx: AppContext, project_id: str, form: kept_form.Form) -> None:
                              **form.pick("trim", trims))
     paper = cols[1].selectbox("Paper", papers, format_func=PAPER_TYPE_LABELS.get,
                               **form.pick("paper", papers))
+    design = st.selectbox("Page design", list(layouts.LAYOUTS), format_func=lambda k: layouts.LAYOUTS[k].label, **form.pick("layout", list(layouts.LAYOUTS)))
+    st.caption(layouts.LAYOUTS[design].hint)
     back_text = st.text_area("Back cover text", form["back"], max_chars=2000, height=150, **form.box("back"))
     if st.button("Make the book files", type="primary", key="cb_make", icon=":material/menu_book:"):
         try:
             with st.spinner("Laying out the book, cover and eBook…"):
                 with session_scope(ctx.session_factory) as session:
                     build = qb.make_files(session, ctx.settings.resolved_data_dir, project_id, author=author,
-                                          style_key=style, colors=colors, back_text=back_text, trim_key=trim, paper=paper)
+                                          style_key=style, colors=colors, back_text=back_text, trim_key=trim, paper=paper,
+                                          layout_key=design)
                     pages = build.page_count
                     form.saved(session)
         except qb.QuickBookError as exc:
@@ -693,6 +789,13 @@ def _step_done(ctx: AppContext, project_id: str) -> None:
     with st.expander("Make the files again (new cover style, author name or size)", expanded=form.put_back):
         _step_files(ctx, project_id, form)
     st.divider()
+    with session_scope(ctx.session_factory) as session:
+        crafted = cr.stored(session, project_id) is not None
+    if crafted:
+        made = editorial_panel.report_of(ctx, project_id)
+        editorial_panel.render_summary(made)
+        editorial_panel.render_details(ctx, project_id, made, prefix="cb_done")
+        _go("edit-and-score", "Edit the text further")
     st.markdown("#### Before you publish on KDP")
     with session_scope(ctx.session_factory) as session:
         gate = qc.readiness(session, project_id)

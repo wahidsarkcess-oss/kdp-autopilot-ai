@@ -370,7 +370,8 @@ def plan_request(session: Session, project_id: str, options: PlanOptions) -> Gen
         "reader": {
             "target_reader": "a specific description of the reader and their situation",
             "reader_needs": ["need 1", "need 2", "need 3"],
-            "learning_outcomes": ["By the end, the reader can ...", "...", "..."],
+            "learning_outcomes": (["what the reader should feel, wonder about or remember"] if spec is not None and spec.fiction
+                                  else ["By the end, the reader can ...", "...", "..."]),
             "reading_level": "for example: general adult",
             "age_range": "for children's books, for example 4-7; otherwise null",
             "tone": "for example: warm, practical, encouraging",
@@ -402,7 +403,7 @@ def plan_request(session: Session, project_id: str, options: PlanOptions) -> Gen
 {type_line}
 Length: exactly {options.chapters} chapters of about {options.words_per_chapter:,} words each{f' (a "chapter" here is one {word} of the book)' if word != "chapter" else ''}.
 
-Give: one clear concept, an original title and subtitle (honest, no guarantees, no trademarks, clearly different from the existing titles listed), the target reader with 3-6 needs and 3-8 concrete outcomes, and a table of contents in which each chapter builds on the last, with a writing brief for every chapter. Use a structure that suits the kind of book. Do not include front matter (title page, copyright, contents) or back matter as chapters, except an answer section where this kind of book asks for one. Points to cover must be specific enough that two writers would write about the same things.
+Give: one clear concept, an original title and subtitle (honest, no guarantees, no trademarks, clearly different from the existing titles listed), the target reader with 3-6 needs and 3-8 concrete outcomes, and a table of contents in which each chapter builds on the last, with a writing brief for every chapter. Give a title a buyer would remember. Use a structure that suits the kind of book. Do not include front matter (title page, copyright, contents) or back matter as chapters, except an answer section where this kind of book asks for one. Points to cover must be specific enough that two writers would write about the same things.
 
 Reply with one JSON object only, in this shape, with exactly {options.chapters} items in "chapters":
 {prompts._json_block(example)}"""
@@ -718,7 +719,7 @@ def chapters_request(session: Session, project_id: str, chapter_ids: list[int],
             f"Reply with the chapter text, then the notes for the app, and nothing else.\n{cp.notes_request(spec, [c.title for c in chosen])}")
     prompt = f"""Task: write {what} of this book in full.
 
-{prompts._book_section(ctx)}
+{_about(ctx, spec)}
 {bible}
 
 Table of contents:
@@ -737,6 +738,12 @@ Write the finished text, ready for a reader, in Markdown. Start {'each chapter' 
     words = sum(c.target_words or 1500 for c in chosen)
     return GenerationRequest(GenerationStage.CHAPTER.value, prompts.SYSTEM_RULES, prompt,
                              max_output_tokens=min(32_000, words * 2 + 800))
+
+
+def _about(ctx: prompts.BookContext, spec: bk.WrittenKind) -> str:
+    """The book's own facts, with the exact kind instead of the broad type it is stored as."""
+    text = re.sub(r"^Book type: .*$", f"Kind of book: {spec.label}", prompts._book_section(ctx), flags=re.M)
+    return text.replace("Learning outcomes:", "What the reader should get from it:") if spec.fiction else text
 
 
 def previous_ending(session: Session, project: Project, position: int) -> str:
@@ -944,7 +951,7 @@ def default_back_text(session: Session, project_id: str) -> str:
     if idea is not None:
         parts.append(idea.premise)
     outcomes = json.loads(m.learning_outcomes_json or "[]")[:4]
-    if outcomes:
+    if outcomes and not cr.kind_of(session, project).fiction:
         parts.append("Inside, you will learn to:\n" + "\n".join(f"- {_as_skill(o)}" for o in outcomes))
     return "\n\n".join(parts)[:1800]
 

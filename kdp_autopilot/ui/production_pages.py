@@ -232,7 +232,7 @@ def _build(ctx: AppContext, project_id: str, version_id: int) -> None:
         font_key = cols[0].selectbox("Interior font", family_keys, key="cs_ifont",
                                      format_func={f.key: f.label for f in families}.get,
                                      index=family_keys.index(opts.font_key) if opts.font_key in family_keys else 0)
-        font_size = cols[1].number_input("Font size (pt)", 9.0, 14.0, float(opts.font_size), 0.5, key="cs_size")
+        font_size = cols[1].number_input("Font size (pt)", 9.0, 30.0, float(opts.font_size), 0.5, key="cs_size")
         spacing = cols[2].number_input("Line spacing", 1.0, 2.0, float(opts.line_spacing), 0.05, key="cs_spacing")
         st.caption("Margins in inches. The inside margin is raised automatically to the gutter KDP needs for the "
                    "final page count, and no margin goes below KDP's minimum.")
@@ -256,7 +256,7 @@ def _build(ctx: AppContext, project_id: str, version_id: int) -> None:
                                         font_size=font_size, line_spacing=spacing, inside_min=inside,
                                         outside=outside, top=top, bottom=bottom, pad_to_minimum=pad,
                                         copyright_holder=holder or None, copyright_year=int(year),
-                                        copyright_extra=extra)
+                                        copyright_extra=extra, layout=opts.layout)
             with st.spinner("Laying out the interior, covers and eBook…"):
                 with session_scope(ctx.session_factory) as session:
                     build = prod.build_production_files(session, root, version_id, design_id, options)
