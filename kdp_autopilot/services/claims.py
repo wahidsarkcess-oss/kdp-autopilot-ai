@@ -115,7 +115,8 @@ def claims_for_version(session: Session, version: ManuscriptVersion) -> list[Cla
     project_id = version.manuscript.project_id
     verdicts = latest_verdicts(session, project_id)
     clinical = is_clinical(session, project_id)
-    found = qc.merge_manual(qc.extract_claims(chapters), chapters, manual_claim_tuples(session, project_id))
+    story = og.is_story(session, version.manuscript.project)  # nothing in a story is a claim unless the owner adds it
+    found = qc.merge_manual([] if story else qc.extract_claims(chapters), chapters, manual_claim_tuples(session, project_id))
     out = []
     for claim in found:
         row = verdicts.get(claim.key)

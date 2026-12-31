@@ -74,7 +74,8 @@ def last_decision_at(session: Session, project_id: str) -> datetime | None:
 
 def quotations_for_version(session: Session, version: ManuscriptVersion) -> list[QuotationStatus]:
     chapters, _, _ = og.version_texts(session, version)
-    fiction = version.manuscript.project.book_type in qo.FICTION_TYPES if version.manuscript.project else False
+    project = version.manuscript.project
+    fiction = project is not None and (project.book_type in qo.FICTION_TYPES or og.is_story(session, project))
     decisions = latest_decisions(session, version.manuscript.project_id)
     out = []
     for quote in qq.quotations(chapters, fiction=fiction):

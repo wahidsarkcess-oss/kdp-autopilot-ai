@@ -254,6 +254,14 @@ def _other_books(session: Session, manuscript: Manuscript) -> list[ComparisonTex
     return books
 
 
+def is_story(session: Session, project) -> bool:
+    """A novel or short stories (v0.37): speech is not a quotation there, and nothing in it is a claim."""
+    from kdp_autopilot.bookcraft.kinds import FICTION
+    from kdp_autopilot.services import craft as cr
+    record = cr.stored(session, project.id)
+    return record is not None and record.spec.family == FICTION
+
+
 def build_input(session: Session, version: ManuscriptVersion, *, embedder: Embedder | None = None) -> OriginalityInput:
     manuscript = version.manuscript
     project = manuscript.project
@@ -268,6 +276,7 @@ def build_input(session: Session, version: ManuscriptVersion, *, embedder: Embed
         competitor_titles=[c.title for c in competitors],
         competitor_authors=[c.author for c in competitors if c.author],
         other_project_titles=others, watchlist=load_watchlist(session), embedder=embedder,
+        story=is_story(session, project),
     )
 
 

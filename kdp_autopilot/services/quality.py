@@ -177,7 +177,7 @@ def build_input(session: Session, version: ManuscriptVersion, files_root: Path |
         claim_verdicts=claims_svc.verdict_map(session, project.id),
         clinical=claims_svc.is_clinical(session, project.id),
         quote_dispositions=quotes_svc.disposition_map(session, project.id),
-        manual_claims=claims_svc.manual_claim_tuples(session, project.id),
+        manual_claims=claims_svc.manual_claim_tuples(session, project.id), story=og.is_story(session, project),
     )
     return data, orig, decl_row
 
@@ -357,6 +357,9 @@ def readiness(session: Session, project_id: str) -> Readiness:
     if out.quality is None or not any(c["key"] == "content_policy" for c in blockers(out.quality)):
         # Read live, so a report made before a placeholder rule existed can't let one through.
         out.reasons.extend(placeholder_reasons(session, newest))
+    # Critical problems of the readiness report, for books planned with a kind (v0.37). Older books are only advised.
+    from kdp_autopilot.services import editorial
+    out.reasons.extend(r for r in editorial.blocking_reasons(session, project_id) if not any(r[:40] in x for x in out.reasons))
     # The check of the printed pages, once it has run on the newest files (publishing.current_items runs it).
     out.reasons.extend(page_look.written_problems(session, prod.latest_build(session, newest.id)))
     out.ready = not out.reasons

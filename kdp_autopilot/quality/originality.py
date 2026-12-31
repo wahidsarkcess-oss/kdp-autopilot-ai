@@ -97,6 +97,11 @@ class OriginalityInput:
     other_project_titles: Sequence[str] = ()
     watchlist: Sequence[str] = ()
     embedder: Embedder | None = None
+    story: bool = False  # v0.37: a novel or stories, whatever broad type the book is stored as
+
+    @property
+    def fiction(self) -> bool:
+        return self.story or self.book_type in FICTION_TYPES
 
 
 @dataclass
@@ -441,7 +446,7 @@ _ATTRIBUTION = re.compile(r"(—|–|\bsaid\b|\bsays\b|\bwrote\b|\bwrites\b|\bac
 
 
 def check_quotations(data: OriginalityInput, settings: OriginalitySettings) -> tuple[list[Finding], str | None]:
-    fiction = data.book_type in FICTION_TYPES
+    fiction = data.fiction
     findings = []
     for chapter in data.chapters:
         label = _chapter_label(chapter)
@@ -455,7 +460,7 @@ def check_quotations(data: OriginalityInput, settings: OriginalitySettings) -> t
                 if n < settings.quote_min_words:
                     continue
                 attributed = bool(_ATTRIBUTION.search(para.replace(quote, " ")))
-                if n >= settings.long_quote_words:
+                if n >= settings.long_quote_words and not data.story:  # a long speech in a novel is the author's own
                     findings.append(Finding(
                         OriginalityCheck.QUOTATIONS, FindingSeverity.HIGH, Confidence.MEDIUM,
                         f"A {n}-word quotation needs the rights holder's permission unless it is public domain or "
@@ -493,7 +498,7 @@ def check_trademarks(data: OriginalityInput, settings: OriginalitySettings) -> t
 
 
 def check_characters(data: OriginalityInput, settings: OriginalitySettings) -> tuple[list[Finding], str | None]:
-    fiction = data.book_type in FICTION_TYPES
+    fiction = data.fiction
     title_text = f"{data.title} {data.subtitle or ''}"
     findings = []
     for name in BUILTIN_CHARACTERS:

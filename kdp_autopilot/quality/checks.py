@@ -142,6 +142,12 @@ class QualityInput:
     quote_dispositions: Mapping[str, str] = field(default_factory=dict)
     # v0.16 (schema v18): claims the owner added from exact passages: (chapter title, passage, kinds).
     manual_claims: Sequence[tuple[str, str, Sequence[str]]] = ()
+    # v0.37: a novel or stories. What its people say and do is not a claim, and their speech is not a quotation.
+    story: bool = False
+
+    @property
+    def fiction(self) -> bool:
+        return self.story or self.book_type in FICTION_TYPES
 
 
 @dataclass(frozen=True)
@@ -379,6 +385,9 @@ def check_repetition(data: QualityInput) -> QualityCheck:
               f"{len(repeated)} sentence(s) appear more than once ({share:.0%} of sentences are repeats).", examples)
 
 
+STORY = "This is a story: what its people say and do is not a claim of fact. Check any real place or event yourself."
+
+
 def check_accuracy(data: QualityInput) -> QualityCheck:
     return _c("accuracy", "Accuracy", CheckStatus.NOT_EVALUABLE,
               "Facts cannot be verified automatically without trusted sources. Check every fact, figure, date and "
@@ -397,6 +406,8 @@ _CITED = re.compile(r"\[\^[^\]]+\]|\(\s*[A-Z][^)]*\d{4}[a-z]?\)|https?://|\[SOUR
 
 
 def check_unsupported_claims(data: QualityInput) -> QualityCheck:
+    if data.story:
+        return _c("unsupported_claims", "Unsupported claims", CheckStatus.PASS, STORY)
     hits = []
     for chapter in data.chapters:
         for sentence in sentences(chapter.content):
@@ -530,6 +541,8 @@ def check_consistency(data: QualityInput) -> QualityCheck:
 def check_claims_verified(data: QualityInput) -> QualityCheck:
     """Each factual claim needs the owner's verdict; health, medical, research and science claims block approval."""
     name = "Claims verified"
+    if data.story:
+        return _c("claims_verified", name, CheckStatus.PASS, STORY)
     if not data.chapters:
         return _c("claims_verified", name, CheckStatus.NOT_EVALUABLE, "No chapter text to check.", confirmable=True)
     found = qclaims.merge_manual(qclaims.extract_claims(data.chapters), data.chapters, data.manual_claims)
@@ -578,7 +591,7 @@ def check_quotations_reviewed(data: QualityInput) -> QualityCheck:
     if not data.chapters:
         return _c("quotations_reviewed", name, CheckStatus.NOT_EVALUABLE, "No chapter text to check.",
                   confirmable=True)
-    found = qquotes.quotations(data.chapters, fiction=data.book_type in FICTION_TYPES)
+    found = qquotes.quotations(data.chapters, fiction=data.fiction)
     problems = [q for q in found if data.quote_dispositions.get(q.key) in ("NEEDS_REWRITE", "NEEDS_REVIEW")]
     undecided = [q for q in found if q.needs_decision and q.key not in data.quote_dispositions]
 
@@ -802,7 +815,7 @@ def check_target_audience(data: QualityInput) -> QualityCheck:
     if not (data.target_reader or "").strip():
         return _p("target_audience", name, CheckStatus.NOT_EVALUABLE, "No target reader is recorded.")
     bounds = age_bounds(data.age_range)
-    if data.book_type in FICTION_TYPES and not bounds:
+    if data.book_type in FICTION_TYPES and not data.story and not bounds:
         return _p("target_audience", name, CheckStatus.FAIL,
                   "Children's and activity books need an age range so KDP shows them to the right readers.")
     if bounds and bounds[0] > bounds[1]:
