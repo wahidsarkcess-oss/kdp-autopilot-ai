@@ -21,8 +21,8 @@ from reportlab.platypus import Flowable
 
 from kdp_autopilot.production.fonts import FontFamily, register_reportlab
 
-TYPES = ("steps", "cycle", "timeline", "bars", "line", "numberline", "fraction", "tree", "compare")
-MAX_ITEMS = {"steps": 9, "cycle": 7, "timeline": 10, "bars": 12, "line": 14, "numberline": 10, "fraction": 6, "tree": 24,
+TYPES = ("steps", "cycle", "timeline", "bars", "line", "numberline", "dots", "scatter", "fraction", "tree", "compare")
+MAX_ITEMS = {"steps": 9, "cycle": 7, "timeline": 10, "bars": 12, "line": 14, "numberline": 10, "dots": 25, "scatter": 40, "fraction": 6, "tree": 24,
              "compare": 9}
 _BLOCK = re.compile(r"^[ \t]*```[ \t]*figure[ \t]*\n(.*?)^[ \t]*```[ \t]*$", re.S | re.M | re.I)
 _ITEM = re.compile(r"^(\s*)(?:[-*•]|\d+[.)])\s+(.*)$")
@@ -68,13 +68,13 @@ def read(body: str) -> Figure:
         if m := _ITEM.match(line):
             items.append(_clean(m.group(2)))
             indents.append(len(m.group(1).expandtabs(2)))
-        elif m := re.match(r"^\s*([a-z ]{2,12})\s*:\s*(.*)$", line, re.I):
+        elif m := re.match(r"^\s*([a-z ]{1,12})\s*:\s*(.*)$", line, re.I):
             fields[m.group(1).strip().lower()] = _clean(m.group(2))
         elif items:
             items[-1] += " " + _clean(line)
     kind = re.sub(r"[^a-z]", "", fields.pop("type", "").lower())
     kind = {"process": "steps", "bar": "bars", "barchart": "bars", "linechart": "line", "fractions": "fraction",
-            "table": "compare", "comparison": "compare", "step": "steps"}.get(kind, kind)
+            "table": "compare", "comparison": "compare", "step": "steps", "dotplot": "dots", "scatterplot": "scatter", "scattergraph": "scatter"}.get(kind, kind)
     if kind not in TYPES:
         raise FigureError(f"its type is not one the app can draw ({', '.join(TYPES)}).")
     title, caption = fields.pop("title", ""), fields.pop("caption", "")
@@ -91,6 +91,10 @@ def read(body: str) -> Figure:
         _fractions(figure)
     if kind == "numberline":
         _scale(figure)
+    if kind == "dots":
+        _stacks(figure)
+    if kind == "scatter":
+        _pairs(figure)
     if kind == "compare" and any("|" not in x for x in items):
         raise FigureError("each line of a comparison needs its two sides, as 'left | right'.")
     return figure
@@ -124,6 +128,33 @@ def _fractions(figure: Figure) -> list[tuple[int, int, str]]:
         if not m or not 0 < int(m.group(2)) <= 16 or int(m.group(1)) > int(m.group(2)):
             raise FigureError(f"'{item[:40]}' is not a fraction the app can draw (up to sixteenths, at most 1).")
         out.append((int(m.group(1)), int(m.group(2)), item))
+    return out
+
+
+def _stacks(figure: Figure) -> list[tuple[int, int]]:
+    """(whole value, how many times it appears) for a dot plot, from items such as "7: 3"."""
+    out = []
+    for item in figure.items:
+        m = re.fullmatch(r"\s*(-?\d+)\s*:\s*(\d{1,2})\s*", item)
+        if not m or int(m.group(2)) > 15:
+            raise FigureError(f"'{item[:40]}' is not a whole number and how often it appears (at most 15 times).")
+        out.append((int(m.group(1)), int(m.group(2))))
+    if max(v for v, _ in out) - min(v for v, _ in out) > 40:
+        raise FigureError("its values are too far apart for a dot plot (at most 40 steps).")
+    if len({v for v, _ in out}) != len(out) or not sum(n for _, n in out):
+        raise FigureError("each value of a dot plot is listed once, with how often it appears.")
+    return sorted(out)
+
+
+def _pairs(figure: Figure) -> list[tuple[float, float]]:
+    out = []
+    for item in figure.items:
+        m = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*[,;|]\s*(\d+(?:\.\d+)?)\s*", item)
+        if not m:
+            raise FigureError(f"'{item[:40]}' is not a pair of numbers such as '2, 14' (none below zero).")
+        out.append((float(m.group(1)), float(m.group(2))))
+    if max(x for x, _ in out) <= 0 or max(y for _, y in out) <= 0:
+        raise FigureError("all its numbers are zero.")
     return out
 
 
@@ -392,6 +423,55 @@ def _numberline(p: _Pen, f: Figure, w: float, y: float) -> float:
     return y + s * 0.6 + _lead(k)
 
 
+def _dots(p: _Pen, f: Figure, w: float, y: float) -> float:
+    k, s = p.look, p.look.size
+    rows = _stacks(f)
+    low, high = rows[0][0], rows[-1][0]
+    gap = min((w - s * 4) / max(1, high - low), s * 3.6)
+    left = (w - gap * (high - low)) / 2
+    r = min(s * 0.42, gap * 0.4)
+    tall = max(n for _, n in rows)
+    base = y + tall * r * 2.5 + s * 0.4
+    for v, n in rows:
+        for i in range(n):
+            p.dot(left + gap * (v - low), base - s * 0.2 - r - i * r * 2.5, r, fill=k.accent)
+    p.line(left - s * 1.2, base, left + gap * (high - low) + s * 1.2, base, width=1.1, color="#333333")
+    every = max(1, math.ceil((stringWidth(f"{high}", k.regular, s) + 3) / gap))
+    for v in range(low, high + 1):
+        p.line(left + gap * (v - low), base, left + gap * (v - low), base + s * 0.3, width=0.8, color="#333333")
+        if (v - low) % every == 0:
+            p.text(left + gap * (v - low), base + s * 0.45, [str(v)], k.regular, s, align="center")
+    y = base + s * 0.5 + _lead(k)
+    if unit := f.option("unit", ""):
+        y = p.text(w / 2, y, _wrap(unit, k.italic, s, w * 0.8, 2), k.italic, s, align="center")
+    return y
+
+
+def _scatter(p: _Pen, f: Figure, w: float, y: float) -> float:
+    k, s = p.look, p.look.size
+    pairs = _pairs(f)
+    top_x, top_y = _nice(max(x for x, _ in pairs)), _nice(max(v for _, v in pairs))
+    side = stringWidth(f"{top_y:g}", k.regular, s) + s * 1.2
+    right, high = min(w - s, side + s * 34), s * 15
+    if label := f.option("y", ""):
+        y = p.text(side - s * 0.6, y, _wrap(label, k.italic, s, w * 0.7, 2), k.italic, s) + s * 0.5
+    for i in range(6):  # both axes start at zero
+        level = y + high * i / 5
+        p.line(side, level, right, level, width=0.5, color="#c9c9c9")
+        p.text(side - s * 0.5, level - s * 0.6, [f"{top_y * (5 - i) / 5:g}"], k.regular, s, align="right")
+        at = side + (right - side) * i / 5
+        p.line(at, y + high, at, y + high + s * 0.35, width=0.8, color="#333333")
+        p.text(at, y + high + s * 0.5, [f"{top_x * i / 5:g}"], k.regular, s, align="center")
+    p.line(side, y, side, y + high, width=1.1, color="#333333")
+    p.line(side, y + high, right, y + high, width=1.1, color="#333333")
+    for x, v in pairs:
+        p.dot(side + (right - side) * x / top_x, y + high * (1 - v / top_y), s * 0.38, fill=k.accent)
+    y += high + s * 0.6 + _lead(k)
+    if label := f.option("x", ""):
+        y = p.text((side + right) / 2, y, _wrap(label, k.italic, s, w * 0.8, 2), k.italic, s, align="center")
+    return y
+
+
 def _fraction(p: _Pen, f: Figure, w: float, y: float) -> float:
     k, s = p.look, p.look.size
     items = _fractions(f)
@@ -451,7 +531,7 @@ def _compare(p: _Pen, f: Figure, w: float, y: float) -> float:
     return y - s * 0.3
 
 
-_DRAW = {"steps": _steps, "cycle": _cycle, "timeline": _timeline, "bars": _bars, "line": _line_chart, "numberline": _numberline,
+_DRAW = {"steps": _steps, "cycle": _cycle, "timeline": _timeline, "bars": _bars, "line": _line_chart, "numberline": _numberline, "dots": _dots, "scatter": _scatter,
          "fraction": _fraction, "tree": _tree, "compare": _compare}
 
 

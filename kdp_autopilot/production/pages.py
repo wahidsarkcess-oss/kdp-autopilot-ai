@@ -461,6 +461,8 @@ def chapter_flowables(chapter: rich.RichChapter, sheet: Sheet, width: float, *, 
             lead_in = not lines_next and i + 1 < len(blocks) and md.plain(block.spans).rstrip().endswith(":") and isinstance(
                 blocks[i + 1], (md.ListBlock, rich.RichList, md.Table))
             style = sheet["ask"] if lines_next or lead_in else sheet["first"] if fresh or not sheet.layout.indent else sheet["body"]
+            if not lead_in and i + 1 < len(blocks) and isinstance(blocks[i + 1], (rich.FigureBlock, md.Table)) and len(md.plain(block.spans)) < 260:
+                style = ParagraphStyle("lead", parent=style, keepWithNext=1)  # "The figure shows ..." stays with its figure
             out.append(Paragraph(mark(block.spans), style))
         elif isinstance(block, md.ListBlock):
             n = len(block.items)
@@ -571,18 +573,27 @@ def _picture_story(content: BookContent, sheet: Sheet, geometry: InteriorGeometr
         out = []
         for b in blocks:
             groups = [b.spans] if isinstance(b, md.Paragraph) else b.paragraphs if isinstance(b, md.Quote) else b.items
-            out += [Paragraph(mark(g), style) for g in groups]
+            out += [even(mark(g), style) for g in groups]
         return out
+
+    def even(text: str, style: ParagraphStyle) -> Paragraph:
+        """A line too long for the page is cut into lines of about the same length, with no lonely word at the end."""
+        best = Paragraph(text, style)
+        lines = best.wrap(width, 9999)[1]
+        if lines <= style.leading * 1.01:
+            return best
+        for step in range(1, 9):
+            side = width * 0.04 * step
+            tried = Paragraph(text, ParagraphStyle("even", parent=style, leftIndent=side, rightIndent=side))
+            if tried.wrap(width, 9999)[1] > lines:
+                break
+            best = tried
+        return best
 
     def tall(paras: list[Paragraph]) -> float:
         return sum(p.wrap(width, 9999)[1] + p.style.spaceAfter for p in paras)
     while size > 12 and any(tall(words(t, size)) > height * 0.9 for t in texts):
         size -= 1
-    # A slightly smaller size when that keeps every line whole: no lonely word on a line of its own.
-    for at in (s / 2 for s in range(int(size * 2), int(max(12, size - 5) * 2) - 1, -1)):
-        if all(p.wrap(width, 9999)[1] <= at * 1.36 for t in texts for p in words(t, at)):
-            size = at
-            break
     first = True
     for chapter, made, blocks in zip(content.chapters, chapters, texts):
         notes += made.problems

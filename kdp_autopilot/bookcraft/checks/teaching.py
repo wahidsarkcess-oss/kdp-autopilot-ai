@@ -131,7 +131,7 @@ def answers_apart(book: BookText) -> Outcome | None:
     found = []
     for c in units(book):
         for _, items in question_parts(c.content):
-            leaks = [t for _, t in items if re.search(r"(?:^|\n|\s)\**answer:?\**\s*[:=]?\s*\S", t, re.I)
+            leaks = [t for _, t in items if re.search(r"(?:^|\n|\s)\**answer\**\s*[:=]\**\s*\S", t, re.I)
                      and not re.search(r"\byour answer|write (?:the|your) answer|answer:\s*(?:_|\[lines)", t, re.I)]
             found += [Finding("The answer is printed with the question.", c.title, t[:200]) for t in leaks[:3]]
     return outcome(found, "Answers are kept apart.", each=40)

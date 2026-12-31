@@ -93,7 +93,8 @@ caption: one sentence that says what to notice
 ```
 Types: steps (a process in order), cycle (a process that repeats), timeline (items as "1998: what happened"), \
 bars (items as "Label: 12", with a line "unit: ..."), line (the same, over time), numberline (lines "from: 0", \
-"to: 10", "step: 1", and items as marked points), fraction (items as "3/4"), tree (items indented under a parent), \
+"to: 10", "step: 1", and items as marked points), dots (a dot plot: items as "7: 3", a value and \
+how often it appears), scatter (two measures of the same things: items as "2, 14", with lines "x: ..." and "y: ..." that name the axes), fraction (items as "3/4"), tree (items indented under a parent), \
 compare (a table of two columns as "left | right", with a line "heads: A | B"). Never draw numbers you made up: a \
 chart needs real figures from the author's sources, or the word "example" in its title. Refer to each figure in the \
 text just before it. No figure is better than one that only decorates."""

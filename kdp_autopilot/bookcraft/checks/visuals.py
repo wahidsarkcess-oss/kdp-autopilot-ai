@@ -37,7 +37,7 @@ def figures_honest(book: BookText) -> Outcome | None:
             continue
         n += 1
         words = f"{f.title} {f.caption}"
-        if f.type in ("bars", "line") and not re.search(r"\bexample|\bimagin|\bmade[- ]up|\bpractice\b|\(\w[^)]*\d{4}\)|\bsource\b", words, re.I):
+        if f.type in ("bars", "line", "dots", "scatter") and not re.search(r"\bexample|\bimagin|\bmade[- ]up|\bpractice\b|\(\w[^)]*\d{4}\)|\bsource\b", words, re.I):
             found.append(Finding(f"The chart '{f.title}' does not say where its numbers come from.", c.title,
                                  fix="Name the source in the caption, or call it an example."))
         key = (f.type, tuple(f.items))
@@ -54,8 +54,8 @@ def useful_visuals(book: BookText) -> Outcome | None:
     n = len([c for c in book.chapters if not re.search(r"\banswers?\b", c.title, re.I)])
     if not n:
         return None
-    having = sum(1 for c in book.chapters if "```figure" in c.content or re.search(r"^\s*\|.*\|\s*$", c.content, re.M)
-                 or c.title in book.pictures)
+    having = sum(1 for c in book.chapters if not re.search(r"\banswers?\b", c.title, re.I) and ("```figure" in c.content or re.search(r"^\s*\|.*\|\s*$", c.content, re.M)
+                 or c.title in book.pictures))
     want = {"textbook": 0.6, "guide": 0.4, "business": 0.4}.get(book.kind.key, 0.15)
     share = having / n
     planned = [book.plan_of(i).visual for i in range(len(book.chapters))]

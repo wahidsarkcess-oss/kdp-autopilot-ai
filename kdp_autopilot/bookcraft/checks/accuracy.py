@@ -51,6 +51,11 @@ def source_markers(book: BookText) -> Outcome | None:
     return outcome(found, "No marker is left.", each=45) if book.chapters else None
 
 
+def _discussed(sentence: str, start: int, end: int) -> bool:
+    """Whether the words stand inside quotation marks with more sentence around them: a claim that is being talked about."""
+    return any(m.start() < start and end <= m.end() and len(sentence) - len(m.group(0)) > 25 for m in re.finditer(r'"[^"]+"', sentence))
+
+
 @check("made_up_authority", "No 'studies show' without a study", k.ACCURACY, CRITICAL, families=(
     k.PROSE, k.PRACTICE, k.TEACHING, k.REFERENCE))
 def made_up_authority(book: BookText) -> Outcome | None:
@@ -60,7 +65,7 @@ def made_up_authority(book: BookText) -> Outcome | None:
         text = w.straight(w.plain_text(c.content) if "[^" not in c.content else c.content)
         for s in w.sentence_list(text):
             hit = _AUTHORITY.search(s) or _STATISTIC.search(s)
-            if hit and not _CITED.search(s):
+            if hit and not _CITED.search(s) and not _discussed(s, hit.start(), hit.end()):
                 found.append(Finding(f"'{hit.group(0)}' without a source.", c.title, s[:260],
                                      "Name a source you have read, or say it as your own advice."))
     return outcome(found, "Research and statistics are only used with a source, or not at all.", each=45)

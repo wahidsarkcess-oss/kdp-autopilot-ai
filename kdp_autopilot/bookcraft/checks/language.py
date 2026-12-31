@@ -165,7 +165,7 @@ def reading_level(book: BookText) -> Outcome | None:
     high += 2 if deep else 0
     off = max(0.0, grade - high)
     under = max(0.0, low - grade) if not book.kind.fiction and not bounds else 0.0
-    score = 100 - 16 * off - 6 * under
+    score = 100 - 16 * off - 3 * under
     found = []
     if off > 0.5:
         found.append(Finding(f"The text reads at US school grade {grade:.0f}; about grade {high:.0f} or lower suits "
