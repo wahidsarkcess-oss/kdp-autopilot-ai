@@ -87,7 +87,7 @@ def test_upgrade_reopens_only_typed_source_clinical_and_scientific_verdicts(v17_
     db, (clinical_pid, _), (plain_pid, _) = v17_db
     before = history(db)
     result = upgrade_database(create_db_engine(db), db, tmp_path / "backups")
-    assert result.applied == (18, 19) and result.backup_path is not None and "pre-v18" in result.backup_path.name
+    assert result.applied == (18, 19, 20) and result.backup_path is not None and "pre-v18" in result.backup_path.name
     after = history(db)
     assert after[:len(before)] == before  # every old verdict, timestamp and source text kept exactly
     new = after[len(before):]

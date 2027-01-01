@@ -58,8 +58,16 @@ V13_COLUMNS = {
 V14_COLUMNS = ("remembered", "device", "token_set_at")
 
 
+def make_like_v19(con: sqlite3.Connection) -> None:
+    """Remove the v20 tables (one record for each statement, and its events)."""
+    _drop_tables(con, ("claim_events", "claim_records"))
+    con.execute("DELETE FROM schema_version WHERE version = 20")
+    con.commit()
+
+
 def make_like_v17(con: sqlite3.Connection) -> None:
     """Return a current database to the v17 schema used by historical migration fixtures."""
+    make_like_v19(con)
     # v19 added the optional niche budget estimate. Remove it first so fixtures
     # made from today's schema accurately represent databases from before v18.
     niche_columns = {r[1] for r in con.execute("PRAGMA table_info(niches)")}

@@ -18,6 +18,7 @@ from tests.phase_db import make_like_v16
 from tests.test_claims import MEDICAL, STAT, _version_with, verify
 
 V16 = tuple(m for m in MIGRATIONS if m.version <= 16)  # what v0.15.1 shipped
+V20_TRIGGERS = {"trg_claim_records_no_delete", "trg_claim_records_fixed", "trg_claim_events_no_update", "trg_claim_events_no_delete"}
 NEW_TRIGGERS = {"trg_claim_evidence_no_update", "trg_claim_evidence_no_delete", "trg_quotation_reviews_no_update",
                 "trg_quotation_reviews_no_delete", "trg_evidence_sources_no_delete", "trg_corrections_no_delete",
                 "trg_corrections_fixed", "trg_corrections_decided", "trg_manual_claims_no_update",
@@ -73,14 +74,14 @@ def test_v16_database_upgrades_with_a_backup_and_keeps_every_row(v16_db, tmp_pat
     backups = tmp_path / "backups"
     eng = create_db_engine(v16_db)
     result = upgrade_database(eng, v16_db, backups)
-    assert result.from_version == 16 and result.applied == (17, 18, 19) and result.to_version == LATEST_VERSION == 19
+    assert result.from_version == 16 and result.applied == (17, 18, 19, 20) and result.to_version == LATEST_VERSION == 20
     assert result.backup_path is not None and "pre-v17" in result.backup_path.name
 
     con = sqlite3.connect(v16_db)
     after = snapshot(con)
     assert con.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
     assert set(V17_TABLES) <= tables(con) and NEW_TRIGGERS <= triggers(con)
-    assert triggers(con) == before_triggers | NEW_TRIGGERS
+    assert triggers(con) == before_triggers | NEW_TRIGGERS | V20_TRIGGERS
     for name in V17_TABLES:
         assert con.execute(f"SELECT count(*) FROM {name}").fetchone()[0] == 0  # noqa: S608
     assert con.execute("SELECT count(*) FROM claim_reviews WHERE evidence_id IS NOT NULL").fetchone()[0] == 0
@@ -89,7 +90,7 @@ def test_v16_database_upgrades_with_a_backup_and_keeps_every_row(v16_db, tmp_pat
     added = {name: [r for r in rows if r not in before[name]] for name, rows in after.items()}
     # (No reopened verdicts here: the fixture's typed-source verdict is on an absolute promise, not a must-verify
     # claim; tests/test_legacy_reopen.py covers reopening.)
-    assert {k: len(v) for k, v in added.items() if v} == {"schema_version": 3}
+    assert {k: len(v) for k, v in added.items() if v} == {"schema_version": 4}
     assert "estimated_startup_cost_cents" in {c["name"] for c in inspect(eng).get_columns("niches")}
     assert all(after[name][:len(before[name])] == before[name] for name in before)
 
@@ -142,7 +143,7 @@ def test_rollback_to_v15_1_uses_the_pre_v17_backup(v16_db, tmp_path, session_fac
     con.close()
     # Updating again from the backup brings the v17 tables back, empty.
     eng = create_db_engine(restored)
-    assert upgrade_database(eng, restored, tmp_path / "b4").applied == (17, 18, 19)
+    assert upgrade_database(eng, restored, tmp_path / "b4").applied == (17, 18, 19, 20)
     eng.dispose()
     con = sqlite3.connect(restored)
     assert NEW_TRIGGERS <= triggers(con)

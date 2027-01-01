@@ -94,11 +94,14 @@ def test_a_good_sample_earns_a_good_report(session_factory, settings, name, kind
     with session_scope(session_factory) as session:
         after = el.report(session, pid)
         # Well made, and still not scored as if everything had been proven: nobody looked up the facts, no person read it a second time.
-        assert 78 <= after.score.overall <= 85 and not after.score.critical
+        # The novella has a real contradiction, which the app finds by itself since v0.39: it can't score well until that is settled.
+        torn = [p for p in after.problems if p.check == "timeline_absent"]
+        assert bool(torn) is (name == "ferry")
+        assert (after.score.overall <= 49 if torn else 78 <= after.score.overall <= 85) and not after.score.critical
         print(name, after.score.overall, [(s.number, s.detail) for s in after.stages if not s.done])
-        waiting = {"stats": [6, 8], "ferry": [8], "herbs": [6, 8]}[name]  # sums no computer can check; statements to look up; declarations
+        waiting = {"stats": [6, 8], "ferry": [6, 8], "herbs": [6, 8]}[name]  # sums no computer can check; statements to look up; declarations
         assert [s.number for s in after.stages if not s.done] == waiting
-        assert after.score.status == sc.UNFINISHED
+        assert after.score.status == (sc.STOPPED if torn else sc.UNFINISHED)
         assert cr.stored(session, pid).kind == kind and qb.last_choices(session, pid)["layout"] == layout
         text = el.report_markdown(session, pid)
         assert "What this report can't tell" in text and "| Every chapter is written | pass |" in text
