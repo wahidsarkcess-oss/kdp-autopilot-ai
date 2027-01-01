@@ -17,6 +17,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 
 from kdp_autopilot.makers.designed.themes import Theme
+from kdp_autopilot.production import glyphs
 from kdp_autopilot.production.fonts import FONT_DIR, LORA, register_reportlab
 
 # Lora and Nothing You Could Do are free fonts under the SIL Open Font License (their licenses sit next to them);
@@ -412,7 +413,7 @@ def draw_pdf(canvas, ops: list[Op], left: float, top: float, page_height: float,
             width = text_width(op.text, op.size, op.style, op.spacing)
             x = left + {"left": op.x, "center": op.x - width / 2, "right": op.x - width}[op.align]
             canvas.setFont(font_name(op.style), op.size)
-            canvas.drawString(x, py(op.y), op.text, charSpace=op.spacing)
+            glyphs.draw(canvas, x, py(op.y), op.text, char_space=op.spacing)
             continue
         if isinstance(op, Rule):
             stroke(op.color)

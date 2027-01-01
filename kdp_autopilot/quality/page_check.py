@@ -398,8 +398,16 @@ def check_interior(path: Path, *titles: str | None, source: str = "", font_path:
     if not pages:
         return PageReport(0, (PageFinding(UNREADABLE, "The interior PDF has no pages. Make the files again."),))
     found = (_no_drawings(pages, *titles), _described(pages), _leftover_notes(pages),
-             _boxes(pages, missing_characters(source, font_path) if source and font_path else []))
+             _boxes(pages, _unprinted(source, font_path) if source and font_path else []))
     return PageReport(len(pages), tuple(f for f in found if f is not None))
+
+
+def _unprinted(source: str, font_path: Path) -> list[str]:
+    """The characters of the text that the book's font lacks and no fallback font (production.glyphs) can set either. The
+    others are printed in a fallback font; invisible marks are left out."""
+    from kdp_autopilot.production.glyphs import fallback_for, invisible
+
+    return [c for c in missing_characters(source, font_path) if fallback_for(c) is None and not invisible(c)]
 
 
 def check_names(title: str, subtitle: str | None, authors: Iterable[str | None]) -> list[PageFinding]:

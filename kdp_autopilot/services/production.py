@@ -39,7 +39,7 @@ from kdp_autopilot.db.models import (
 from kdp_autopilot.domain.enums import AssetKind, CheckStatus, PaperType, QualityCategory
 from kdp_autopilot.factory.guards import find_placeholders, is_stand_in
 from kdp_autopilot.files import UploadError, sanitize_filename
-from kdp_autopilot.production import layouts
+from kdp_autopilot.production import glyphs, layouts
 from kdp_autopilot.production.book import BookChapter, BookContent, copyright_lines
 from kdp_autopilot.production.cover import CoverDesign, design_warnings, front_cover_files, render_full_cover
 from kdp_autopilot.production.docx_writer import render_docx
@@ -395,13 +395,17 @@ def build_production_files(session: Session, files_root: Path, version_id: int, 
         notes += cover.notes
         epub = render_epub(work / "book.epub", content, cover_jpg=front.kindle_jpg, layout=layout, family=family)
         notes += epub.notes
-        (work / "manuscript.md").write_text(ms.assemble_markdown(session, version.id), encoding="utf-8")
+        text = ms.assemble_markdown(session, version.id)
+        (work / "manuscript.md").write_text(text, encoding="utf-8")
+        # What no font of the app can print (most often an emoji): the file check names it right away.
+        lacking = glyphs.unprintable(text, [family.rl_name(x) for x in ("regular", "bold", "italic", "bold_italic", "display")])
 
         files = BuildFiles(spec=spec, trim=trim, paper=options.paper, bleed=options.bleed, margins=margins,
                            interior_pdf=work / "interior.pdf", cover_pdf=work / "cover.pdf",
                            epub=work / "book.epub", front_png=work / "front.png", kindle_jpg=work / "kindle.jpg",
                            recorded_pages=interior.page_count, numbered_pages=tuple(interior.numbered_pages),
-                           chapter_pages=tuple(interior.chapter_pages), expected_chapters=len(content.chapters))
+                           chapter_pages=tuple(interior.chapter_pages), expected_chapters=len(content.chapters),
+                           unprintable=tuple(lacking))
         checks = validate_build(files)
 
         outputs = {

@@ -196,8 +196,14 @@ def content_problems(kind: str, name: str, exp: Expected, texts: Sequence[str | 
         lost, strange = compare(part, text, allowed=allowed)
         found += len(part.pieces) - len(lost)
         if lost:
+            # A character that is nowhere in the file was not printed at all (a font without it): making the files again
+            # does not help, changing the character does.
+            absent = [c for c in dict.fromkeys("".join(lost)) if not c.isspace() and not c.isascii() and c not in text]
+            fix = ("These characters are not in the file: " + ", ".join(f"{c} (U+{ord(c):04X})" for c in absent[:6])
+                   + ". Replace them in the text with words or other characters, then make the files again.") if absent else \
+                "Make the files again. If it happens again, look at the marks around these words."
             out.append(Problem(f"{kind}_text_missing", FILES, BLOCKER, f"{len(lost)} sentence(s) of the approved text are not in {name}",
-                               "The file is not the text you approved.", "Make the files again. If it happens again, look at the marks around these words.", part.title, page,
+                               "The file is not the text you approved.", fix, part.title, page,
                                quote=lost[0][:300], items=tuple(x[:200] for x in lost[:8]), mark="lost"))
         if len(strange) > max(4, 0.01 * len(part.source.split())):
             out.append(Problem(f"{kind}_text_strange", FILES, BLOCKER, f"{name} has words here that the approved text does not have", "The file is not the text you approved.",
