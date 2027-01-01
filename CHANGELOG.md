@@ -3,6 +3,26 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.39.0: evidence for every fact, and your approval apart
+
+- **Every fact has its own record** with a number, its chapter, its risk, its own source and a history. The states are: not
+  checked, source suggested, source accessed, evidence insufficient, supported by source, contradicted by source, human
+  verified, corrected and recheck required.
+- **A named source proves nothing until it is read.** Claude can name one, the app can open the page (if you allow it) and look for the
+  passage, Claude can compare them. Only a person makes a fact human verified, and advice that can harm somebody needs that.
+- **Correct a fact or a problem where it is shown.** The old words, the new words, the reason, the source and the day stay on record.
+- **The days of a story are followed:** somebody who left and is still there, somebody who died and acts again, a wrong weekday, a date that
+  doesn't exist. Both places are shown. What may be meant that way is asked as a question.
+- **Figures and tables of a course book** are compared with the text beside them.
+- **Issues have states:** open, in progress, corrected, awaiting verification, verified resolved, accepted exception, reopened.
+  Keeping a serious problem needs a reason and a confirmation, and it stays visible.
+- **Technically ready, awaiting author approval, author approved and publication-ready** are four different things.
+- **The report** has a code for the exact text, files and facts it is about, and can be saved as a PDF.
+- **Quality Control and the facts share one memory.** What you confirm in one counts in the other.
+- **Every page of the print PDF is drawn** to find a picture that stays blank.
+- Database change 20 adds two tables and changes no older row. Make a backup first: v0.38.0 can't open the data afterwards.
+  No new package, no cost.
+
 ## v0.38.0: a strict answer to "Is it ready?"
 
 - **One card, one answer.** *Create a book*, *Edit and score a book* and the *Publishing Manager* show

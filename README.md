@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.38.0.** All eight phases of the build specification are built,
+> **Status: v0.39.0.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -262,7 +262,7 @@ the answer; the app checks it (shapes only: no scripts, links or fonts) and turn
 print. Use one chat for the whole book so the characters stay the same, or upload your own pictures.
 
 How it is built, and how to add a kind or a check: [docs/WRITTEN_BOOKS.md](docs/WRITTEN_BOOKS.md).
-What stops a book and why: [docs/PUBLICATION_GATE.md](docs/PUBLICATION_GATE.md).
+What stops a book and why, and how a fact is checked: [docs/PUBLICATION_GATE.md](docs/PUBLICATION_GATE.md).
 
 ## Coloring book (the app draws the pages)
 

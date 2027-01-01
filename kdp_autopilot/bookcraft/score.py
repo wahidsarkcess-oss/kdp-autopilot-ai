@@ -113,6 +113,10 @@ class Report:
 
 
 def _small(label: str) -> str:
+    """The label inside a sentence. A name or a short form at its start ("Mrs. Abernathy", "PDF") stays as it is."""
+    first, _, rest = label.partition(" ")
+    if first.endswith(".") or first[1:] != first[1:].lower() or (len(rest) > 1 and rest[0].isupper()):
+        return label
     return label[:1].lower() + label[1:]
 
 

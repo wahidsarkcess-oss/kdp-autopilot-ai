@@ -321,3 +321,19 @@ def test_the_list_of_approved_chapters(shelf):
         with w.scope() as s:
             version, same, changed = el.approved_chapters(s, bf.get_project(s, w.pid))
             assert version.version_no == 1 and len(same) == 7 and len(changed) == 1
+
+
+def test_the_pdf_report_sets_details_under_their_point_and_keeps_names():
+    import io
+
+    from pypdf import PdfReader
+
+    from kdp_autopilot.bookcraft.score import _small
+    from kdp_autopilot.production.report_pdf import render_report_pdf
+    text = "# Report\n\n| | |\n|---|---|\n| Title | A book |\n\n## What stops it\n\n- **KDP-001. Must fix**\n  - Where: chapter 3\n  - Status: open\n- **KDP-002. Must fix**\n"
+    page = PdfReader(io.BytesIO(render_report_pdf(text, title="Report"))).pages[0]
+    left = {}
+    page.extract_text(visitor_text=lambda t, cm, tm, *_: left.setdefault(t.strip()[:9], cm[4] + tm[4]) if t.strip() else None)
+    assert left["Where: ch"] > left["KDP-001. "] == left["KDP-002. "] and left["Where: ch"] == left["Status: o"]
+    assert [_small(x) for x in ("Mrs. Abernathy is away", "PDF pages are right", "Ivo Brandt is older", "The answer is wrong")] == [
+        "Mrs. Abernathy is away", "PDF pages are right", "Ivo Brandt is older", "the answer is wrong"]

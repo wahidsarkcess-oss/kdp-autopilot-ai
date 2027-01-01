@@ -121,7 +121,7 @@ def _code_markup(text: str) -> str:
 
 
 def flowables(doc: Document, styles: Styles, width: float, *, live_links: bool = False,
-              notes_heading: str = "Notes") -> list:
+              notes_heading: str = "Notes", plain_heads: bool = False) -> list:
     out: list = []
     for block in doc.blocks:
         if isinstance(block, Heading):
@@ -146,7 +146,7 @@ def flowables(doc: Document, styles: Styles, width: float, *, live_links: bool =
         elif isinstance(block, Rule):
             out.append(HRFlowable(width="40%", thickness=0.6, color=colors.grey, spaceBefore=6, spaceAfter=10))
         elif isinstance(block, MdTable):
-            out.append(_table(block, styles, width, live_links))
+            out.append(_table(block, styles, width, live_links, bare=plain_heads and not any("".join(s.text for s in c).strip() for c in block.header)))
     if doc.notes:
         out.append(Paragraph(escape(notes_heading), styles.h3))
         for number, spans in doc.notes:
@@ -154,15 +154,16 @@ def flowables(doc: Document, styles: Styles, width: float, *, live_links: bool =
     return out
 
 
-def _table(block: MdTable, styles: Styles, width: float, live_links: bool):
+def _table(block: MdTable, styles: Styles, width: float, live_links: bool, *, bare: bool = False):
+    """``bare``: a table whose heads are all empty is drawn without them (reports only; the pages of a book never change)."""
     columns = max(1, len(block.header))
-    data = [[Paragraph(f"<b>{markup(c, live_links=live_links)}</b>", styles.cell) for c in block.header]]
+    data = [] if bare else [[Paragraph(f"<b>{markup(c, live_links=live_links)}</b>", styles.cell) for c in block.header]]
     data += [[Paragraph(markup(c, live_links=live_links), styles.cell) for c in row] for row in block.rows]
-    table = Table(data, colWidths=[width / columns] * columns, repeatRows=1)
+    table = Table(data, colWidths=[width / columns] * columns, repeatRows=0 if bare else 1)
     table.setStyle(TableStyle([
         ("GRID", (0, 0), (-1, -1), 0.4, colors.grey),
         ("FONTNAME", (0, 0), (-1, -1), styles.base),
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eeeeee")),
+        ("BACKGROUND", (0, 0), (0, -1) if bare else (-1, 0), colors.HexColor("#eeeeee")),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LEFTPADDING", (0, 0), (-1, -1), 3), ("RIGHTPADDING", (0, 0), (-1, -1), 3),
     ]))
