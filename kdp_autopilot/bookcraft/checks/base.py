@@ -31,6 +31,8 @@ class Finding:
     chapter: str | None = None
     quote: str = ""  # the exact words, when there are any
     fix: str = ""  # what to do about it, in plain words
+    other: str = ""  # the exact words of the other place, when two places disagree
+    other_chapter: str = ""
 
 
 @dataclass(frozen=True)

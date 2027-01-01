@@ -843,6 +843,87 @@ class SourceCheck(Base):
     checked_by: Mapped[str] = mapped_column(String(100), nullable=False)
 
 
+class ClaimRecord(Base):
+    """One factual statement of one book, with a number that it keeps (schema v20).
+
+    The statement itself never changes here: when its words change in the book, the new sentence gets its own record that
+    ``replaces`` this one. What is known about it stands in ``ClaimEvent`` rows; the state shown to the owner is worked out
+    from them (``services.claim_records``) and never stored, so it can't disagree with its own history.
+    ``claim_key`` is the key that ``ClaimReview`` and ``ClaimEvidence`` use, so older verdicts belong to the same record.
+    ``chapter_id`` is a plain number: a chapter that is planned again may go, its records stay.
+    """
+
+    __tablename__ = "claim_records"
+    __table_args__ = (
+        UniqueConstraint("project_id", "claim_key", name="uq_claim_records_project_key"),
+        UniqueConstraint("project_id", "number", name="uq_claim_records_project_number"),
+        CheckConstraint("length(claim_key) = 32", name="claim_record_key_length"),
+        CheckConstraint("number >= 1", name="claim_record_number_positive"),
+        CheckConstraint("risk IN ('HIGH', 'MEDIUM', 'LOW')", name="claim_record_risk_known"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="RESTRICT"), nullable=False, index=True)
+    number: Mapped[int] = mapped_column(Integer, nullable=False)
+    claim_key: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    claim_text: Mapped[str] = mapped_column(Text, nullable=False)
+    chapter_id: Mapped[int | None] = mapped_column(Integer)
+    chapter_title: Mapped[str | None] = mapped_column(String(300))
+    category: Mapped[str] = mapped_column(String(30), nullable=False)
+    subject: Mapped[str] = mapped_column(String(30), nullable=False)
+    risk: Mapped[str] = mapped_column(String(10), nullable=False)
+    origin: Mapped[str] = mapped_column(String(20), nullable=False)  # who picked it: APP, PLAN, EDITOR, OWNER, CORRECTION
+    replaces_id: Mapped[int | None] = mapped_column(Integer)  # the record of the sentence it took the place of
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+CLAIM_EVENT_KINDS = ("SUGGESTED", "OPENED", "NOT_OPENED", "PASTED", "COMPARED", "READ", "NO_FACT", "RESET", "RISK",
+                     "PROPOSED", "REJECTED", "CORRECTED")
+
+
+class ClaimEvent(Base):
+    """One thing that happened to a statement (schema v20). Append-only, enforced by triggers.
+
+    SUGGESTED: somebody named a source (``by`` AI or OWNER); nobody has opened it. OPENED / NOT_OPENED: the app visited the
+    address. PASTED: the owner copied what the source says. COMPARED: Claude read the passage against the statement. READ: a
+    person read the source and says what it says. Only READ can make a statement human verified.
+    """
+
+    __tablename__ = "claim_events"
+    __table_args__ = (
+        CheckConstraint("kind IN (" + ", ".join(f"'{k}'" for k in CLAIM_EVENT_KINDS) + ")", name="claim_event_kind_known"),
+        CheckConstraint("by_whom IN ('APP', 'AI', 'OWNER')", name="claim_event_by_known"),
+        CheckConstraint("verdict IS NULL OR verdict IN ('SUPPORTS', 'CONTRADICTS', 'INSUFFICIENT', 'DEPENDS')",
+                        name="claim_event_verdict_known"),
+        CheckConstraint("kind <> 'READ' OR by_whom = 'OWNER'", name="claim_event_read_by_a_person"),
+        CheckConstraint("kind <> 'COMPARED' OR by_whom = 'AI'", name="claim_event_compared_by_ai"),
+        CheckConstraint("kind NOT IN ('READ', 'COMPARED') OR verdict IS NOT NULL", name="claim_event_has_verdict"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    record_id: Mapped[int] = mapped_column(ForeignKey("claim_records.id", ondelete="RESTRICT"), nullable=False, index=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="RESTRICT"), nullable=False, index=True)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    by_whom: Mapped[str] = mapped_column(String(10), nullable=False)
+    reviewer: Mapped[str | None] = mapped_column(String(200))  # "you", "Claude, by copy and paste", or a named person
+    verdict: Mapped[str | None] = mapped_column(String(20))
+    source_key: Mapped[str | None] = mapped_column(String(32))
+    source_name: Mapped[str | None] = mapped_column(String(400))
+    organisation: Mapped[str | None] = mapped_column(String(300))
+    title: Mapped[str | None] = mapped_column(String(500))
+    url: Mapped[str | None] = mapped_column(String(1000))
+    published: Mapped[str | None] = mapped_column(String(40))
+    accessed_on: Mapped[str | None] = mapped_column(String(10))  # YYYY-MM-DD
+    section: Mapped[str | None] = mapped_column(String(300))
+    excerpt: Mapped[str | None] = mapped_column(Text)  # words of the source
+    explanation: Mapped[str | None] = mapped_column(Text)
+    detail: Mapped[str | None] = mapped_column(Text)  # JSON: the inspection, the proposed text and so on
+    correction_id: Mapped[int | None] = mapped_column(Integer)
+    version_no: Mapped[int | None] = mapped_column(Integer)  # the saved version whose text this was, if it was saved
+    text_hash: Mapped[str | None] = mapped_column(String(64))  # of the whole manuscript at that moment
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
 QUOTE_DISPOSITIONS = ("ORIGINAL", "ATTRIBUTED", "PUBLIC_DOMAIN", "LICENSED", "PERMISSION", "NEEDS_REWRITE",
                       "NEEDS_REVIEW", "REOPENED")
 
@@ -1672,6 +1753,22 @@ IMMUTABILITY_TRIGGERS["manuscript_corrections"] = (
     "WHEN OLD.status IN ('REJECTED', 'APPLIED') "
     "OR (OLD.status = 'ACCEPTED' AND (NEW.status <> 'APPLIED' OR NEW.proposed_text IS NOT OLD.proposed_text)) "
     "BEGIN SELECT RAISE(ABORT, 'a decided correction cannot be changed'); END",
+)
+
+# Schema v20: one record for each factual statement, and what happened to it.
+IMMUTABILITY_TRIGGERS["claim_records"] = (
+    "CREATE TRIGGER IF NOT EXISTS trg_claim_records_no_delete BEFORE DELETE ON claim_records "
+    "BEGIN SELECT RAISE(ABORT, 'claim records cannot be deleted'); END",
+    "CREATE TRIGGER IF NOT EXISTS trg_claim_records_fixed BEFORE UPDATE ON claim_records "
+    "WHEN NEW.project_id IS NOT OLD.project_id OR NEW.number IS NOT OLD.number OR NEW.claim_key IS NOT OLD.claim_key "
+    "OR NEW.claim_text IS NOT OLD.claim_text OR NEW.origin IS NOT OLD.origin OR NEW.created_at IS NOT OLD.created_at "
+    "BEGIN SELECT RAISE(ABORT, 'the statement of a claim record cannot be changed'); END",
+)
+IMMUTABILITY_TRIGGERS["claim_events"] = (
+    "CREATE TRIGGER IF NOT EXISTS trg_claim_events_no_update BEFORE UPDATE ON claim_events "
+    "BEGIN SELECT RAISE(ABORT, 'claim events are append-only'); END",
+    "CREATE TRIGGER IF NOT EXISTS trg_claim_events_no_delete BEFORE DELETE ON claim_events "
+    "BEGIN SELECT RAISE(ABORT, 'claim events cannot be deleted'); END",
 )
 
 for _table_name, _statements in IMMUTABILITY_TRIGGERS.items():

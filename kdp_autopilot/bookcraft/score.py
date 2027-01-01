@@ -70,6 +70,7 @@ class CategoryScore:
     evidence: tuple[str, ...] = ()  # what the score rests on
     limits: tuple[str, ...] = ()  # what nobody looked at, or what the app can't see
     outstanding: tuple[str, ...] = ()  # what would make it surer
+    checked_by: str = ""  # who looked at it, and who did not
 
     @property
     def confidence_label(self) -> str:
@@ -112,6 +113,10 @@ class Report:
 
 
 def _small(label: str) -> str:
+    """The label inside a sentence. A name or a short form at its start ("Mrs. Abernathy", "PDF") stays as it is."""
+    first, _, rest = label.partition(" ")
+    if first.endswith(".") or first[1:] != first[1:].lower() or (len(rest) > 1 and rest[0].isupper()):
+        return label
     return label[:1].lower() + label[1:]
 
 
@@ -159,12 +164,12 @@ def _trust(key: str, b: Basis, rated: bool) -> _Trust:
     if key == k.ACCURACY:
         return _accuracy(b)
     if key == k.ORIGINALITY:
-        evidence = ("Every chapter was compared with every other one, sentence by sentence.",)
+        evidence = ("Inside the book: every chapter was compared with every other one, sentence by sentence.",)
         if b.originality_run:
             evidence += (f"The approved text was compared with {_n(b.compared_with, 'text')} of yours and with the titles you saved." if b.compared_with else
                          "The approved text was compared with your other books and the titles you saved.",)
         return _Trust(85 if b.originality_run else 75, "No higher: it was compared with your own texts only, not with other people's books.", md.LIMITED, evidence,
-                      ("No comparison with other people's books or the web took place.",), () if b.originality_run else ("Run the originality check on the approved text.",))
+                      ("Outside the book: no comparison with other people's books or the web took place. That the book doesn't repeat itself is no proof that nobody else wrote the same.",), () if b.originality_run else ("Run the originality check on the approved text.",))
     if key == k.COMPLETENESS:
         if b.outline_kept:
             return _Trust(97, "", md.CHECKED, ("The text was compared with the outline you approved, chapter by chapter.",))
@@ -174,48 +179,80 @@ def _trust(key: str, b: Basis, rated: bool) -> _Trust:
         if not edited:
             return _Trust(60, "Only the language was checked. No editor has been through every chapter.", md.LIMITED, found,
                           ("This is a check of the language, not an edit of the content.",), ("Give every chapter its editing round.",))
+        by_ai = () if b.edited_by_owner else ("The edit was made by Claude. That is not an independent proofreading.",)
         if b.second_read:
-            return _Trust(94, "", md.PARTLY, (*found, round_, "A second, cold reading came after the edit."))
+            return _Trust(94, "", md.PARTLY, (*found, round_, "A second, cold reading came after the edit."), by_ai)
         if b.second_open:
             return _Trust(88, _OPEN_AFTER, md.PARTLY, (*found, round_, "A second, cold reading came after the edit."), (), (_SETTLE,))
-        return _Trust(88, "No higher until a second, cold reading has been through it.", md.PARTLY, (*found, round_), ("Nobody has read the text again after the edit.",) if not b.approved else
-                      ("Your own reading is the only one after the edit.",), ("Let a new chat read the finished text.",))
+        return _Trust(88, "No higher until a second, cold reading has been through it.", md.PARTLY, (*found, round_), (*by_ai, "Nobody has read the text again after the edit." if not b.approved else
+                      "Your own reading is the only one after the edit."), ("Let a new chat read the finished text.",))
     if key == k.VISUAL:
         if b.files != md.PASSED:
             return _Trust(75, "No higher until the book files are made and checked.", md.LIMITED, ("Figures and tables were checked in the text.",),
                           ("Nobody has seen the finished pages.",), ("Make the book files.",))
         seen = ("You looked through every printed page.",) if b.pages_looked else ()
         return _Trust(95 if b.pages_looked else 90, "" if b.pages_looked else "No higher until you have looked through the printed pages.", md.PARTLY,
-                      ("The pictures, figures and pages of the finished files were measured.", *seen), ("The app can't see whether a picture shows what the words say, or whether a page looks good.",),
+                      ("Every page of the finished print PDF was drawn, and its words and pictures were looked for on the drawing.", *seen), ("The app can't see whether a picture shows what the words say, or whether a page looks good.",),
                       () if b.pages_looked else ("Look through every printed page.",))
     return _shop(b)
+
+
+def _checked_by(key: str, b: Basis, rated: bool) -> str:
+    """Who looked, in one line: the app's rules, an AI, a person. "Checked" alone would hide which of them it was."""
+    yes, no = ["the app's rules"], []
+    ai = b.read_share >= 0.95 and not b.edited_by_owner
+    if key in (k.CONTENT, k.EDITORIAL, k.STRUCTURE, k.AUDIENCE) and (b.read_share >= 0.95 or rated):
+        yes.append("Claude (the editing round)" if ai else "you (as the editor)")
+    if key in (k.CONTENT, k.EDITORIAL, k.ACCURACY) and (b.second_read or b.second_open):
+        yes.append("another Claude chat (the second reading)")
+    if key == k.ACCURACY:
+        if b.facts_human:
+            yes.append(f"a person ({_n(b.facts_human, 'statement')})")
+        if b.facts_supported:
+            yes.append(f"Claude with an opened source ({_n(b.facts_supported, 'statement')})")
+        if b.facts_waiting:
+            no.append(f"anybody, to the end, for {_n(b.facts_waiting, 'statement')}")
+    if key == k.VISUAL:
+        (yes if b.pages_looked else no).append("you (every printed page)" if b.pages_looked else "anybody, for the printed pages")
+    if key in (k.CONTENT, k.EDITORIAL):
+        no.append("a proofreader or a reader from outside")
+    if key == k.ORIGINALITY:
+        no.append("a plagiarism service")
+    return f"Looked at by {', '.join(yes)}." + (f" Not by {', '.join(no)}." if no else "")
 
 
 def _accuracy(b: Basis) -> _Trust:
     evidence, limits, left = [], ["The app can't tell whether a statement is true."], []
     if (done := b.sums - b.sums_waiting):
         evidence.append(f"{_n(done, 'answer')} with figures {'was' if done == 1 else 'were'} worked out again from the question, by the app or by you.")
-    if b.facts_sourced:
-        evidence.append(f"{_n(b.facts_sourced, 'statement')} {'was' if b.facts_sourced == 1 else 'were'} looked up, with a word on where.")
+    if b.facts_human:
+        evidence.append(f"{_n(b.facts_human, 'statement')} {'was' if b.facts_human == 1 else 'were'} confirmed by a person who read the source.")
+    if b.facts_supported:
+        evidence.append(f"{_n(b.facts_supported, 'statement')} {'is' if b.facts_supported == 1 else 'are'} supported by a source that was opened, as Claude reads it.")
+        limits.append("Claude can misread a source, and no person has confirmed those statements.")
     if b.fiction:
         evidence.append("Ages, looks, family ties and dates were compared across the chapters.")
         limits = ["A slip that no list of details shows can still be there."]
     else:
         evidence.append("Figures and claims were compared with each other across the chapters.")
     if b.facts_waiting or b.sums_waiting:
-        if b.facts_waiting:
-            limits.append(f"Nobody has looked up {_n(b.facts_waiting, 'statement')}.")
-            left.append(f"Look up {_n(b.facts_waiting, 'statement')}.")
+        if b.facts_against:
+            limits.append(f"A source says something else about {_n(b.facts_against, 'statement')}.")
+            left.append(f"Correct {_n(b.facts_against, 'statement')}.")
+        if (rest := b.facts_waiting - b.facts_against) > 0:
+            limits.append(f"Nobody has checked {_n(rest, 'statement')} to the end.")
+            left.append(f"Look up {_n(rest, 'statement')}.")
         if b.sums_waiting:
             limits.append(f"The app could not work out {_n(b.sums_waiting, 'answer')}.")
             left.append(f"Work out {_n(b.sums_waiting, 'answer')} by hand.")
         return _Trust(75, "Unverified: statements or answers are waiting for somebody to check them.", md.UNVERIFIED, tuple(evidence), tuple(limits), tuple(left))
     if b.fiction:
         return _Trust(92, "", md.PARTLY, tuple(evidence), tuple(limits))
-    if b.facts > b.facts_sourced:
-        said = b.facts - b.facts_sourced
-        limits.append(f"{_n(said, 'statement')} {'rests' if said == 1 else 'rest'} on your word, without a source.")
+    if b.facts_said:
+        limits.append(f"{_n(b.facts_said, 'statement')} {'rests' if b.facts_said == 1 else 'rest'} on your word, without a source.")
         return _Trust(85, "No higher: some statements rest on your word alone.", md.PARTLY, tuple(evidence), tuple(limits), ("Write down where you looked.",))
+    if b.facts_supported:
+        return _Trust(89, "No higher: some statements rest on a source that only Claude has read.", md.PARTLY, tuple(evidence), tuple(limits), ("Open the sources of the weightiest statements, and confirm them yourself.",))
     if not b.facts:
         limits.append("The app found no statement that needs a source; it can miss one.")
         return _Trust(88, "No higher: no statement of the book was looked up.", md.PARTLY, tuple(evidence), tuple(limits))
@@ -273,7 +310,7 @@ def _category(key: str, results: Sequence[Result], rating: float | None, basis: 
     checks = len(judged)
     evidence = (f"{_n(checks, 'check')} on the text{' and the files' if key in (k.PUBLISHING, k.VISUAL) and basis.files != md.NOT_ASSESSED else ''}, "
                 f"{sum(r.status == Status.PASS for r in judged)} passed.", *trust.evidence)
-    return CategoryScore(key, LABELS[key], round(max(0.0, min(100.0, score)), 1), weight, note, tuple(mine), True, trust.confidence, evidence, trust.limits, trust.outstanding)
+    return CategoryScore(key, LABELS[key], round(max(0.0, min(100.0, score)), 1), weight, note, tuple(mine), True, trust.confidence, evidence, trust.limits, trust.outstanding, _checked_by(key, basis, rating is not None))
 
 
 NOT_DONE_YET = {"all_written", "pictures_there"}

@@ -98,7 +98,7 @@ def test_v15_database_with_verdicts_upgrades_keeping_every_row(session_factory, 
     backups = tmp_path / "backups"
     eng = create_db_engine(db)
     result = upgrade_database(eng, db, backups)
-    assert result.from_version == 15 and result.applied == (16, 17, 18, 19) and result.to_version == LATEST_VERSION == 19
+    assert result.from_version == 15 and result.applied == (16, 17, 18, 19, 20) and result.to_version == LATEST_VERSION == 20
     assert result.backup_path is not None and "pre-v16" in result.backup_path.name
     con = sqlite3.connect(db)
     assert kept_and_reopened(con, before) and LOCKS <= triggers(con)
@@ -114,7 +114,7 @@ def test_v15_database_with_verdicts_upgrades_keeping_every_row(session_factory, 
 
     # Starting again changes nothing and makes no second backup.
     again = upgrade_database(eng, db, backups)
-    assert again.applied == () and again.backup_path is None and again.to_version == 19
+    assert again.applied == () and again.backup_path is None and again.to_version == 20
     assert len(list(backups.iterdir())) == 1
     eng.dispose()
 
@@ -150,7 +150,7 @@ def test_rollback_to_v15_uses_the_pre_v16_backup(session_factory, engine, settin
     con.close()
     # Updating again from that backup brings the locks back.
     eng = create_db_engine(restored)
-    assert upgrade_database(eng, restored, tmp_path / "b4").applied == (16, 17, 18, 19)
+    assert upgrade_database(eng, restored, tmp_path / "b4").applied == (16, 17, 18, 19, 20)
     eng.dispose()
     con = sqlite3.connect(restored)
     assert LOCKS <= triggers(con) and kept_and_reopened(con, before)
@@ -168,7 +168,7 @@ def test_v14_database_gets_the_table_and_the_locks_in_one_start(tmp_path):
     assert "claim_reviews" not in {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     con.close()
     eng = create_db_engine(db)
-    assert upgrade_database(eng, db, tmp_path / "b1").applied == (15, 16, 17, 18, 19)  # no clash with v15
+    assert upgrade_database(eng, db, tmp_path / "b1").applied == (15, 16, 17, 18, 19, 20)  # no clash with v15
     eng.dispose()
     con = sqlite3.connect(db)
     assert LOCKS <= triggers(con)

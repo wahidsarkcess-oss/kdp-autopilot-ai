@@ -194,7 +194,7 @@ def arithmetic(book: BookText) -> Outcome | None:
 
 @check("contradictions", "Figures agree with each other", k.ACCURACY, MAJOR, not_kinds=("childrens",))
 def contradictions(book: BookText) -> Outcome | None:
-    found = [Finding(x.describe(), x.second[0], x.second[1][:240], "Make them agree, or say why they differ.")
+    found = [Finding(x.describe(), x.second[0], x.second[1][:240], "Make them agree, or say why they differ.", x.first[1][:240], x.first[0])
              for x in qclaims.contradictions(book.chapters)]
     return outcome(found, "No subject is given two different figures.", each=35)
 

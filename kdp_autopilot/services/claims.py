@@ -11,17 +11,19 @@
 * The quality report's "Claims verified" check uses these verdicts: an unverified health, medical, research or
   science claim FAILS (blocks approval), other unverified claims are warnings. The app never marks a claim as
   true by itself.
+* Since v0.39 every statement also has a record (``services.claim_records``). What the owner says there about a source
+  they read counts here too when it is newer, under the same rules.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from kdp_autopilot.db.models import ClaimReview, ManualClaim, ManuscriptVersion, UserSetting
+from kdp_autopilot.db.models import ClaimEvent, ClaimReview, ManualClaim, ManuscriptVersion, UserSetting
 from kdp_autopilot.quality import claims as qc
 from kdp_autopilot.quality import writing_check as wc
 from kdp_autopilot.services import originality as og
@@ -117,9 +119,13 @@ def claims_for_version(session: Session, version: ManuscriptVersion) -> list[Cla
     clinical = is_clinical(session, project_id)
     story = og.is_story(session, version.manuscript.project)  # nothing in a story is a claim unless the owner adds it
     found = qc.merge_manual([] if story else qc.extract_claims(chapters), chapters, manual_claim_tuples(session, project_id))
+    newer = _record_words(session, project_id, verdicts)
     out = []
     for claim in found:
         row = verdicts.get(claim.key)
+        if (said := newer.get(claim.key)) is not None:
+            out.append(_from_record(claim, *said, qc.must_verify(claim, clinical)))
+            continue
         verdict, note = _effective(row) if row is not None else (None, None)
         verdict = verdict if verdict != REOPENED else None
         legacy = None
@@ -130,20 +136,48 @@ def claims_for_version(session: Session, version: ManuscriptVersion) -> list[Cla
     return out
 
 
+def _record_words(session: Session, project_id: str, verdicts: dict[str, ClaimReview]) -> dict[str, tuple[str, str, str, datetime, bool]]:
+    """What the owner said in the record of a statement (``services.claim_records``), where that is newer than the verdict given here. So
+    nobody has to confirm a statement twice."""
+    from kdp_autopilot.services import claim_records  # it imports this module
+
+    def at(value: datetime) -> datetime:
+        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+    return {key: said for key, said in claim_records.owner_words(session, project_id).items() if key not in verdicts or at(said[3]) > at(verdicts[key].reviewed_at)}
+
+
+def _from_record(claim: qc.Claim, verdict: str, source: str, note: str, at: datetime, strong: bool, must: bool) -> ClaimStatus:
+    """A statement as its record has it, under the rules of this page: what must be verified needs a source that can be opened again,
+    and a health or research statement can't be dismissed."""
+    if verdict == VERIFIED and must and not strong:
+        return ClaimStatus(claim, None, None, note or None, at, None, source)
+    if verdict == NOT_A_CLAIM and (claim.strict or must) and not qc.may_dismiss(claim) or verdict == REOPENED:
+        return ClaimStatus(claim, None, None, note or None, at, None, None)
+    return ClaimStatus(claim, verdict, source if verdict == VERIFIED else None, note or None, at, None, None)
+
+
 def verdict_map(session: Session, project_id: str) -> dict[str, str]:
     """claim key -> settled verdict, for the quality check: VERIFIED (on checked evidence), VERIFIED_TEXT (with a
     typed source) or NOT_A_CLAIM. The check accepts only VERIFIED for a claim that must be verified."""
-    out = {}
-    for key, row in latest_verdicts(session, project_id).items():
+    out, rows = {}, latest_verdicts(session, project_id)
+    for key, row in rows.items():
         if row.verdict == VERIFIED:
             out[key] = VERIFIED if row.evidence_id is not None else VERIFIED_TEXT
         elif row.verdict == NOT_A_CLAIM:
             out[key] = _effective(row)[0]
+    for key, (verdict, _, _, _, strong) in _record_words(session, project_id, rows).items():
+        out.pop(key, None)
+        if verdict == VERIFIED:
+            out[key] = VERIFIED if strong else VERIFIED_TEXT
+        elif verdict == NOT_A_CLAIM:
+            out[key] = NOT_A_CLAIM
     return out
 
 
 def last_verdict_at(session: Session, project_id: str) -> datetime | None:
-    return session.scalar(select(func.max(ClaimReview.reviewed_at)).where(ClaimReview.project_id == project_id))
+    mine = session.scalar(select(func.max(ClaimReview.reviewed_at)).where(ClaimReview.project_id == project_id))
+    there = session.scalar(select(func.max(ClaimEvent.occurred_at)).where(ClaimEvent.project_id == project_id, ClaimEvent.by_whom == "OWNER", ClaimEvent.kind.in_(("READ", "NO_FACT", "RESET"))))
+    return max((x for x in (mine, there) if x is not None), default=None)
 
 
 def record_verdict(session: Session, version_id: int, claim_key: str, verdict: str, *, source: str | None = None,

@@ -63,14 +63,14 @@ def continuity(book: BookText) -> Outcome | None:
     for (name, what), items in _facts(book).items():
         if book.kind.key == "stories" and what == "age":
             continue
-        first, where, _ = items[0]
+        first, where, there = items[0]
         for value, chapter, sentence in items[1:]:
             if value == first or any(value in g and first in g for g in _SAME):
                 continue
             if what == "age" and int(value) - int(first) in (0, 1):
                 continue  # a birthday
             found.append(Finding(f"{name}'s {what}: {first} in {where}, but {value} here.", chapter, sentence[:240],
-                                 "Choose one."))
+                                 "Choose one.", there[:240], where))
             break
     counts = Counter(re.findall(r"\b[A-Z][a-z]{3,}\b", w.narration(w.straight(book.text))))
     for n in _names(book):

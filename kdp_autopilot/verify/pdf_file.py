@@ -195,9 +195,47 @@ def check(path: Path, exp: Expected, *, chapter_pages: list, numbered: list[int]
     wanted = sum(p.figures for p in exp.parts)
     if wanted:
         book.line("Figures", *_figures(exp, texts, starts))
+    book.line("The pages as they are drawn", *_drawn(path, pages))
     return FileReport("pdf", tuple(book.lines), tuple(book.problems), (
         "The app reads the words, places and pictures of every page. It can't judge whether a page looks good, so look through the pages yourself.",),
         {"pages": count, "starts": starts, "blank": [p.number for p in pages if p.empty], "sentences": [found, total]})
+
+
+def _spread(picture) -> int:
+    """How far the lightest and the darkest spot lie apart, in the color where that is most."""
+    found = picture.getextrema()
+    return max(high - low for low, high in (found if isinstance(found[0], tuple) else (found,)))
+
+
+def _drawn(path: Path, pages: list[PdfPage]) -> tuple[str, list[Problem]]:
+    """Draw every page small, as a printer would, and look whether its words and pictures can be seen on it. A white picture, or white words on
+    white paper, is there for every other check."""
+    import pypdfium2 as pdfium
+
+    out, pictures = [], 0
+    doc = pdfium.PdfDocument(str(path))
+    try:
+        for page in pages:
+            if page.empty:
+                continue
+            scale = 240 / (page.size[0] * PT)
+            image = doc[page.number - 1].render(scale=scale).to_pil().convert("RGB")
+            if _spread(image) < 24:
+                out.append(Problem("pdf_page_unseen", LAYOUT, BLOCKER, "This page holds something, but prints empty", "The buyer would see an empty page.", "Make the files again. If it stays, look at the colors on this page.", page=page.number,
+                                   mark=f"unseen {page.number}"))
+                continue
+            dots = scale * PT
+            for _, left, bottom, right, top in page.images:
+                box = [max(0, int(left * dots) + 2), max(0, int((page.size[1] - top) * dots) + 2), min(image.width, int(right * dots) - 2), min(image.height, int((page.size[1] - bottom) * dots) - 2)]
+                if box[2] - box[0] < 8 or box[3] - box[1] < 8:
+                    continue
+                pictures += 1
+                if _spread(image.crop(box)) < 8:
+                    out.append(Problem("pdf_picture_blank", PICTURES, BLOCKER, "A picture prints as one plain patch", "The reader sees nothing on it.", "Draw or upload this picture again, then make the files again.", page=page.number, mark=f"blank picture {page.number}"))
+    finally:
+        doc.close()
+    said = f"All {sum(not p.empty for p in pages)} pages with content were drawn" + (f", and {pictures} pictures show something" if pictures else "")
+    return (f"{said}." if not out else f"{len(out)} thing(s) can't be seen on the drawn pages."), out
 
 
 def _find_starts(exp: Expected, pages: list[PdfPage]) -> list[int]:

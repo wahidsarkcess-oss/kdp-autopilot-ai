@@ -36,10 +36,10 @@ REQUIREMENTS: tuple[tuple[str, str], ...] = (
 REQUIREMENT_LABELS = dict(REQUIREMENTS)
 
 # Statuses, for one part of the report or for the whole book.
-NOT_ASSESSED, IN_PROGRESS, NEEDS_ATTENTION, AWAITING, PASSED, BLOCKED, READY = (
-    "NOT_ASSESSED", "IN_PROGRESS", "NEEDS_ATTENTION", "AWAITING", "PASSED", "BLOCKED", "READY")
+NOT_ASSESSED, IN_PROGRESS, NEEDS_ATTENTION, AWAITING, PASSED, BLOCKED, TECHNICALLY_READY, AWAITING_APPROVAL, AUTHOR_APPROVED, READY = (
+    "NOT_ASSESSED", "IN_PROGRESS", "NEEDS_ATTENTION", "AWAITING", "PASSED", "BLOCKED", "TECHNICALLY_READY", "AWAITING_APPROVAL", "AUTHOR_APPROVED", "READY")
 STATUS_LABELS = {NOT_ASSESSED: "Not assessed", IN_PROGRESS: "In progress", NEEDS_ATTENTION: "Needs attention",
-                 AWAITING: "Awaiting verification", PASSED: "Passed", BLOCKED: "Blocked", READY: "Publication-ready"}
+                 AWAITING: "Awaiting verification", PASSED: "Passed", BLOCKED: "Blocked", TECHNICALLY_READY: "Technically ready", AWAITING_APPROVAL: "Awaiting author approval", AUTHOR_APPROVED: "Author approved", READY: "Publication-ready"}
 
 
 _COUNTED = re.compile(r"\b(\d[\d,]*)( [a-z]+)?( [a-z]+)\(s\)(?:( (?:that|of|with|from|about)\b[^.:;(]*?)?( (?:hold|have|rest|stand|wait|need|are|were|still need))\b)?")
@@ -74,6 +74,10 @@ class Problem:
     mark: str = ""  # tells two problems of one check apart when neither quote nor title does
     old_books: bool = True  # also stops books made without a kind (before v0.37)
     advice: bool = False  # it would stop a newer book; this one is only told about it
+    other: str = ""  # the exact words of the other place, when two places disagree
+    other_chapter: str = ""  # where that is ("the plan" for a detail of the outline)
+    better: str = ""  # words that could take the place of the quoted ones; never put in by itself
+    on_purpose: bool = False  # it may well be meant this way (a memory, a lie, a riddle)
 
     @property
     def key(self) -> str:
@@ -109,8 +113,13 @@ class Basis:
     second_read: bool = False  # a cold reading of the text as it is now
     second_open: bool = False  # it took place, and something serious that it found is still open
     facts: int = 0  # statements to look up
-    facts_sourced: int = 0  # looked up, with a word on where
-    facts_waiting: int = 0
+    facts_human: int = 0  # a person read the source and confirmed it
+    facts_supported: int = 0  # an opened source supports it, as Claude reads it; no person confirmed it
+    facts_said: int = 0  # rest on the owner's word, without a source
+    facts_against: int = 0  # an opened source says otherwise
+    facts_waiting: int = 0  # not settled, for whatever reason
+    facts_high: int = 0  # can harm somebody
+    facts_high_open: int = 0
     sums: int = 0  # answers the app worked out again
     sums_waiting: int = 0  # answers with figures it couldn't work out and nobody confirmed
     fiction: bool = False

@@ -378,6 +378,16 @@ def _v19_niche_budget(connection: Connection) -> None:
         )
 
 
+V20_TABLES = ("claim_records", "claim_events")
+
+
+def _v20_claim_records(connection: Connection) -> None:
+    """Two new tables and their triggers. No existing table or row is touched: verdicts and sources recorded by earlier
+    versions stay where they are and are read from there."""
+    for name in V20_TABLES:
+        Base.metadata.tables[name].create(connection, checkfirst=True)
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(1, "Phase 1 baseline: settings, audit, AI usage, niches, research, competitors, projects", _baseline),
     Migration(
@@ -438,6 +448,8 @@ MIGRATIONS: tuple[Migration, ...] = (
     Migration(18, "Manual claims and source checks; claims verified with a typed source are reopened for a checked "
                   "source", _v18_manual_claims_and_legacy_reopen),
     Migration(19, "Optional estimated niche startup costs for budget-based recommendations", _v19_niche_budget),
+    Migration(20, "One record for each factual statement of a book, and an append-only history of its sources and checks",
+              _v20_claim_records),
 )
 LATEST_VERSION = MIGRATIONS[-1].version
 

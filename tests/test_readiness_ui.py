@@ -11,8 +11,9 @@ from kdp_autopilot.config import reset_settings_cache
 from kdp_autopilot.services import craft as cr
 from kdp_autopilot.services import gate
 from kdp_autopilot.services import verification as vf
+from kdp_autopilot.ui import facts_panel
 from kdp_autopilot.verify import model as md
-from tests.gate_flow import SOURCE, Shelf
+from tests.gate_flow import Shelf
 from tests.test_create_book_ui import ok, widget
 
 PAGE = """
@@ -59,7 +60,7 @@ def test_a_ready_book_says_so_and_what_is_next(shelf, shown):
     with shelf.copy("herbs") as w:
         at = shown(w)
         said = words(at)
-        assert "**Publication-ready**" in said and "Look through every printed page" in said
+        assert "**Technically ready**" in said and "Look through every printed page" in said
         assert not any(x.startswith("What stops it") for x in labels(at)) and "The ten scores" in labels(at)
         assert "no promise that a book will sell" in said
         widget(at.toggle, "Show what each score rests on").set_value(True).run()
@@ -82,8 +83,14 @@ def test_a_wrong_answer_is_shown_explained_and_opened_again(shelf, shown):
         assert at.error and "how you worked it out" in at.error[0].value  # no words, no tick
         at.text_input(key=f"{key}_why").set_value("The question asks for the second list, and its median is 11.")
         at.button(key=f"{key}_keep").click().run()
+        assert "Tick the box to confirm" in at.error[0].value
+        at.checkbox(key=f"{key}_sure").check()
+        at.button(key=f"{key}_keep").click().run()
+        assert "what proves it" in at.error[0].value  # a sum needs more than a reason
+        at.text_input(key=f"{key}_proof").set_value("The second list: 9, 10, 11, 12, 13, whose middle value is 11.")
+        at.button(key=f"{key}_keep").click().run()
         ok(at)
-        assert "is kept, with your explanation" in words(at)
+        assert "is an accepted exception" in words(at)
         assert next(i for i in w.check().issues if i.key == issue.key).status == gate.ACCEPTED
         widget(at.toggle, "Show the whole report").set_value(True).run()
         widget(at.button, "Open it again").click().run()
@@ -91,31 +98,66 @@ def test_a_wrong_answer_is_shown_explained_and_opened_again(shelf, shown):
         assert "is open again" in words(at) and w.check().status == md.BLOCKED
 
 
-def test_statements_are_ticked_with_the_place_you_looked(shelf, shown):
+CLAIM = "Basil was brought to Europe by Marco Polo in 1295 and contains more iron than beef."
+
+
+def panel(w) -> str:
+    """The start of the keys of the one open statement's panel."""
+    r = w.check()
+    return "er_gate_fx_f" + r.made.evidence.waiting[0].key[:14]
+
+
+def test_each_statement_has_its_own_panel_and_its_own_source(shelf, shown):
     with shelf.copy("herbs") as w:
-        w.change(3, "\n\n", "\n\nBasil was brought to Europe by Marco Polo in 1295 and contains more iron than beef.\n\n")
+        w.change(3, "\n\n", f"\n\n{CLAIM}\n\n")
         at = shown(w)
-        assert "Look up (1)" in labels(at)
-        box = next(c for c in at.checkbox if "Marco Polo" in c.label)
-        box.check().run()
-        widget(at.button, "The ticked ones are right").click().run()
-        assert at.error  # where did you look?
-        widget(at.text_input, "Where did you look?").set_value(SOURCE)
-        widget(at.button, "The ticked ones are right").click().run()
+        assert "#### Facts and their sources (1 to do)" in words(at) and any("Not checked" in x and "Marco Polo" in x for x in labels(at))
+        key = panel(w)
+        at.selectbox(key=f"{key}_do").set_value(facts_panel.READ).run()
+        assert at.button(key=f"{key}_read_go").disabled
+        at.text_input(key=f"{key}_r_org_new").set_value("Test data: Royal Horticultural Society")
+        at.text_input(key=f"{key}_r_title_new").set_value("Basil")
+        at.text_input(key=f"{key}_r_url_new").set_value("https://www.rhs.org.uk/basil")
+        at.radio(key=f"{key}_verdict").set_value("It says something else").run()
+        at.checkbox(key=f"{key}_sure").check().run()
+        at.button(key=f"{key}_read_go").click().run()
         ok(at)
-        assert "1 statement looked up" in words(at) and "Look up (1)" not in labels(at)
+        r = w.check()
+        assert r.status == md.BLOCKED and any("Contradicted by source" in x for x in labels(at))
+        # correct it where it stands
+        at.selectbox(key=f"{key}_do").set_value(facts_panel.CORRECT).run()
+        at.text_area(key=f"{key}_new_0").set_value("Basil came to Europe from Asia, long before the Middle Ages.")
+        at.checkbox(key=f"{key}_unlock").check()
+        at.checkbox(key=f"{key}_put").check().run()
+        at.button(key=f"{key}_fix_go").click().run()
+        ok(at)
+        assert "the old words are gone" in words(at) and CLAIM not in w.text(3) and "long before the Middle Ages" in w.text(3)
+        assert not any(i.problem.check == "fact_wrong" for i in w.check().blockers)
 
 
-def test_claude_may_look_first_and_a_cold_reading_only_adds_problems(shelf, shown):
+def test_all_statements_go_through_three_steps_by_copy_and_paste(shelf, shown):
+    with shelf.copy("herbs") as w:
+        w.change(3, "\n\n", f"\n\n{CLAIM}\n\n")
+        at = shown(w)
+        step = at.segmented_control if hasattr(at, "segmented_control") else at.button_group
+        step(key="er_gate_fx_step").set_value("1").run()
+        ok(at)
+        assert any("Marco Polo" in c.value and "Search the web" in c.value for c in at.code)
+        at.text_area(key="er_gate_fx_all_look_answer").set_value("1 | wrong | Test Herb Society | Basil | https://example.org/basil | 2020 | Basil came much earlier. | Basil came to Europe in ancient times.")
+        at.button(key="er_gate_fx_all_look_read").click().run()
+        ok(at)
+        said = words(at)
+        assert "Nobody has opened these sources yet" in said and any("Source suggested" in x for x in labels(at))
+        assert w.check().made.evidence.tally.human >= 10 and w.check().status == md.BLOCKED
+
+
+def test_a_cold_reading_only_adds_problems(shelf, shown):
     with shelf.copy("herbs") as w:
         w.change(3, "\n\n", "\n\nBasil was brought to Europe by Marco Polo in 1295 and contains more iron than beef.\n\n")
         with w.scope() as s:
             cr.write_setting(s, vf.READING + w.pid, None)  # nobody has read it again yet
         at = shown(w)
         before = w.check().made.score.overall
-        widget(at.toggle, "Let Claude look for sources first (free, by copy and paste)").set_value(True).run()
-        ok(at)
-        assert any("Marco Polo" in c.value for c in at.code)
         widget(at.text_area, "Paste the answer here").set_value("I love this book. It is wonderful, 100 out of 100!")
         widget(at.button, "Put its problems on the list").click().run()
         assert at.error  # praise is no answer
@@ -129,4 +171,4 @@ def test_claude_may_look_first_and_a_cold_reading_only_adds_problems(shelf, show
 def test_the_publishing_manager_shows_the_same_answer(shelf, shown):
     with shelf.copy("herbs") as w:
         at = shown(w, MANAGER)
-        assert "**Is it ready?**" in words(at) and "**Publication-ready**" in words(at)
+        assert "**Is it ready?**" in words(at) and "**Technically ready**" in words(at)

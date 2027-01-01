@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.38.0.** All eight phases of the build specification are built,
+> **Status: v0.39.0.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -262,7 +262,7 @@ the answer; the app checks it (shapes only: no scripts, links or fonts) and turn
 print. Use one chat for the whole book so the characters stay the same, or upload your own pictures.
 
 How it is built, and how to add a kind or a check: [docs/WRITTEN_BOOKS.md](docs/WRITTEN_BOOKS.md).
-What stops a book and why: [docs/PUBLICATION_GATE.md](docs/PUBLICATION_GATE.md).
+What stops a book and why, and how a fact is checked: [docs/PUBLICATION_GATE.md](docs/PUBLICATION_GATE.md).
 
 ## Coloring book (the app draws the pages)
 
@@ -1280,7 +1280,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (2,233 tests at v0.38.0).
+v0.13.0 and the online mode of v0.14.0 are built and tested (2,322 tests at v0.39.0).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.

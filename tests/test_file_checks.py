@@ -128,7 +128,9 @@ def test_a_picture_book_with_a_picture_twice_or_on_the_wrong_side(tmp_path):
 
     def picture(color) -> bytes:
         out = io.BytesIO()
-        Image.new("RGB", (900, 900), color).save(out, "PNG")
+        image = Image.new("RGB", (900, 900), color)
+        image.paste((250, 240, 200), (300, 300, 600, 600))  # a moon: a plain patch is no picture
+        image.save(out, "PNG")
         return out.getvalue()
     pages = tuple(BookChapter(n, f"Page {n}", f"Otter number {n} looks for the {w} moon.") for n, w in enumerate("old new red blue small round pale high low wide".split(), 1))
     book = BookContent("Otter", None, "A. Tester", pages, copyright_lines("A. Tester", 2026), "x", pictures={n: picture((20 * n, 90, 120)) for n in range(1, 11)})
@@ -144,6 +146,9 @@ def test_a_picture_book_with_a_picture_twice_or_on_the_wrong_side(tmp_path):
     assert good.ok and any("10 of 10 pictures" in x.detail for x in good.lines), [p.title for p in good.problems]
     twice = replace(book, pictures={**book.pictures, 5: book.pictures[2]})
     assert "pdf_picture_twice" in found(run(twice, tmp_path / "b.pdf"))
+    plain = io.BytesIO()
+    Image.new("RGB", (900, 900), (10, 20, 30)).save(plain, "PNG")
+    assert "pdf_picture_blank" in found(run(replace(book, pictures={**book.pictures, 4: plain.getvalue()}), tmp_path / "d.pdf"))
     fewer = replace(book, pictures={k: v for k, v in book.pictures.items() if k != 7})
     assert "pdf_picture_missing" in found(run(fewer, tmp_path / "c.pdf"))
 

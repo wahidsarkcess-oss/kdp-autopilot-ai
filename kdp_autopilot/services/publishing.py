@@ -205,7 +205,7 @@ _ITEM_REASONS = {
     "declaration": "The rights and AI declaration changed.",
     "quality_report": "The quality report changed (new checks were run).",
     "originality_report": "The originality report changed.",
-    "verification": "What the publication check rests on changed (its text, its files or an explanation of yours).",
+    "verification": "What the publication check rests on changed (its text, its files, an explanation of yours, or a source that says something else).",
 }
 
 
@@ -221,6 +221,8 @@ def approval_problems(session: Session, approval: PublicationApproval, files_roo
     then = approved_items(approval)
     if VERIFIED not in then:  # approved before v0.38: it stays valid for the same text and files
         now.items.pop(VERIFIED, None)
+    elif VERIFIED in now.items:  # or by v0.38, which wrote down less
+        now.items[VERIFIED] = pg.fits(then[VERIFIED], now.items[VERIFIED])
     reasons = [_ITEM_REASONS.get(key, f"{key} changed.") for key in sorted(set(then) | set(now.items))
                if then.get(key) != now.items.get(key)]
     # Files that changed on disk without any database change. A new rule of the publication check cancels nothing by

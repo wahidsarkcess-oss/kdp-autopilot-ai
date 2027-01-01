@@ -17,7 +17,7 @@ from kdp_autopilot.production.book import BookContent, chapter_doc
 from kdp_autopilot.production.layouts import Layout
 from kdp_autopilot.verify.model import BLOCKER, FILES, WARNING, Problem
 
-VERSION = 1  # raise it when a file check changes: kept results are then made again
+VERSION = 2  # raise it when a file check changes: kept results are then made again
 PASS, WARN, FAIL, NOT_RUN = "PASS", "WARN", "FAIL", "NOT_RUN"
 
 

@@ -19,6 +19,7 @@ nothing about the owner.
 
 from __future__ import annotations
 
+import http.client
 import ipaddress
 import json
 import socket
@@ -40,9 +41,10 @@ OWNER = "owner"
 REACHABLE, UNREACHABLE, UNVERIFIED = "REACHABLE", "UNREACHABLE", "UNVERIFIED"
 OUTCOME_LABELS = {REACHABLE: "Reachable", UNREACHABLE: "Unreachable", UNVERIFIED: "Not verified"}
 SETTING_KEY = "sources.online_checks"
-USER_AGENT = "KDP-Autopilot-source-check/0.16 (link check)"
+USER_AGENT = "KDP-Autopilot-source-check/0.39 (link check)"
 TIMEOUT = 10.0
 MAX_BYTES = 1_000_000
+MAX_PAGE_BYTES = 4_000_000  # of a page that is opened to be read (v0.39)
 MAX_REDIRECTS = 5
 NOT_PROOF = "This does not show that the source supports any claim: open it and check."
 _BLOCKED_HOSTS = ("amazon.", "amzn.")
@@ -56,6 +58,8 @@ class SourceCheckError(ValueError):
 class Response:
     status: int
     body: bytes = b""
+    content_type: str = ""
+    url: str = ""  # where it ended after redirects
 
 
 class UnreachableHost(Exception):
@@ -79,18 +83,40 @@ def unsafe_reason(url: str, resolve: Resolver | None = None) -> str | None:
     parts = urllib.parse.urlsplit(url)
     if parts.scheme != "https" or not parts.hostname:
         return "Only https addresses are checked."
+    if parts.username or parts.password or "@" in parts.netloc:
+        return "Addresses with a user name in them are not opened."
     host = parts.hostname.lower()
     if any(b in host for b in _BLOCKED_HOSTS):
         return "Amazon addresses are never contacted."
     if parts.port not in (None, 443):
         return "Only the standard https port is checked."
     for address in resolve(host):
-        ip = ipaddress.ip_address(address.split("%")[0])
-        if ip.version == 6 and ip.ipv4_mapped:
-            ip = ip.ipv4_mapped
-        if not ip.is_global or ip.is_multicast:
+        if not _public(address):
             return "The address is private or local; the app does not contact it."
     return None
+
+
+def _public(address: str) -> bool:
+    ip = ipaddress.ip_address(address.split("%")[0])
+    if ip.version == 6 and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    return ip.is_global and not ip.is_multicast
+
+
+class CheckedConnection(http.client.HTTPSConnection):
+    """Looks at the address it really reached before it sends anything: a host name that pointed to a public address when it
+    was checked can point to a private one a moment later."""
+
+    def connect(self) -> None:
+        super().connect()
+        if self._tunnel_host is None and not _public(self.sock.getpeername()[0]):
+            self.close()
+            raise OSError("the address is private")
+
+
+class CheckedHTTPS(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(CheckedConnection, req, context=self._context)
 
 
 class SafeRedirects(urllib.request.HTTPRedirectHandler):
@@ -112,16 +138,16 @@ class SafeRedirects(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def urllib_fetcher(resolve: Resolver | None = None) -> Fetcher:
-    opener = urllib.request.build_opener(SafeRedirects(resolve))
+def urllib_fetcher(resolve: Resolver | None = None, *, max_bytes: int = MAX_BYTES) -> Fetcher:
+    opener = urllib.request.build_opener(CheckedHTTPS(), SafeRedirects(resolve))
 
     def fetch(method: str, url: str) -> Response:
         request = urllib.request.Request(url, method=method, headers={"User-Agent": USER_AGENT,
                                                                        "Accept": "*/*"})
         try:
             with opener.open(request, timeout=TIMEOUT) as response:  # noqa: S310 (https checked above)
-                body = response.read(MAX_BYTES) if method == "GET" else b""
-                return Response(response.status, body)
+                body = response.read(max_bytes) if method == "GET" else b""
+                return Response(response.status, body, response.headers.get("Content-Type", ""), response.geturl())
         except urllib.error.HTTPError as exc:
             return Response(exc.code)
         except urllib.error.URLError as exc:
@@ -169,6 +195,33 @@ def check_url(url: str, fetch: Fetcher, resolve: Resolver | None = None) -> Outc
         return Outcome("URL", url, UNVERIFIED, status, f"The site refused an automated check (HTTP {status}). Open "
                                                        "it yourself.")
     return Outcome("URL", url, UNVERIFIED, status, f"The site answered with an error (HTTP {status}).")
+
+
+def open_page(url: str, fetch: Fetcher, resolve: Resolver | None = None) -> tuple[Outcome, Response | None]:
+    """Open an address to read it: (what happened, the page). The page is None unless the site really gave one."""
+    target = f"https://doi.org/{urllib.parse.quote(url, safe='/().;:-_')}" if _DOI.match(url) else url
+    try:
+        reason = unsafe_reason(target, resolve)
+    except (UnreachableHost, ValueError):
+        return Outcome("URL", url, UNREACHABLE, None, "There is no such web address."), None
+    if reason:
+        return Outcome("URL", url, UNVERIFIED, None, reason), None
+    try:
+        response = fetch("GET", target)
+    except UnreachableHost:
+        return Outcome("URL", url, UNREACHABLE, None, "There is no such web address."), None
+    except (OSError, TimeoutError, http.client.HTTPException) as exc:
+        return Outcome("URL", url, UNVERIFIED, None, f"No answer ({str(exc)[:120] or 'connection failed'})."), None
+    status = response.status
+    if 200 <= status < 300 and response.body:
+        return Outcome("URL", url, REACHABLE, status, "The app opened it."), response
+    if status in (404, 410):
+        return Outcome("URL", url, UNREACHABLE, status, f"The page does not exist (HTTP {status})."), None
+    if status == 599:
+        return Outcome("URL", url, UNVERIFIED, None, "It sends visitors on to an address the app will not contact."), None
+    if status in (401, 403, 429):
+        return Outcome("URL", url, UNVERIFIED, status, f"The site doesn't let the app in (HTTP {status}). Open it yourself."), None
+    return Outcome("URL", url, UNVERIFIED, status, f"The site gave no page (HTTP {status})."), None
 
 
 def check_doi(doi: str, fetch: Fetcher, entered_title: str | None = None, resolve: Resolver | None = None) -> Outcome:
