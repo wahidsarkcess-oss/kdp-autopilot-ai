@@ -22,6 +22,7 @@ from __future__ import annotations
 import math
 import posixpath
 import re
+import unicodedata
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -71,6 +72,7 @@ class BuildFiles:
     numbered_pages: tuple[int, ...]
     chapter_pages: tuple[tuple[str, int], ...]
     expected_chapters: int
+    unprintable: tuple[str, ...] = ()  # characters of the text that no font of the app has (production.glyphs)
 
 
 # ------------------------------------------------------------------------------------------ PDF facts
@@ -316,7 +318,9 @@ def _pages_text(pages: list[int], limit: int = 8) -> str:
 
 
 def _norm(text: str) -> str:
-    return re.sub(r"\s+", " ", text).strip().lower()
+    """Letters and digits only, small, with ligatures, accents and small digits taken apart. A title set in two fonts
+    (CO₂: the ₂ from the fallback font) comes out of the PDF in two runs with a space between them."""
+    return "".join(ch for ch in unicodedata.normalize("NFKD", text).casefold() if ch.isalnum())
 
 
 # ------------------------------------------------------------------------------------------ checks
@@ -497,9 +501,27 @@ def check_font_embedding(files: BuildFiles, interior: PdfFacts | None, cover: Pd
                       f"{len(missing)} font(s) are not embedded; KDP needs every font embedded.", missing)
     if not interior.fonts:
         return _check("font_embedding", CheckStatus.FAIL, "No fonts were found in the interior PDF.")
+    boxed = _box_pages(files.interior_pdf) if files.interior_pdf is not None else []
+    if files.unprintable or boxed:
+        from kdp_autopilot.quality.page_check import show_character
+
+        lacking = list(files.unprintable)
+        which = (", ".join(show_character(c) for c in lacking[:8]) + (" and more" if len(lacking) > 8 else "")) if lacking else "a character"
+        where = f" (page {', '.join(map(str, boxed[:8]))})" if boxed else ""
+        return _check("font_embedding", CheckStatus.FAIL,
+                      f"All {len(fonts)} fonts are embedded, but no font of the app has {which}, so the print file shows an empty box "
+                      f"in its place{where}. This is most often an emoji. Replace it in the text with words or another character, then "
+                      "make the files again.", [show_character(c) for c in lacking[:20]] or [f"Empty box on page {n}" for n in boxed[:12]])
     names = sorted({re.sub(r"^/?[A-Z]{6}\+", "", n).lstrip("/") for n in interior.fonts})
     return _check("font_embedding", CheckStatus.PASS,
                   f"All {len(fonts)} fonts in the PDFs are embedded.", names)
+
+
+def _box_pages(path: Path) -> list[int]:
+    """The pages of a PDF that print an empty box (a character that its font lacks), from what each page really draws."""
+    from kdp_autopilot.quality.page_check import _read_pages
+
+    return [n for n, page in enumerate(_read_pages(path), start=1) if page.boxes]
 
 
 def check_image_resolution(files: BuildFiles, interior: PdfFacts | None, cover: PdfFacts | None) -> QualityCheck:

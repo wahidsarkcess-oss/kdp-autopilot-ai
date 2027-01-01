@@ -14,9 +14,11 @@ from xml.sax.saxutils import escape
 from reportlab.lib.enums import TA_LEFT
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import ParagraphStyle
-from reportlab.platypus import CondPageBreak, Indenter, Paragraph, SimpleDocTemplate
+from reportlab.platypus import CondPageBreak, Indenter, SimpleDocTemplate
 
+from kdp_autopilot.production import glyphs
 from kdp_autopilot.production.fonts import FontFamily, available_families
+from kdp_autopilot.production.glyphs import Para as Paragraph  # every character in a font that has it
 from kdp_autopilot.production.markdown import Document, Heading, parse
 from kdp_autopilot.production.pdf_flow import flowables, make_styles, markup
 
@@ -79,7 +81,7 @@ def render_report_pdf(markdown_text: str, *, title: str, author: str = "KDP Auto
     def footer(canvas, document):
         canvas.saveState()
         canvas.setFont(styles.base, 8)
-        canvas.drawString(MARGIN, MARGIN / 2, title[:90])
+        glyphs.draw(canvas, MARGIN, MARGIN / 2, title[:90])
         canvas.drawRightString(letter[0] - MARGIN, MARGIN / 2, f"Page {document.page}")
         canvas.restoreState()
 

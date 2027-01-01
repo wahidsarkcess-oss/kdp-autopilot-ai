@@ -20,16 +20,17 @@ from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_LEFT
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase.pdfmetrics import stringWidth
-from reportlab.platypus import (
-    BaseDocTemplate, Flowable, Frame, KeepTogether, PageBreak, PageTemplate, Paragraph, Spacer, Table, TableStyle)
+from reportlab.platypus import BaseDocTemplate, Flowable, Frame, KeepTogether, PageBreak, PageTemplate, Spacer, Table, TableStyle
 from reportlab.platypus.tableofcontents import TableOfContents
 
 from kdp_autopilot.domain.enums import PaperType
 from kdp_autopilot.production import figures as fig
+from kdp_autopilot.production import glyphs
 from kdp_autopilot.production import markdown as md
 from kdp_autopilot.production import rich
 from kdp_autopilot.production.book import BookContent
 from kdp_autopilot.production.fonts import FIRA_ROUND, FontFamily, register_reportlab
+from kdp_autopilot.production.glyphs import Para as Paragraph  # every character in a font that has it
 from kdp_autopilot.production.kdp_specs import (
     POINTS_PER_INCH as PT, InteriorGeometry, KdpSpec, TrimSize, effective_margins, interior_geometry, required_gutter)
 from kdp_autopilot.production.layouts import Layout
@@ -330,9 +331,9 @@ class _Doc(BaseDocTemplate):
             shown, listed = found
             self.chapter_pages.append((shown, self.page))
             self.opening, self.head = self.page, listed
-            self.notify("TOCEntry", (0, escape(listed), self.page))
+            self.notify("TOCEntry", (0, glyphs.markup(escape(listed), self.sheet["toc"].fontName), self.page))
         elif part := getattr(flowable, "_part", None):
-            self.notify("TOCEntry", (1, escape(part), self.page))
+            self.notify("TOCEntry", (1, glyphs.markup(escape(part), self.sheet["toc2"].fontName), self.page))
 
     def _page_end(self, canvas, doc):
         if not self.numbering or self.plain:
@@ -348,14 +349,14 @@ class _Doc(BaseDocTemplate):
             text = smart(self.content.title) if doc.page % 2 == 0 else self.head
             font = s.family.rl_name("italic")
             small = size * 0.96
-            while text and stringWidth(text, font, small) > live.width * PT * 0.92:
+            while text and glyphs.width(text, font, small) > live.width * PT * 0.92:
                 text = text[:-2].rstrip() + "…" if not text.endswith("…") else text[:-3].rstrip() + "…"
             canvas.setFont(font, small)
             y = (live.y + live.height) * PT - small
             if doc.page % 2 == 0:
-                canvas.drawString(live.x * PT, y, text)
+                glyphs.draw(canvas, live.x * PT, y, text)
             else:
-                canvas.drawRightString((live.x + live.width) * PT, y, text)
+                glyphs.draw(canvas, (live.x + live.width) * PT, y, text, "right")
         canvas.restoreState()
 
 

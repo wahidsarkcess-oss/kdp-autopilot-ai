@@ -39,6 +39,7 @@ from kdp_autopilot.coloring.patterns import draw_design, get_level
 from kdp_autopilot.coloring.scene import Scene, bounds, draw_pdf, render_image
 from kdp_autopilot.domain.enums import CheckStatus, PaperType
 from kdp_autopilot.makers.large_print import Measured
+from kdp_autopilot.production import glyphs
 from kdp_autopilot.production.fonts import FontFamily, register_reportlab
 from kdp_autopilot.production.kdp_specs import (
     POINTS_PER_INCH,
@@ -162,13 +163,13 @@ def _title_page(c: Canvas, content: ColoringContent, family: FontFamily, box: tu
         lines = balanced(content.title, title, size, lines, w * 0.86)
     c.setFont(title, size)
     for i, text in enumerate(lines):
-        c.drawCentredString(x + w / 2, cy - i * size * 1.2, text)
+        glyphs.draw(c, x + w / 2, cy - i * size * 1.2, text, "center")
     cy -= len(lines) * size * 1.2 + 6
     if content.subtitle:
         sub, s2 = _fit_lines(content.subtitle, italic, 16, 10, w * (0.86 if family.display else 1), 3)
         c.setFont(italic, s2)
         for i, text in enumerate(sub):
-            c.drawCentredString(x + w / 2, cy - i * s2 * 1.3, text)
+            glyphs.draw(c, x + w / 2, cy - i * s2 * 1.3, text, "center")
         cy -= len(sub) * s2 * 1.3
     # A small decoration drawn by the pattern engine, the same for every printing of this title.
     size_pt = min(w, h * 0.32)
@@ -176,7 +177,7 @@ def _title_page(c: Canvas, content: ColoringContent, family: FontFamily, box: tu
     scene = draw_design("mandala", seed, "easy", size_pt, size_pt)
     draw_pdf(c, scene, x + (w - size_pt) / 2, y + h * 0.14, 1.4)
     c.setFont(regular, 14)
-    c.drawCentredString(x + w / 2, y + h * 0.06, content.author)
+    glyphs.draw(c, x + w / 2, y + h * 0.06, content.author, "center")
 
 
 def _frame(c: Canvas, box: tuple[float, float, float, float]) -> None:
@@ -204,7 +205,7 @@ def _copyright_page(c: Canvas, content: ColoringContent, family: FontFamily, box
     for font, size, text in blocks:
         c.setFont(font, size)
         for line in simpleSplit(text, font, size, w):
-            c.drawString(x, cursor, line)
+            glyphs.draw(c, x, cursor, line)
             cursor -= size * 1.4
         cursor -= size * 0.8
 

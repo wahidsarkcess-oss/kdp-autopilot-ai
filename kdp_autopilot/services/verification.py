@@ -234,9 +234,11 @@ def _file_problems(session: Session, project: Project, build: ProductionBuild, r
         if c["status"] == CheckStatus.PASS.value or (c["key"] == "epub_structure" and "epub" in reports):
             continue
         hard = c["status"] != CheckStatus.WARNING.value
+        boxes = c["key"] == "font_embedding" and "empty box" in c["detail"]  # a character no font has: the text must change, not the design
         out.append(Problem(f"file_{c['key']}", _MEASURED.get(c["key"], LAYOUT), BLOCKER if hard else WARNING, f"{c['name']}: {c['detail']}"[:300],
-                           "KDP may send the file back." if hard else "It can look bad in print.", "Correct it in step 5, then make the files again.", items=tuple(c.get("evidence", ())[:6]),
-                           mark=c["key"]))
+                           "The printed page would show an empty box." if boxes else "KDP may send the file back." if hard else "It can look bad in print.",
+                           "Replace these characters in the Manuscript Editor with words or other characters, then make the files again." if boxes
+                           else "Correct it in step 5, then make the files again.", items=tuple(c.get("evidence", ())[:6]), mark=c["key"]))
     for kind, report in reports.items():
         for p in report.problems:
             if (kind == "epub" and not kindle or kind == "pdf" and not paper) and p.holds:

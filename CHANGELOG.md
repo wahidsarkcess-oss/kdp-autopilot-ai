@@ -3,6 +3,26 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.39.2: symbols print, and what can't print is named at once
+
+- **Symbols that the book fonts lack now print.** The print PDF showed an empty box for subscript digits (SpO₂, CO₂, H₂O),
+  ✓, ★, ☐, ■, arrows, ✏ and ☀, because Lora and the title fonts have no letter for them. Each such character is now set in
+  the first font that has it: Fira Sans (already in the app), Noto Sans Symbols 2, Noto Sans Math or Noto Sans Symbols. The
+  three Noto fonts are new in `assets/fonts`, free under the SIL Open Font License like the others, which allows embedding them.
+  This covers the pages, the contents, the running heads and the figures of written books, and the pages of Why books, coloring,
+  puzzle, journal and tracing books. The EPUB and the Word file were right already.
+- **What no font of the app has is named as soon as the files are made.** This is most often an emoji. The file check "Font
+  embedding" fails with the characters and their pages, and the fix says to replace them in the Manuscript Editor. Before,
+  the file checks passed, and only the readiness check said "sentences are not in the print PDF — make the files again",
+  which could not help.
+- **The page check names only the characters that really print as a box,** and "sentences are not in the file" names the
+  characters that are missing from the file and says to replace them.
+- Invisible marks (the variation selector after a symbol, zero-width joiners) are left out of the print PDF, where they
+  printed as boxes.
+- The check of chapter openings compares letters and digits only, so a title with a symbol is found on its page.
+- Covers are unchanged: their own check still names a character that their lettering can't print.
+- No database change, no new package, no cost. Three new font files (2.6 MB) with their licences.
+
 ## v0.39.1: fixes from the review of v0.22 to v0.39
 
 - **The price calculator pays 70% only inside KDP's price band.** Outside it KDP pays 35%: the calculator now says so and works

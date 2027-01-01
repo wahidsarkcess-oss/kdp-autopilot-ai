@@ -41,6 +41,7 @@ from kdp_autopilot.domain.enums import PaperType
 from kdp_autopilot.factory import prompts
 from kdp_autopilot.factory.parsing import ParseError, describe_validation_error, extract_json
 from kdp_autopilot.makers.kinds import FACTS, LESSONS, WHY, WYR, get_kind
+from kdp_autopilot.production import glyphs
 from kdp_autopilot.production.fonts import STYLES, FontFamily, register_reportlab
 from kdp_autopilot.production.kdp_specs import POINTS_PER_INCH, KdpSpec, TrimSize
 
@@ -1136,7 +1137,7 @@ def draw_pdf(c: Canvas, ops: list[Op], left: float, top: float, page_height: flo
             fill(op.color)
             c.setFont(_font(family, op.style), op.size)
             x, y = left + op.x, py(op.y)
-            {"center": c.drawCentredString, "right": c.drawRightString}.get(op.align, c.drawString)(x, y, op.text)
+            glyphs.draw(c, x, y, op.text, op.align)  # a symbol the font lacks (CO₂, ✓) in the fallback font
         elif isinstance(op, Badge):
             c.saveState()
             fill(op.fill)
@@ -1144,7 +1145,7 @@ def draw_pdf(c: Canvas, ops: list[Op], left: float, top: float, page_height: flo
             fill(op.color)
             size = op.r * 1.3
             c.setFont(_font(family, "bold"), size)
-            c.drawCentredString(left + op.x, py(op.y) - size * 0.36, op.mark)
+            glyphs.draw(c, left + op.x, py(op.y) - size * 0.36, op.mark, "center")
             c.restoreState()
         elif isinstance(op, Frame):
             x, y = left + op.x, py(op.y + op.h)

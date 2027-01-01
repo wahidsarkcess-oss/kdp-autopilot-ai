@@ -21,6 +21,7 @@ from typing import Union
 
 from PIL import Image, ImageDraw, ImageFont
 
+from kdp_autopilot.production import glyphs
 from kdp_autopilot.production.fonts import STYLES, FontFamily, register_reportlab
 
 
@@ -206,12 +207,7 @@ def draw_pdf(canvas, items: list[Item], page_height: float, family: FontFamily, 
             canvas.setFillGray(i.gray)
             canvas.setFont(family.rl_name(i.style if i.style in STYLES else "regular"), i.size)
             x, y = i.x + dx, py(i.y)
-            if i.align == "center":
-                canvas.drawCentredString(x, y, i.text)
-            elif i.align == "right":
-                canvas.drawRightString(x, y, i.text)
-            else:
-                canvas.drawString(x, y, i.text)
+            glyphs.draw(canvas, x, y, i.text, i.align if i.align in ("center", "right") else "left")
     canvas.restoreState()
 
 

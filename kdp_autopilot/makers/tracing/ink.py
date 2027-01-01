@@ -11,6 +11,7 @@ import math
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 
+from kdp_autopilot.production import glyphs
 from kdp_autopilot.production.fonts import FontFamily, register_reportlab
 
 Point = tuple[float, float]
@@ -285,9 +286,7 @@ def draw_pdf(canvas, ops: Iterable[Op], page_height: float, family: FontFamily, 
         if isinstance(op, Word):
             paint(op.fill, False)
             canvas.setFont(family.rl_name(op.style if op.style in ("bold", "italic") else "regular"), op.size)
-            draw = {"left": canvas.drawString, "center": canvas.drawCentredString,
-                    "right": canvas.drawRightString}[op.align]
-            draw(op.x + dx, page_height - op.y - dy, op.text)
+            glyphs.draw(canvas, op.x + dx, page_height - op.y - dy, op.text, op.align)
             continue
         if isinstance(op, Disc):
             paint(op.fill, False)

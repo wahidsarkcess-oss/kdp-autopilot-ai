@@ -12,9 +12,10 @@ from xml.sax.saxutils import escape
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_LEFT
 from reportlab.lib.styles import ParagraphStyle
-from reportlab.platypus import HRFlowable, KeepTogether, ListFlowable, ListItem, Paragraph, Spacer, Table, TableStyle
+from reportlab.platypus import HRFlowable, KeepTogether, ListFlowable, ListItem, Spacer, Table, TableStyle
 
 from kdp_autopilot.production.fonts import FontFamily, register_reportlab
+from kdp_autopilot.production.glyphs import Para as Paragraph  # every character in a font that has it
 from kdp_autopilot.production.markdown import (
     CodeBlock,
     Document,

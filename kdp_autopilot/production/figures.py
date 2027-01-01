@@ -19,6 +19,7 @@ from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.platypus import Flowable
 
+from kdp_autopilot.production import glyphs
 from kdp_autopilot.production.fonts import FontFamily, register_reportlab
 
 TYPES = ("steps", "cycle", "timeline", "bars", "line", "numberline", "dots", "scatter", "fraction", "tree", "compare")
@@ -212,7 +213,7 @@ class _Pen:
                 self.c.setFillColor(colors.HexColor(color))
                 self.c.setFont(font, size)
                 at = self.h - y - size * 0.95
-                {"left": self.c.drawString, "center": self.c.drawCentredString, "right": self.c.drawRightString}[align](x, at, line)
+                glyphs.draw(self.c, x, at, line, align)  # a symbol the font lacks in the fallback font
             y += lead
         return y
 

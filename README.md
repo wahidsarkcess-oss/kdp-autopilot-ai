@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.39.1.** All eight phases of the build specification are built,
+> **Status: v0.39.2.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -1100,6 +1100,7 @@ Older databases upgrade automatically on first start, after a backup.
 - Ollama was tested only against a simulated server, not a real one. Answer quality depends on the model you run.
 - Originality checks only compare against what the app holds: your comparison library, your other books and recorded competitor titles. They cannot search the web or other published books, so a clean result is not proof of originality and never legal clearance.
 - The page check knows a few kinds of mistake (leftover notes, empty boxes, described pictures, an activity book with no drawings). It cannot tell whether a page is good, which is why you look at every one.
+- Symbols that the book fonts lack (SpO₂, CO₂, ✓, ★, ☐, ■, arrows, maths signs, circled numbers) are printed in Fira Sans or one of three free Noto fonts that come with the app. Emoji are in none of them: the file check "Font embedding" names them as soon as the files are made, and you replace them with words.
 - The trademark and character lists are short and not complete; add your own terms to the watch list.
 - Grammar checks are rule-based (repeated words, a/an, spacing, sentence case, long sentences), not a full grammar review. Spelling uses a US English dictionary; names and capitalised words are skipped.
 - Facts are never verified automatically and links are never opened; accuracy is confirmed by you in the review. The claim list comes from patterns (figures, medical and scientific words, absolutes): it misses some claims and lists some harmless sentences. The contradiction check only compares figures with the same subject and unit.
@@ -1191,6 +1192,7 @@ kdp_autopilot/
   ui/quality_pages.py        Originality Guard, Quality Control
   production/kdp_specs.py    Editable KDP spec profile and print calculations
   production/fonts.py        Free fonts found on this computer (embedded in PDFs)
+  production/glyphs.py       Every character in a font that has it (Fira Sans and Noto fonts for symbols)
   production/markdown.py     Small Markdown parser shared by all writers
   production/book.py         Book content passed to the writers
   production/pdf_flow.py     PDF styles and Markdown-to-PDF blocks
@@ -1282,7 +1284,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (2,343 tests at v0.39.1).
+v0.13.0 and the online mode of v0.14.0 are built and tested (2,355 tests at v0.39.2).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.
