@@ -618,15 +618,31 @@ class CloudSync:
 
     def _keep_restore_point(self, commit: str, stamp: datetime) -> None:
         day = stamp.strftime("%Y-%m-%d")
+        branch = POINT_PREFIX + WEEKDAYS[stamp.weekday()]
+        if self._point_day is None:
+            # A restart wipes the app's files, and the note of today's restore point with them; GitHub still knows.
+            # Without this, the first save after a restart took the place of the restore point kept earlier that day.
+            self._point_day = self._kept_on(branch)
         if self._point_day == day:
             return
-        branch = POINT_PREFIX + WEEKDAYS[stamp.weekday()]
         try:
             self.github.set_branch(branch, commit)
         except CloudSyncError as exc:  # the save itself worked; a missed restore point is only logged
             log.warning("Could not keep today's restore point: %s", exc)
             return
         self._point_day = day
+
+    def _kept_on(self, branch: str) -> str | None:
+        """The day (UTC) a restore point was last kept, from the date of its commit. None when there is none or GitHub
+        can't say: then today's first save keeps it, as before."""
+        try:
+            sha = self.github.head(branch)
+            if sha is None:
+                return None
+            date = self.github.commit(sha)["committer"]["date"]
+            return datetime.fromisoformat(date.replace("Z", "+00:00")).astimezone(timezone.utc).strftime("%Y-%m-%d")
+        except (CloudSyncError, KeyError, ValueError, TypeError):
+            return None
 
     # --- restore points -----------------------------------------------------------------------
     def restore_points(self) -> list[RestorePoint]:

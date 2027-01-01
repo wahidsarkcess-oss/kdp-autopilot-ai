@@ -3,6 +3,15 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.39.3: the day's restore point survives a restart
+
+- **A restart no longer replaces the day's restore point.** Online, the app keeps the first save of each day on a
+  `restore-<weekday>` branch. It remembered that it had done so in a file that Streamlit wipes when the app restarts
+  (a reboot, an update, waking from sleep), so the first save after a restart took the place of the restore point
+  kept earlier that day. It now reads the day from the date of the restore point itself on GitHub.
+- A restore point from a week ago is replaced by the day's first save, as before.
+- No database change, no new package, no cost.
+
 ## v0.39.2: symbols print, and what can't print is named at once
 
 - **Symbols that the book fonts lack now print.** The print PDF showed an empty box for subscript digits (SpO₂, CO₂, H₂O),
