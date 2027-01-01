@@ -27,7 +27,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict, dataclass, field, replace
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 from sqlalchemy import select
@@ -209,10 +209,13 @@ def _waits(old: Issue, at: str) -> Issue:
                                                                                    fix=f"Let a new chat read {both} again (under 'A second, cold reading'), or read the place yourself and say that it is right now."))
 
 
-def _track(issues: dict[str, Issue], following: int, problems: Sequence[Problem], texts: Mapping[str, str], *, files_seen: bool, read_at: Mapping[str, str] | None = None) -> tuple[dict[str, Issue], int]:
+def _track(issues: dict[str, Issue], following: int, problems: Sequence[Problem], texts: Mapping[str, str], *, files_seen: bool, read_at: Mapping[str, str] | None = None,
+           quiet: set[str] | frozenset[str] = frozenset()) -> tuple[dict[str, Issue], int]:
     """The list after this check: new problems get a number, problems that are gone are closed, those that came back open again.
 
-    ``read_at`` is {chapter title: when its text, as it is now, was read by the second reading}."""
+    ``read_at`` is {chapter title: when its text, as it is now, was read by the second reading}. ``quiet`` holds the keys of problems that are
+    still true but not listed this time (a weak score while something worse stops the book): their issues stay as they are, with the owner's
+    explanation, instead of being closed as fixed."""
     out, now, at = dict(issues), {p.key: p for p in problems}, vf.now()
     _adopt(out, now)
     for key, p in now.items():
@@ -227,7 +230,7 @@ def _track(issues: dict[str, Issue], following: int, problems: Sequence[Problem]
         else:
             out[key] = replace(old, problem=p, status=ACCEPTED if old.status == ACCEPTED else OPEN, serious=old.serious or p.holds)
     for key, old in out.items():
-        if key in now or old.status == FIXED:
+        if key in now or key in quiet or old.status == FIXED:
             continue
         if _of_files(old.problem) and not files_seen:  # nobody opened a new file, so nobody knows
             out[key] = replace(old, status=PAUSED if old.status == OPEN else old.status)
@@ -459,11 +462,12 @@ def _steps(session: Session, project: Project, made: el.EditorialReport, build) 
     return out
 
 
-def _weak(made: el.EditorialReport) -> Problem | None:
-    """A score too low to put the book forward (when nothing worse is open)."""
+def _weak(made: el.EditorialReport, *, under_worse: bool = False) -> Problem | None:
+    """A score too low to put the book forward (when nothing worse is open). ``under_worse``: the same, also while critical findings are open,
+    which then say more than the score."""
     s = made.score
     low = [c for c in s.categories if c.judged and c.score < WEAK_EACH and c.key != "publishing"]
-    if s.critical or (s.overall >= WEAK_OVERALL and not low):
+    if (s.critical and not under_worse) or (s.overall >= WEAK_OVERALL and not low):
         return None
     what = f"The quality score is {s.overall:.0f}, under {WEAK_OVERALL:.0f}" if s.overall < WEAK_OVERALL else f"'{low[0].label}' scores {low[0].score:.0f}, under {WEAK_EACH:.0f}"
     return Problem("weak_score", md.EDITING, STEP, what, "A book this weak earns bad reviews, and those stay.", s.todos[0].detail if s.todos else "Give the weakest part another editing round.",
@@ -555,14 +559,18 @@ def _judge(session: Session, project_id: str, files_root: Path | None, *, record
         paper = pl._sells_paperback(session, build.manuscript_version_id)  # a Kindle shows the text in its own letters
         problems += [Problem("pdf_page_check", md.LAYOUT, NOTE if f.key == BOXES and not paper else BLOCKER, f"{f.title}: {f.detail}", "The buyer would see it on the page.", "Correct the text, then make the files again.",
                              page=f.pages[0] if f.pages else None, items=f.evidence[:6], mark=f"{f.key} {f.detail}") for f in (kept.findings if kept else ())]
-    if (weak := _weak(made)) is not None and texts[""] and not any(p.severity == BLOCKER for p in problems):
+    weak = _weak(made) if texts[""] else None
+    quiet: set[str] = set()
+    if weak is not None and not any(p.severity == BLOCKER for p in problems):
         problems.append(weak)
+    elif texts[""] and (hidden := weak or _weak(made, under_worse=True)) is not None:
+        quiet.add(hidden.key)  # not shown while something worse stops the book, and yet still true: it keeps its state and the owner's words
     files_seen = made.evidence.basis.files != md.NOT_ASSESSED
     known, following = _load(session, project_id)
     contents = {c.id: rev.content for c in project.manuscript.chapters if (rev := ms.latest_revision(session, c.id)) is not None}
     read_at = {c.title: at for c in project.manuscript.chapters if (at := vf.read_at(session, project_id, contents).get(c.id))}
     before = dict(known)
-    issues, following = _track(known, following, problems, texts, files_seen=files_seen, read_at=read_at)
+    issues, following = _track(known, following, problems, texts, files_seen=files_seen, read_at=read_at, quiet=quiet)
     if record:
         _store(session, project_id, issues, following)
         _note_changes(session, project_id, before, issues)
@@ -573,18 +581,21 @@ def _judge(session: Session, project_id: str, files_root: Path | None, *, record
     drafting = any(p.check in ("step_write", "step_halfway", "step_plan") for p in steps)
     everything = sorted([*open_issues, *steps], key=lambda p: md.SEVERITY_ORDER[p.severity])
     approval, lost = _approval_of(session, project_id, made.approved, build)
+    # A weak score the owner explained (and confirmed) no longer holds the book back; one that is not explained does.
+    explained_weak = weak is not None and (kept := issues.get(weak.key)) is not None and kept.status == ACCEPTED
+    weak_left = weak is not None and not explained_weak
     if not started:
         status = md.NOT_ASSESSED
     elif drafting:
         status = md.IN_PROGRESS
     elif any(p.severity == BLOCKER for p in everything):
         status = md.BLOCKED
-    elif approval is not None and (everything or made.score.critical or advice or _weak(made) is not None):
+    elif approval is not None and (everything or made.score.critical or advice or weak_left):
         status = md.AUTHOR_APPROVED  # the approval stands; a newer rule asks for something that it did not ask for then
     elif everything:
         work = {"step_edit", "step_files", "step_listing"}
         status = md.NEEDS_ATTENTION if any(p.check == "weak_score" for p in everything) else md.IN_PROGRESS if any(p.check in work for p in everything) else md.AWAITING
-    elif made.score.critical or advice or _weak(made) is not None:
+    elif made.score.critical or advice or weak_left:
         status = md.NEEDS_ATTENTION  # an older book: nothing stops the approval, and yet it is not what "ready" promises
     elif approval is not None:
         status = md.READY
@@ -861,10 +872,10 @@ def stamp(session: Session, project_id: str, files_root: Path) -> dict:
 
 
 def fits(then: dict, now: dict) -> dict:
-    """The stamp of now, as far as an approval from an older version of the app can be compared with it: that one wrote down fewer things, and
-    a new rule cancels no approval."""
+    """The stamp of now, as far as an approval from an older version of the app can be compared with it: that one wrote down fewer things, or
+    under another ENGINE, and a new rule cancels no approval. So only what the approval wrote down is compared, and never the engine number."""
     if "engine" in then:
-        return now
+        return {**{k: now.get(k) for k in then if k != "engine"}, "engine": then["engine"]}
     return {**{k: now.get(k) for k in then if k in ("text", "files")}, **{k: v for k, v in then.items() if k not in ("text", "files")}}
 
 

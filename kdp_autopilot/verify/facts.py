@@ -10,6 +10,7 @@ them no longer counts. What happened to each statement is kept by ``services.cla
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
 from kdp_autopilot.bookcraft import kinds as k
@@ -49,7 +50,9 @@ _PAST = re.compile(r"\b(?:invented|discovered|founded|born|died|wrote|written|pu
                    r"named after|native to|originat\w+|was built|won|signed|passed (?:a|the) law)\b", re.I)
 _TOP = re.compile(r"\bthe (?:largest|biggest|oldest|smallest|fastest|first|most (?:common|popular|expensive|dangerous|important)|longest|highest) [a-z]+(?: [a-z]+){0,4} "
                   r"(?:in|of|on|ever)\b|\bmore [a-z]+ than (?:any|beef|milk|most)\b", re.I)
-_COMPARED = re.compile(r"\b(?:contains?|has|have|holds?) (?:more|less|fewer|twice|three times|half) [a-z ]{2,30} (?:than|as)\b", re.I)
+# A comparison between two things ("has more water than"). Its own name: the compare-answer parser below has
+# _COMPARED, and one name for both made the classifier use the parser's pattern, which never matches a sentence.
+_COMPARATIVE = re.compile(r"\b(?:contains?|has|have|holds?) (?:more|less|fewer|twice|three times|half) [a-z ]{2,30} (?:than|as)\b", re.I)
 _SAFETY = re.compile(r"\b(?:toxic|poison\w*|safe to (?:eat|drink|use|take)|botulism|mold|mould|bacteria|food poisoning|allerg\w+|flammable|electrocut\w+|"
                      r"carbon monoxide|unsafe|breathe (?:it )?in|refrigerat\w+|dose|dosage)\b", re.I)
 _MADE_UP = re.compile(r"\b(?:for example|for instance|suppose|imagine|say you|say that|let's say|example|pretend|picture (?:a|this)|if you|if your)\b", re.I)
@@ -135,7 +138,7 @@ def _kind(sentence: str) -> str | None:
         return HEALTH
     if _PAST.search(s) and (_YEAR.search(s) or re.search(r"\b[A-Z][a-z]+ [A-Z][a-z]+\b|\bnative to\b", s)) or _YEAR.search(s) and _IS.search(s):
         return HISTORY
-    if _TOP.search(s) or _COMPARED.search(s):
+    if _TOP.search(s) or _COMPARATIVE.search(s):
         return CLAIM
     if _MEASURED.search(s) and _IS.search(s):
         first = re.sub(r"^\W+", "", s).split(" ")[0].lower()
@@ -256,8 +259,39 @@ PER_ROUND = 25
 _WORLD = "universities, public bodies, museums, professional institutions, scholarly journals, standard reference works, and makers' own manuals for their products"
 
 
+# The first line of an answer to a numbered list: which statement (or source) each number stood for when the prompt was
+# made. The list can change between copying the prompt and pasting the answer (a statement set aside, a new one found), so
+# the answer is matched through this line, never through the list as it is when the answer comes back.
+_LIST = re.compile(r"===\s*LIST\s+([0-9a-z][0-9a-z ]*?)\s*===", re.I)
+START_WITH = "Start your answer with this line, exactly as it is here:"
+
+
+def list_line(ids: Sequence[str]) -> str:
+    return "=== LIST " + " ".join(ids) + " ==="
+
+
+def read_list(answer: str) -> list[str] | None:
+    """The ids of the LIST line of an answer, in order, or None when it has none."""
+    m = _LIST.search(answer or "")
+    return m.group(1).lower().split() if m else None
+
+
+def short_key(key: str) -> str:
+    return key[:10].lower()
+
+
+def _by_list(answer: str, items: list, ident) -> dict[int, object] | None:
+    """{number in the answer: item} through the LIST line, or None when the answer has no LIST line."""
+    ids = read_list(answer)
+    if ids is None:
+        return None
+    found = {ident(x): x for x in items}
+    return {n: found[i] for n, i in enumerate(ids, 1) if i in found}
+
+
 def lookup_prompt(title: str, waiting: list[Statement]) -> str:
     lines = "\n".join(f"{n}. {s.text}" for n, s in enumerate(waiting[:PER_ROUND], 1))
+    code = list_line([short_key(s.key) for s in waiting[:PER_ROUND]])
     return f"""Task: find sources for statements from a book called "{title}" before it is printed. Search the web for each one and open the page. Do not answer from memory.
 
 Use sources a careful reader would trust: {_WORLD}. For each statement reply with one line in exactly this form, and nothing else:
@@ -265,6 +299,9 @@ Use sources a careful reader would trust: {_WORLD}. For each statement reply wit
 number | right, wrong, depends or not found | the organization or author | the exact title of the page | its web address | its date, or none | the sentence of the page that shows it, word for word | if wrong or depends: the statement in corrected words
 
 If you can't open a source, write "not found". Never name a source you did not open, and never make up a title, an address, a date or a quotation. The author's app opens every address and checks your quotation against the page.
+
+{START_WITH}
+{code}
 
 {lines}"""
 
@@ -288,13 +325,20 @@ class Looked:
 
 
 def read_lookup(answer: str, waiting: list[Statement]) -> list[Looked]:
+    """Claude's look-up lines. With a LIST line each number means the statement listed there (found among ``waiting``, which is
+    then every statement that may be looked up); without one, the number counts down ``waiting`` as it is now."""
+    listed = _by_list(answer, waiting, lambda st: short_key(st.key))
     out = {}
     for line in (answer or "").splitlines():
         if not (m := _LINE.match(line.strip().strip("|").strip())):
             continue
         n = int(m.group(1))
-        if not 1 <= n <= min(len(waiting), PER_ROUND):
+        if listed is not None:
+            if n not in listed:
+                continue
+        elif not 1 <= n <= min(len(waiting), PER_ROUND):
             continue
+        statement = listed[n] if listed is not None else waiting[n - 1]
         cells = [" ".join(x.split()).strip("* ") for x in m.group(3).split("|")]
         cells = ["" if _EMPTY.match(x) else x for x in cells]
         verdict = {"correct": "right", "incorrect": "wrong"}.get(m.group(2).lower(), m.group(2).lower())
@@ -309,7 +353,7 @@ def read_lookup(answer: str, waiting: list[Statement]) -> list[Looked]:
         source = ", ".join(x for x in (org, title, url) if x)[:400]
         if verdict == "right" and not source:
             verdict = "not found"
-        out[n] = Looked(waiting[n - 1], verdict, source, better[:400], org[:300], title[:400], url[:1000], published[:40], quote[:600].strip("\"“” "))
+        out[n] = Looked(statement, verdict, source, better[:400], org[:300], title[:400], url[:1000], published[:40], quote[:600].strip("\"“” "))
     return [out[n] for n in sorted(out)]
 
 
@@ -340,6 +384,9 @@ number | supports, contradicts or not enough | the words of the passage that dec
 
 "supports" means that the passage says the same, with the same figures and the same limits. If the passage is about something close but does not say it, write "not enough". The author's app checks that the words you copy stand in the passage.
 
+{START_WITH}
+{list_line([str(x.ref) for x in items[:PER_COMPARE]])}
+
 {body}"""
 
 
@@ -360,19 +407,24 @@ def read_compare(answer: str, items: list[Compare]) -> tuple[list[Verdict], list
     nothing: it becomes "not enough"."""
     from kdp_autopilot.verify.sources import holds_quote
 
+    listed = _by_list(answer, items, lambda x: str(x.ref))
     out, made_up = {}, []
     for line in (answer or "").splitlines():
         if not (m := _COMPARED.match(line.strip().strip("|").strip())):
             continue
         n = int(m.group(1))
-        if not 1 <= n <= min(len(items), PER_COMPARE):
+        if listed is not None:
+            if n not in listed:
+                continue
+        elif not 1 <= n <= min(len(items), PER_COMPARE):
             continue
+        item = listed[n] if listed is not None else items[n - 1]
         cells = [" ".join(x.split()).strip("* ") for x in m.group(3).split("|")] + ["", "", ""]
         word = m.group(2).lower()
         verdict = "SUPPORTS" if word.startswith("support") else "CONTRADICTS" if word.startswith("contra") else "INSUFFICIENT"
         quote = cells[0].strip("\"“” ")
-        if verdict != "INSUFFICIENT" and not holds_quote("\n".join(items[n - 1].passages), quote):
+        if verdict != "INSUFFICIENT" and not holds_quote("\n".join(item.passages), quote):
             verdict, quote = "INSUFFICIENT", ""
             made_up.append(n)
-        out[n] = Verdict(items[n - 1], verdict, quote[:600], cells[1][:400], cells[2][:600] if verdict == "CONTRADICTS" else "")
+        out[n] = Verdict(item, verdict, quote[:600], cells[1][:400], cells[2][:600] if verdict == "CONTRADICTS" else "")
     return [out[n] for n in sorted(out)], made_up

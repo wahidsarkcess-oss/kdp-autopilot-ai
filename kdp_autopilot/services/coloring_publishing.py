@@ -29,6 +29,7 @@ import hashlib
 import io
 import json
 import zipfile
+from dataclasses import replace
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -416,9 +417,27 @@ def outdated_reasons(session: Session, row: ColoringListing) -> list[str]:
                        "again.")
     elif book_state_hash(book) != row.book_state_hash:
         reasons.append("The book or its files changed after the listing was saved; save the listing again.")
-    if lst.load_rules(session).model_dump_json() != row.rules_json:
-        reasons.append("Your listing rules changed after the listing was saved.")
+    rules = lst.load_rules(session)
+    if rules.model_dump_json() != row.rules_json and (failing := _fails_new_rules(session, book, row, rules)):
+        reasons.append(f"Your listing rules changed after the listing was saved, and the listing no longer passes "
+                       f"these checks: {', '.join(failing)}. Save the listing again to see why, then approve again.")
     return reasons
+
+
+def _fails_new_rules(session: Session, book: ColoringBook, row: ColoringListing, rules) -> list[str]:
+    """The names of the checks that the saved listing passed and fails under the listing rules of now.
+
+    The rules change with an update of the app (KDP's prices, royalties and printing costs) or when the owner edits
+    them. A listing that still meets them stays valid, with its approval: only a check it no longer passes makes it
+    outdated. The files are checked on their own (``made_file_problems``), so here they count as they were."""
+    facts = facts_for(session, book, None)
+    facts = replace(facts, files_ok=facts.built)
+    passed = {c.key for c in listing_checks(row) if not c.blocks_approval}
+    try:
+        now = validate_coloring_listing(listing_data(row), facts, rules)
+    except (ValueError, KeyError) as exc:  # a listing the checks of now can't read at all
+        return [f"the listing could not be read ({type(exc).__name__})"]
+    return [c.name for c in now if c.blocks_approval and c.key in passed]
 
 
 def stale_reasons(session: Session, row: ColoringListing, files_root: Path | None) -> list[str]:

@@ -311,13 +311,36 @@ def print_cost_from_market_rules(*, paper_type: str, page_count: int, units: int
     return Decimal(str(per_copy)) * units
 
 
+def _by_term(rows: list[SearchTermRow]) -> list[SearchTermRow]:
+    """One row per campaign, search term and currency over the whole report, in the order terms first appear.
+
+    A daily export has a row for every day. Judging each day on its own let a term that wastes a little every day
+    never reach a threshold, and gave one term two opposite actions. The bid is the one on the latest day.
+    """
+    totals: dict[tuple[str, str, str], SearchTermRow] = {}
+    for row in rows:
+        key = (row.campaign, row.term, row.currency)
+        seen = totals.get(key)
+        if seen is None:
+            totals[key] = row
+            continue
+        latest = row if row.report_date >= seen.report_date else seen
+        totals[key] = SearchTermRow(
+            report_date=latest.report_date, campaign=row.campaign, term=row.term,
+            impressions=seen.impressions + row.impressions, clicks=seen.clicks + row.clicks,
+            spend=seen.spend + row.spend, orders=seen.orders + row.orders, sales=seen.sales + row.sales,
+            current_bid=latest.current_bid, title=seen.title or row.title, currency=row.currency)
+    return list(totals.values())
+
+
 def classify_search_terms(rows: list[SearchTermRow], thresholds_by_campaign: dict[str, AdThresholds] | None = None,
                           *, observed_days: int | None = None) -> list[ActionChange]:
-    """Apply WASTE, WINNER, WATCH rules in that order; savings/gain are explicitly linear estimates."""
+    """Apply WASTE, WINNER, WATCH rules in that order to each search term's totals over the whole report;
+    savings/gain are explicitly linear estimates."""
     thresholds_by_campaign = thresholds_by_campaign or {}
     days = max(observed_days or len({row.report_date for row in rows}) or 1, 1)
     changes = []
-    for row in rows:
+    for row in _by_term(rows):
         rules = thresholds_by_campaign.get(row.campaign, AdThresholds())
         if row.clicks >= rules.min_clicks and row.orders == 0:
             changes.append(ActionChange(row.term, "NEGATE_EXACT", row.current_bid, None,

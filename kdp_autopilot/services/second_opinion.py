@@ -8,11 +8,15 @@
 
 from __future__ import annotations
 
+import hashlib
+import re
 from dataclasses import dataclass, replace
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from kdp_autopilot.ai.base import GenerationRequest
+from kdp_autopilot.db.models import ChapterRevision
 from kdp_autopilot.factory import additions, prompts
 from kdp_autopilot.services import book_factory as bf
 from kdp_autopilot.services import claim_records as rec
@@ -35,6 +39,39 @@ class Reading:
     titles: tuple[str, ...]
     left_after: int
     request: GenerationRequest
+    code: str = ""  # the READING line: which chapters, and which text of each, the prompt holds
+
+
+# The first line of the answer to a cold reading: every chapter of the prompt with the start of its text's fingerprint. The
+# chapters waiting can change between copying the prompt and pasting the answer (a chapter edited, a finding corrected), so
+# the answer counts only for the chapters on this line whose text is still the one that was read.
+_READING = re.compile(r"={2,}\s*READING\s+((?:\d+:[0-9a-f]{6}[\s,]*)+)={2,}", re.I)
+
+
+def _print(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:6]
+
+
+def reading_code(texts: dict[int, tuple[int, str, str]], chapter_ids) -> str:
+    return "=== READING " + " ".join(f"{cid}:{_print(texts[cid][2])}" for cid in chapter_ids) + " ==="
+
+
+def _still_read(session: Session, chapter_id: int, fingerprint: str, text: str) -> bool:
+    """The chapter's text is the one the prompt held, or differs from it by a small correction only: the same rule as after a reading
+    (``services.verification``)."""
+    if _print(text) == fingerprint:
+        return True
+    rows = session.scalars(select(ChapterRevision.content).where(ChapterRevision.chapter_id == chapter_id).order_by(ChapterRevision.revision_no.desc()))
+    old = next((content for content in rows if _print(content) == fingerprint), None)
+    return old is not None and vf.small_change(old, text)
+
+
+def read_code(answer: str) -> list[tuple[int, str]] | None:
+    """The (chapter id, fingerprint) pairs of an answer's READING line, or None when it has none."""
+    m = _READING.search(answer or "")
+    if not m:
+        return None
+    return [(int(a), b.lower()) for a, b in re.findall(r"(\d+):([0-9a-f]{6})", m.group(1), re.I)]
 
 
 def _written(session: Session, project) -> dict[int, tuple[int, str, str]]:
@@ -63,15 +100,32 @@ def reading_request(session: Session, project_id: str) -> Reading | None:
     earlier = cr.story_so_far(session, project, first) if first > 1 else ""
     prompt = sr.prompt(craft.spec, title=m.title or project.working_title or "", reader=" ".join(x for x in (m.target_reader or "", f"(ages {m.age_range})" if m.age_range else "") if x),
                        promise=m.subtitle or "", chapters=[texts[cid] for cid in chosen], others=f"What came before these chapters:\n{earlier}\n" if earlier else "")
-    return Reading(tuple(chosen), tuple(texts[c][1] for c in chosen), len(waiting) - len(chosen), GenerationRequest("COLD_READING", prompts.SYSTEM_RULES, prompt, max_output_tokens=8_000))
+    code = reading_code(texts, chosen)
+    prompt += f"\n\nWhatever you find, start your answer with this line, exactly as it is here:\n{code}"
+    return Reading(tuple(chosen), tuple(texts[c][1] for c in chosen), len(waiting) - len(chosen), GenerationRequest("COLD_READING", prompts.SYSTEM_RULES, prompt, max_output_tokens=8_000),
+                   code)
 
 
-def apply_reading(session: Session, project_id: str, chapter_ids: tuple[int, ...], answer: str, *, actor: str = OWNER) -> tuple[int, int]:
-    """Put the problems of a reading on the list. Returns (problems kept, problems whose words are not in the text)."""
+def apply_reading(session: Session, project_id: str, chapter_ids: tuple[int, ...], answer: str, *, actor: str = OWNER,
+                  changed: list[str] | None = None) -> tuple[int, int]:
+    """Put the problems of a reading on the list. Returns (problems kept, problems whose words are not in the text).
+
+    An answer with a READING line counts for exactly the chapters on it whose text has not changed since the prompt was made
+    (their titles go into ``changed`` when they have); ``chapter_ids`` is then not used. Without one, it counts for
+    ``chapter_ids``, which must be the chapters of the prompt that was answered."""
     if not (answer or "").strip():
         raise GateError("Paste Claude's answer first; the box is empty.")
     project = bf.get_project(session, project_id)
     whole = _written(session, project)
+    code = read_code(answer)
+    if code is not None:
+        same = [cid for cid, fingerprint in code if cid in whole and _still_read(session, cid, fingerprint, whole[cid][2])]
+        if changed is not None:
+            changed.extend(whole[cid][1] if cid in whole else "a chapter that is gone" for cid, _ in code if cid not in same)
+        if not same:
+            raise GateError("Every chapter of that reading changed after the prompt was made, so the answer is about text that is no "
+                            "longer in the book. Copy the new prompt and paste the answer to it.")
+        chapter_ids = tuple(same)
     texts = {cid: t for cid, t in whole.items() if cid in chapter_ids}
     found, nothing = sr.read(answer)
     if not found and not nothing:
@@ -114,6 +168,12 @@ def lookup_request(session: Session, project_id: str, keys: tuple[str, ...] = ()
 def apply_lookup(session: Session, project_id: str, waiting: list[fc.Statement], answer: str, *, actor: str = OWNER) -> dict[str, int]:
     """Keep what Claude found: {"right": ..., "wrong": ..., "depends": ..., "not found": ...}. All of it is a suggestion: nothing is
     verified by it."""
+    listed = fc.read_list(answer)
+    if listed is not None:  # the LIST line says which statement each number was: any that may still be looked up
+        waiting = [r.statement for r in rec.records(session, project_id) if r.state != fc.NO_FACT] or waiting
+        if not set(listed) & {fc.short_key(x.key) for x in waiting}:
+            raise GateError("Every statement of that answer was corrected, set aside or taken out after the prompt was made, so nothing "
+                            "was kept. Copy the new prompt and paste the answer to it.")
     looked = fc.read_lookup(answer, waiting)
     if not looked:
         raise GateError("No line of the answer could be read. Each one must look like '1 | right | the organization | the title | its web address | its date | the sentence of the page'. Copy Claude's whole answer.")

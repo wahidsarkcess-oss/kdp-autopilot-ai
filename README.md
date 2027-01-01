@@ -5,7 +5,7 @@ checks and listing preparation, with **mandatory owner approval** before any
 book is submitted. Zero recurring API cost by default: everything runs on your
 own computer with free tools.
 
-> **Status: v0.39.0.** All eight phases of the build specification are built,
+> **Status: v0.39.1.** All eight phases of the build specification are built,
 > plus smarter best-seller research (v0.13.0) and an online mode (v0.14.0).
 > The app runs on your own computer, or free on Streamlit Community Cloud with
 > your data kept in a private GitHub repository
@@ -239,6 +239,8 @@ for any written book.
 * **Look up** and **Work out by hand** hold the statements and answers that no program can settle. Say where
   you looked; "looked up" is no source. Claude can look for sources first.
 * **A second, cold reading** is one copy and paste into a new chat for most books. It lists problems only.
+* **Paste Claude's whole answer.** It starts with a line from the prompt that names the chapters or statements it is
+  about, so the answer counts for those, even when the list changed while you were away.
 * **The ten scores** (content, accuracy, originality, structure, readability, readers, completeness,
   editing, look, ready for the shop) each say what they rest on and how sure they are.
 * **Show the whole report** adds the files (each one is opened and compared with your approved text), every
@@ -1280,7 +1282,7 @@ UI, database, services, analytics and domain vocabulary are separate packages.
 ## Project status
 
 All eight phases of the build specification, the seven research phases of
-v0.13.0 and the online mode of v0.14.0 are built and tested (2,322 tests at v0.39.0).
+v0.13.0 and the online mode of v0.14.0 are built and tested (2,343 tests at v0.39.1).
 The online mode is ready but deploying it is your step, from your own
 Streamlit account: docs/STREAMLIT_CLOUD.md has the steps. It has not yet been
 tried on the real Streamlit Community Cloud.

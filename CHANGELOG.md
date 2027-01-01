@@ -3,6 +3,26 @@
 What changed in each version of KDP Autopilot AI. The README is the guide to
 using the app; this file keeps the history.
 
+## v0.39.1: fixes from the review of v0.22 to v0.39
+
+- **The price calculator pays 70% only inside KDP's price band.** Outside it KDP pays 35%: the calculator now says so and works
+  the royalty out at 35%.
+- **Ads advice adds up every day of the report.** A search term that wastes a little every day now reaches the threshold, and the
+  same term in two campaigns is judged in each of them.
+- **A comparison is a fact to look up** ("contains more water than a cucumber"). The app missed these.
+- **A pasted answer counts for what its prompt held.** The prompts of the second reading, the look-up and the comparison end with a
+  line that names their chapters or statements. Claude starts its answer with it, and the app goes by it, not by the list it shows
+  when you paste. A chapter changed more than a little after you copied the prompt still waits for a reading, and a statement you
+  set aside in the meantime gets nothing. An answer without the line is refused with a message that says what to do.
+- **Quality Control and the facts agree.** A fact a person verified stays verified when a second source doesn't settle it.
+- **A correction may keep the old sentence and add to it.** It was refused before.
+- **A new suggestion after one you rejected is shown.**
+- **An explained weak score no longer holds the book back,** and your explanation stays while something worse stops the book.
+- **A new version of the publication check cancels no approval.**
+- **Made books keep their approval after an update of the KDP rules** when their listing still passes the new rules. When it
+  doesn't, the reason names the check: save the listing again, then approve again.
+- No database change, no new package, no cost.
+
 ## v0.39.0: evidence for every fact, and your approval apart
 
 - **Every fact has its own record** with a number, its chapter, its risk, its own source and a history. The states are: not

@@ -56,6 +56,11 @@ def labels(at: AppTest) -> list[str]:
     return [e.label for e in at.expander]
 
 
+def line_of(at: AppTest, start: str) -> str:
+    """The line that the prompt on the page asks Claude to start its answer with (which chapters or statements it holds)."""
+    return next(x for c in at.code for x in str(c.value).splitlines() if x.startswith(start))
+
+
 def test_a_ready_book_says_so_and_what_is_next(shelf, shown):
     with shelf.copy("herbs") as w:
         at = shown(w)
@@ -143,7 +148,11 @@ def test_all_statements_go_through_three_steps_by_copy_and_paste(shelf, shown):
         step(key="er_gate_fx_step").set_value("1").run()
         ok(at)
         assert any("Marco Polo" in c.value and "Search the web" in c.value for c in at.code)
-        at.text_area(key="er_gate_fx_all_look_answer").set_value("1 | wrong | Test Herb Society | Basil | https://example.org/basil | 2020 | Basil came much earlier. | Basil came to Europe in ancient times.")
+        answer = "1 | wrong | Test Herb Society | Basil | https://example.org/basil | 2020 | Basil came much earlier. | Basil came to Europe in ancient times."
+        at.text_area(key="er_gate_fx_all_look_answer").set_value(answer)
+        at.button(key="er_gate_fx_all_look_read").click().run()
+        assert any("LIST line" in e.value for e in at.error)  # without it, nobody knows which statement "1" was when the prompt was copied
+        at.text_area(key="er_gate_fx_all_look_answer").set_value(f"{line_of(at, '=== LIST')}\n{answer}")
         at.button(key="er_gate_fx_all_look_read").click().run()
         ok(at)
         said = words(at)
@@ -158,11 +167,15 @@ def test_a_cold_reading_only_adds_problems(shelf, shown):
             cr.write_setting(s, vf.READING + w.pid, None)  # nobody has read it again yet
         at = shown(w)
         before = w.check().made.score.overall
-        widget(at.text_area, "Paste the answer here").set_value("I love this book. It is wonderful, 100 out of 100!")
+        code = line_of(at, "=== READING")
+        widget(at.text_area, "Paste the answer here").set_value(f"{code}\nI love this book. It is wonderful, 100 out of 100!")
         widget(at.button, "Put its problems on the list").click().run()
         assert at.error  # praise is no answer
         assert w.check().made.score.overall == before
         widget(at.text_area, "Paste the answer here").set_value("=== NOTHING FOUND ===")
+        widget(at.button, "Put its problems on the list").click().run()
+        assert any("READING line" in e.value for e in at.error)  # without it, nobody knows which chapters were read
+        widget(at.text_area, "Paste the answer here").set_value(f"{code}\n=== NOTHING FOUND ===")
         widget(at.button, "Put its problems on the list").click().run()
         ok(at)
         assert "The reading found nothing" in words(at) and "A second, cold reading" not in labels(at)
