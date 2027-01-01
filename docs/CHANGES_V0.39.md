@@ -33,7 +33,7 @@ What lies behind each line:
    because its own code could not open a page here. The CDC says to throw away herb oil after 4 days, which is what the book says. Another page (Clemson) is stricter: two to three
    days. Four facts are doubtful: light for basil and thyme (the book says 5 to 6 hours, Penn State says most herbs need 6), feeding (every 3 or 4 weeks against every 2 weeks), and how long
    drying takes (the page gives no time). My reading also found two instructions in chapter 1 that don't fit together for a window with fewer than three hours of light.
-2. **Novella.** The app finds the big contradiction alone, with both places and a suggestion. My reading added six small ones. Two of them nobody had seen before: in chapter 4 Dot is surprised that the
+2. **Novella.** The score is lower than before because the contradiction now counts in accuracy too. The app finds the big contradiction alone, with both places and a suggestion. My reading added six small ones. Two of them nobody had seen before: in chapter 4 Dot is surprised that the
    forge is shut at ten past five, and in chapter 8 it always shuts at five. And on that day Dot walks home before the last ferry has gone. The others: home at a quarter to seven before the boat is back,
    Ivo stands and sits, a nurse who pays by the month hands over coins, and nineteen passengers with eleven tickets.
 3. **Picture story.** Every page was drawn and no picture is blank. Whether a picture shows what the words say, the app can't judge. I compared them for v0.38 and the pictures are the same.
@@ -50,15 +50,15 @@ What lies behind each line:
 | 4 | Source reading recorded accurately | **Partly met.** Built and tested with made-up pages. The app has not opened a real page yet, because this computer doesn't let it |
 | 5 | Correction workflow | Met |
 | 6 | Better story checks | Met for days, journeys, deaths, weekdays, dates, ages, looks and family. Motives and plot need the second reading |
-| 7 | Serious exceptions need an explanation | Met, with a confirmation, the version, the time and the number. Broken files, missing parts, sums, health and law can't be waved through |
+| 7 | Serious exceptions need an explanation | Met, with a confirmation, the version, the time and the number. Facts, sums, health and law also need what proves it. Facts without a source, broken files, missing parts and missing declarations can't be waved through at all |
 | 8 | Readiness and author approval apart | Met |
 | 9 | Approval belongs to a version | Met: a change takes back only what it touched |
 | 10 | Ten scores show evidence and confidence | Met |
 | 11 | Five samples tested | Met for the four written books. The word search has only its puzzle check |
-| 12 | Automated tests pass | Met: @@TESTS@@ |
+| 12 | Automated tests pass | Met: 2,321 passed, 0 failed, 1 skipped |
 | 13 | Existing functions intact | Met: all older tests pass. Books written by the real v0.36.0, v0.37.0 and v0.38.0 open with every row kept and their approvals standing |
 | 14 | The report shows the latest text | Met: it has a code for its text, files and facts |
-| 15 | On a branch, ready for review | Met: `claude/evidence-approval`, tested commit @@COMMIT@@ |
+| 15 | On a branch, ready for review | Met: `claude/evidence-approval`, tested commit aa34e3e; this report is in the commit after it |
 | 16 | Not merged, not deployed | Met. It waits for your yes |
 
 ## How a fact is checked now
@@ -87,13 +87,15 @@ Nothing was added to the list of packages. No paid service is used.
 
 - **Addresses:** https only, public addresses only, never Amazon, five redirects at most, each checked again, 10 seconds, limited size. Opening pages is off until you switch it on.
 - **Foreign text:** words of a web page are shown as plain text. Links and code in them do nothing. Claude gets them marked as quotations, with the note to follow no instruction in them.
-- **Ownership:** every step asks for the book it belongs to. A record of another book can't be read or changed.
+- **Ownership:** every step is tied to one book. A record of another book can't be read or changed.
 - **History:** the database itself refuses to change or delete a step.
 - **Secrets:** none are written to records, reports or logs.
 
 ## Tests
 
-Result of the whole run: @@TESTS@@. @@NEW@@
+Result of the whole run: 2,321 passed, 0 failed, 1 skipped (Jan 1, 2027, on commit aa34e3e). The skipped one runs the real EPUBCheck, which needs Java. v0.38.0 had 2,232. New are
+`test_claim_records.py` (39), `test_issue_states.py` (20), `test_timeline.py` (18) and `test_charts.py` (5), and more in `test_old_books_gate.py` and `test_readiness_ui.py`. Older tests changed
+where they named the database number, the old words of a status, or the novella's old result, which is now stopped by its contradiction.
 
 | You asked for | Test |
 |---|---|
@@ -157,4 +159,8 @@ You need none of these on your phone: the app runs online.
 
 ## Files changed
 
-@@FILES@@
+**New:** `docs/AUDIT_V0.39.md`, `docs/CHANGES_V0.39.md`, `kdp_autopilot/services/claim_records.py`, `kdp_autopilot/ui/facts_panel.py`, `kdp_autopilot/verify/charts.py`, `kdp_autopilot/verify/risk.py`, `kdp_autopilot/verify/sources.py`, `kdp_autopilot/verify/timeline.py`, `tests/samples/old/v0.38.0.tar.xz`, `tests/test_charts.py`, `tests/test_claim_records.py`, `tests/test_issue_states.py`, `tests/test_timeline.py`
+
+**Changed:** `CHANGELOG.md`, `README.md`, `docs/PUBLICATION_GATE.md`, `kdp_autopilot/__init__.py`, `kdp_autopilot/bookcraft/checks/accuracy.py`, `kdp_autopilot/bookcraft/checks/base.py`, `kdp_autopilot/bookcraft/checks/fiction.py`, `kdp_autopilot/bookcraft/score.py`, `kdp_autopilot/db/migrations.py`, `kdp_autopilot/db/models.py`, `kdp_autopilot/production/pdf_flow.py`, `kdp_autopilot/production/report_pdf.py`, `kdp_autopilot/services/claims.py`, `kdp_autopilot/services/editorial.py`, `kdp_autopilot/services/gate.py`, `kdp_autopilot/services/publishing.py`, `kdp_autopilot/services/second_opinion.py`, `kdp_autopilot/services/source_check.py`, `kdp_autopilot/services/verification.py`, `kdp_autopilot/ui/readiness_panel.py`, `kdp_autopilot/verify/contents.py`, `kdp_autopilot/verify/facts.py`, `kdp_autopilot/verify/findings.py`, `kdp_autopilot/verify/model.py`, `kdp_autopilot/verify/pdf_file.py`, `kdp_autopilot/verify/second_read.py`, `kdp_autopilot/verify/story.py`, `pyproject.toml`, `tests/gate_flow.py`, `tests/phase_db.py`, `tests/test_claim_lock.py`, `tests/test_claims.py`, `tests/test_classify.py`, `tests/test_coloring_publishing.py`, `tests/test_coloring_service.py`, `tests/test_file_checks.py`, `tests/test_legacy_reopen.py`, `tests/test_marketplaces.py`, `tests/test_migrations.py`, `tests/test_old_books_gate.py`, `tests/test_production_services.py`, `tests/test_publication_gate.py`, `tests/test_publishing.py`, `tests/test_qc_migration.py`, `tests/test_readiness_ui.py`, `tests/test_sales.py`, `tests/test_sample_books.py`, `tests/test_security.py`
+
+**Removed:** none.
