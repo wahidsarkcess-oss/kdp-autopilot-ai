@@ -182,6 +182,11 @@ def kindle_delivery_cost(rules: ListingRules, size_bytes: int) -> float:
     return round(rules.kindle_delivery_per_mb * size_bytes / (1024 * 1024), 2)
 
 
+def kindle_70_allowed(rules: ListingRules, price: float) -> bool:
+    """Whether KDP's 70% royalty plan can be chosen at this eBook price (outside the band only 35% is paid)."""
+    return rules.kindle_70_min_price <= price <= rules.kindle_70_max_price
+
+
 def kindle_royalty(rules: ListingRules, price: float, plan_70: bool, size_bytes: int) -> float:
     """Estimated royalty per eBook sold on amazon.com (before tax)."""
     if plan_70:

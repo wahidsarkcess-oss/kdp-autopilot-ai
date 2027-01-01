@@ -135,9 +135,14 @@ def _small_change(session: Session, chapter_id: int, read: str, text: str) -> bo
     """The text differs little from the revision that was read."""
     for old in session.scalars(select(ChapterRevision.content).where(ChapterRevision.chapter_id == chapter_id).order_by(ChapterRevision.revision_no.desc())):
         if sha(old) == read:
-            words, share = manuscript.changed_share(old, text)
-            return words <= 40 or share <= 0.05
+            return small_change(old, text)
     return False
+
+
+def small_change(old: str, text: str) -> bool:
+    """A correction small enough that a reading of ``old`` still counts for ``text``."""
+    words, share = manuscript.changed_share(old, text)
+    return words <= 40 or share <= 0.05
 
 
 def keep_epubcheck(session: Session, build: ProductionBuild, result: ec.EpubcheckResult) -> None:

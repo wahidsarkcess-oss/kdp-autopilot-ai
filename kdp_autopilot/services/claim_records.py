@@ -231,12 +231,15 @@ class Record:
 
     @property
     def better(self) -> str:
-        """Corrected words that Claude suggested, if any."""
+        """Corrected words that Claude suggested, if any: the newest since the owner last rejected a suggestion."""
         if self.proposal is not None:
             return self.proposal.detail.get("text", "")
-        if self.last("REJECTED") is not None:
-            return ""
-        return next((e.detail["better"] for e in reversed(self.fresh) if e.detail.get("better")), "")
+        for e in reversed(self.fresh):
+            if e.kind == "REJECTED":
+                return ""
+            if e.detail.get("better"):
+                return e.detail["better"]
+        return ""
 
     @property
     def disputed(self) -> bool:
@@ -507,13 +510,36 @@ def owner_words(session: Session, project_id: str) -> dict[str, tuple[str, str, 
     keys = {r.id: r.claim_key for r in session.scalars(select(ClaimRecord).where(ClaimRecord.project_id == project_id))}
     if not keys:
         return {}
-    out: dict[str, tuple[str, str, str, datetime, bool]] = {}
+    by_record: dict[int, list[tuple[Event, ClaimEvent]]] = {}
     for row in session.scalars(select(ClaimEvent).where(ClaimEvent.project_id == project_id, ClaimEvent.by_whom == OWNER, ClaimEvent.kind.in_(("READ", "NO_FACT", "RESET"))).order_by(ClaimEvent.id)):
-        e = _event(row)
-        s = e.source or Source()
-        verdict = claims_svc.NOT_A_CLAIM if e.kind == "NO_FACT" else claims_svc.VERIFIED if e.verdict == SUPPORTS else claims_svc.REOPENED
-        out[keys[row.record_id]] = (verdict, _line(f"{s.label} {s.link} {('At: ' + s.section) if s.section else ''}"), e.explanation, row.occurred_at, bool((s.title or s.organisation) and (s.url or s.section)))
+        by_record.setdefault(row.record_id, []).append((_event(row), row))
+    out: dict[str, tuple[str, str, str, datetime, bool]] = {}
+    for record_id, events in by_record.items():
+        out[keys[record_id]] = _owner_verdict(events)
     return out
+
+
+def _owner_verdict(events: list[tuple[Event, ClaimEvent]]) -> tuple[str, str, str, datetime, bool]:
+    """The owner's word on one statement by the same rule as ``state_of``: the last reading of each source counts, and a source
+    read as agreeing keeps the statement verified when another source is then read as not settling it."""
+    when = events[-1][1].occurred_at  # the newest word, so it stands above an older verdict on the Quality Control page
+    cut = max((i for i, (e, _) in enumerate(events) if e.kind == "RESET"), default=-1)
+    fresh = events[cut + 1:]
+    aside = next((x for x in reversed(fresh) if x[0].kind in ("NO_FACT", "READ")), None)
+    if aside is not None and aside[0].kind == "NO_FACT":
+        return claims_svc.NOT_A_CLAIM, "", aside[0].explanation, when, False
+    last_of: dict[str, Event] = {}
+    for e, _ in fresh:
+        if e.kind == "READ":
+            last_of.pop(e.source.key if e.source else "", None)
+            last_of[e.source.key if e.source else ""] = e
+    decided = [e for e in last_of.values() if e.verdict in (SUPPORTS, CONTRADICTS)]
+    if decided and decided[-1].verdict == SUPPORTS:
+        e = decided[-1]
+        s = e.source or Source()
+        return (claims_svc.VERIFIED, _line(f"{s.label} {s.link} {('At: ' + s.section) if s.section else ''}"), e.explanation, when,
+                bool((s.title or s.organisation) and (s.url or s.section)))
+    return claims_svc.REOPENED, "", events[-1][0].explanation, when, False
 
 
 def to_look_up(rows: Sequence[Record], keys: Sequence[str] = ()) -> list[Statement]:
@@ -646,7 +672,15 @@ def compare_request(session: Session, project_id: str, keys: Sequence[str] = ())
 
 
 def apply_compare(session: Session, project_id: str, items: Sequence[fc.Compare], answer: str) -> tuple[dict[str, int], int]:
-    """Keep Claude's comparison. Returns ({verdict: how many}, how many verdicts were worth nothing because their words don't stand in the source)."""
+    """Keep Claude's comparison. Returns ({verdict: how many}, how many verdicts were worth nothing because their words don't stand in the source).
+
+    With a LIST line each number means the source words listed there, among every comparison still waiting."""
+    listed = fc.read_list(answer)
+    if listed is not None:
+        items = to_compare(records(session, project_id)) or list(items)
+        if not set(listed) & {str(x.ref) for x in items}:
+            raise RecordError("Every statement of that answer was compared, corrected or taken out after the prompt was made, so nothing "
+                              "was kept. Copy the new prompt and paste the answer to it.")
     verdicts, made_up = fc.read_compare(answer, list(items))
     if not verdicts:
         raise RecordError("No line of the answer could be read. Each one must look like '1 | supports | the words of the passage | why'. Copy Claude's whole answer.")
@@ -792,6 +826,7 @@ def correct(session: Session, project_id: str, key: str, text: str, *, confirmed
     if ms.is_locked(session, project.manuscript.id) and not acknowledge_locked:
         raise RecordError("The text is approved. Tick the box to change it; you read and approve the new text afterwards.")
     evidence = r.best_source
+    before = ms.latest_revision(session, r.statement.chapter_id).content
     version = change_text(session, project, r.statement.chapter_id, was, text, kind="CLAIM", finding=key, summary=f"F-{row.number:03d}: {r.statement.text}", note=why)
     made = session.scalar(select(ManuscriptCorrection).where(ManuscriptCorrection.project_id == project_id).order_by(ManuscriptCorrection.id.desc()).limit(1))
     suggested = r.better if by_claude(r) else ""
@@ -799,7 +834,10 @@ def correct(session: Session, project_id: str, key: str, text: str, *, confirmed
            detail={"was": was, "suggested": suggested, "text": text, "result": "The old words are gone from the chapter, and the new ones are in it."})
     words = fc._clean(" ".join(text.split()))
     content = ms.latest_revision(session, r.statement.chapter_id).content
-    old_gone, new_there = additions.locate(content, was) is None and was not in content, not words or _standing(words, {0: content}) is not None
+    # The old passage is gone when it stands in the chapter once less than before, not counting where the new words repeat it
+    # (a correction may keep the old sentence and add to it).
+    old_gone = content.count(was) == before.count(was) - 1 + text.count(was)
+    new_there = not words or _standing(words, {0: content}) is not None
     new_key, state = "", fc.CORRECTED
     if words and len(words.split()) >= 3:
         new_key = qclaims.claim_key(words)

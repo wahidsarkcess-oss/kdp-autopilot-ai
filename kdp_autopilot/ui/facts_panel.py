@@ -65,6 +65,11 @@ def _sign(state: str) -> str:
 
 # --- all of them at once --------------------------------------------------------------------------------------------------
 
+# Only the LIST line says which statement each numbered line is about: the list waiting now may not be the one copied.
+NEEDS_LIST = ("The answer must start with the LIST line from the prompt, so the app knows which statement each line is about. "
+              "Copy Claude's whole answer, or ask Claude: 'Start your answer with the LIST line from my message.'")
+
+
 def _find(ctx: AppContext, project_id: str, prefix: str, keys: tuple[str, ...] = ()) -> None:
     """Claude looks for sources, by copy and paste."""
     with session_scope(ctx.session_factory) as session:
@@ -78,6 +83,9 @@ def _find(ctx: AppContext, project_id: str, prefix: str, keys: tuple[str, ...] =
     key, scope = f"{prefix}_look_answer", f"look-up:{project_id}" + (f":{keys[0][:16]}" if keys else "")
     answer = draft_text_area(ctx, "Paste Claude's answer here", key=key, scope=scope, height=140)
     if st.button("Read the answer", key=f"{prefix}_look_read"):
+        if fc.read_list(answer) is None:
+            st.error(NEEDS_LIST)
+            return
         try:
             with session_scope(ctx.session_factory) as session:
                 found = so.apply_lookup(session, project_id, waiting, answer)
@@ -123,6 +131,9 @@ def _compare(ctx: AppContext, project_id: str, prefix: str, keys: tuple[str, ...
     key, scope = f"{prefix}_cmp_answer", f"compare:{project_id}" + (f":{keys[0][:16]}" if keys else "")
     answer = draft_text_area(ctx, "Paste Claude's answer here", key=key, scope=scope, height=140)
     if st.button("Read the answer", key=f"{prefix}_cmp_read"):
+        if fc.read_list(answer) is None:
+            st.error(NEEDS_LIST)
+            return
         try:
             with session_scope(ctx.session_factory) as session:
                 count, made_up = rec.apply_compare(session, project_id, items, answer)

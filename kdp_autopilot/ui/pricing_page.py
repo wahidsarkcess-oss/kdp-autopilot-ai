@@ -7,7 +7,7 @@ import streamlit as st
 from kdp_autopilot.domain.enums import PAPER_TYPE_LABELS, PaperType
 from kdp_autopilot.listing.promotions import (PromotionError, best_countdown_scenario, countdown_scenarios,
                                                free_promo_scenarios)
-from kdp_autopilot.listing.rules import (ListingRules, kindle_delivery_cost, kindle_royalty,
+from kdp_autopilot.listing.rules import (ListingRules, kindle_70_allowed, kindle_delivery_cost, kindle_royalty,
                                           minimum_price_for_margin, paperback_royalty, printing_cost)
 from kdp_autopilot.production.kdp_specs import DEFAULT_SPEC
 from kdp_autopilot.services.bootstrap import AppContext
@@ -56,7 +56,13 @@ def _royalty_panel(rules: ListingRules, optimizer_enabled: bool, calculator_enab
         size_mb = c3.number_input("File size (MB)", min_value=0.0, max_value=100.0, value=1.0, step=0.1,
                                   key="pricing_ebook_size")
         if calculator_enabled:
-            royalty = kindle_royalty(rules, price, plan_70, int(round(size_mb * 1024 * 1024)))
+            # KDP pays 70% only inside its price band; outside it the 35% plan is the only one there is.
+            on_70 = plan_70 and kindle_70_allowed(rules, price)
+            if plan_70 and not on_70:
+                st.warning(f"KDP pays 70% only for prices from ${rules.kindle_70_min_price:.2f} to "
+                           f"${rules.kindle_70_max_price:.2f}. At ${price:.2f} you get the 35% plan, so the "
+                           "royalty below is worked out at 35%.")
+            royalty = kindle_royalty(rules, price, on_70, int(round(size_mb * 1024 * 1024)))
             st.metric("Estimated royalty per paid sale", f"${royalty:.2f}")
             st.caption(f"Estimated delivery cost: ${kindle_delivery_cost(rules, int(round(size_mb * 1024 * 1024))):.2f}. "
                        "This estimate is for the configured Amazon.com rules and excludes taxes, price matching, "

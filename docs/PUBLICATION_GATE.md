@@ -69,6 +69,7 @@ and the number, ends when the words around it change, and is shown in every repo
 | Your approval of the text | the hash of all chapters | any word changes |
 | An editing round | a chapter | more than 150 words and 12% of it, or more than 40 words and 30% of it, changed by hand |
 | A second reading | a chapter | more than 40 words and 5% of it changed |
+| A pasted answer (second reading, look-up, comparison) | the chapters or statements named on its first line, as the prompt listed them | a chapter changed as above, or a statement was set aside or corrected, after the prompt was copied |
 | A looked-up statement, a worked-out answer | the statement, the question with its answer | its own words change |
 | A file check, an EPUBCheck report | the file's SHA-256 | the file changes |
 | The approval to publish | text, files, listing, declarations and the check behind it | one of them changes |

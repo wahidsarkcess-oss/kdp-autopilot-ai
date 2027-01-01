@@ -20,7 +20,7 @@ from kdp_autopilot.services.bootstrap import AppContext
 from kdp_autopilot.ui import facts_panel, open_items, theme
 from kdp_autopilot.ui.drafts import draft_text_area, forget
 from kdp_autopilot.verify import model as md
-from kdp_autopilot.verify.model import BLOCKER, STEP, Problem
+from kdp_autopilot.verify.model import BLOCKER, Problem
 
 LOOKS = {md.READY: ("green", "verified"), md.AUTHOR_APPROVED: ("green", "how_to_reg"), md.TECHNICALLY_READY: ("blue", "task_alt"), md.AWAITING_APPROVAL: ("orange", "how_to_reg"), md.PASSED: ("green", "check_circle"), md.BLOCKED: ("red", "block"), md.NEEDS_ATTENTION: ("orange", "construction"),
          md.AWAITING: ("orange", "pending_actions"), md.IN_PROGRESS: ("blue", "hourglass_top"), md.NOT_ASSESSED: ("gray", "radio_button_unchecked")}
@@ -290,14 +290,23 @@ def render_reading(ctx: AppContext, project_id: str, r: gate.GateReport, *, pref
         key, scope = f"{prefix}_cold_answer", f"cold-reading:{project_id}"
         answer = draft_text_area(ctx, "Paste the answer here", key=key, scope=scope, height=140)
         if st.button("Put its problems on the list", key=f"{prefix}_cold_go"):
+            if so.read_code(answer) is None:
+                # Only the READING line says which chapters (and which of their text) the answer read: the list waiting
+                # now may not be the one that was copied.
+                st.error("The answer must start with the READING line from the prompt, so the app knows which chapters were read. "
+                         "Copy Claude's whole answer, or ask Claude: 'Start your answer with the READING line from my message.'")
+                return
+            changed: list[str] = []
             try:
                 with session_scope(ctx.session_factory) as session:
-                    kept, lost = so.apply_reading(session, project_id, job.chapter_ids, answer)
+                    kept, lost = so.apply_reading(session, project_id, job.chapter_ids, answer, changed=changed)
             except gate.GateError as exc:
                 st.error(str(exc))
                 return
             forget(ctx, key, scope)
-            _say("success", f"{theme.plural(kept, 'problem')} on the list." + (f" {lost} left out: their words are not in the text." if lost else "") if kept else "The reading found nothing.")
+            note = (f" Not counted as read, because they changed after the prompt was made: {', '.join(changed)}." if changed else "")
+            _say("success", (f"{theme.plural(kept, 'problem')} on the list." + (f" {lost} left out: their words are not in the text." if lost else "")
+                             if kept else "The reading found nothing.") + note)
             st.rerun()
 
 
