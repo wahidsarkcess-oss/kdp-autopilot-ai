@@ -32,7 +32,7 @@ def test_no_hardcoded_secrets_in_source():
 NETWORK_ALLOWED = {
     PROJECT_ROOT / "kdp_autopilot" / "ai" / "ollama.py": {"urllib.request"},
     PROJECT_ROOT / "kdp_autopilot" / "cloud_sync.py": {"urllib.request"},
-    PROJECT_ROOT / "kdp_autopilot" / "services" / "source_check.py": {"urllib.request", "socket"},
+    PROJECT_ROOT / "kdp_autopilot" / "services" / "source_check.py": {"urllib.request", "socket", "http.client"},
     # v0.19: the optional OpenRouter client, which talks only to https://openrouter.ai/api/v1 (fixed in the file)
     # and only when the owner presses a button.
     PROJECT_ROOT / "kdp_autopilot" / "ai" / "openrouter.py": {"urllib.request"},

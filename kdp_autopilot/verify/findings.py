@@ -51,7 +51,8 @@ def problems_of(result: Result) -> list[Problem]:
     for f in result.findings or (Finding(result.detail),):
         fix = f.fix or next((x.fix for x in result.findings if x.fix), "") or "Change it in the chapter."
         out.append(Problem(result.key, about, severity, f"{result.label}: {f.message}" if f.message else result.label, _WHY[about], fix, f.chapter, quote=f.quote[:300],
-                           keeps=_KEEPS.get(result.key, "") if severity == BLOCKER else "", mark=f.quote or f.message, old_books=result.key in _OLD_TOO))
+                           keeps=_KEEPS.get(result.key, "") if severity == BLOCKER else "", mark=f.quote or f.message, old_books=result.key in _OLD_TOO,
+                           other=f.other[:300], other_chapter=f.other_chapter))
     return out
 
 

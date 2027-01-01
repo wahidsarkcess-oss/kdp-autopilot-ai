@@ -15,6 +15,7 @@ from kdp_autopilot.bookcraft.checks import words as w
 from kdp_autopilot.bookcraft.checks.base import BookText
 from kdp_autopilot.bookcraft.checks.fiction import _names
 from kdp_autopilot.quality.text import prose_paragraphs
+from kdp_autopilot.verify import timeline
 from kdp_autopilot.verify.model import BLOCKER, CONSISTENCY, Problem
 
 _ONES = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
@@ -51,17 +52,17 @@ def _sentences(book: BookText):
                 last = who if pronoun or not here else here[0] if len(here) == 1 else None
 
 
-def _problem(check: str, what: str, chapter: str, quote: str, other: str, mark: str) -> Problem:
+def _problem(check: str, what: str, chapter: str, quote: str, other: str, mark: str, said: str = "", where: str = "") -> Problem:
     return Problem(check, CONSISTENCY, BLOCKER, what, "A reader who notices it stops believing the rest of the book.",
                    "Decide which is right and change the other.", chapter, quote=quote[:300], detail=other, mark=mark,
-                   keeps="why both are right (for example, years have passed, or it is another person)", old_books=False)
+                   keeps="why both are right (for example, years have passed, or it is another person)", old_books=False, other=said[:300], other_chapter=where)
 
 
 def ages(book: BookText) -> list[Problem]:
-    known: dict[str, tuple[int, str]] = {}
+    known: dict[str, tuple[int, str, str]] = {}
     for p in (book.craft.characters if book.craft else []):
         if p.name and (m := re.search(r"\d{1,2}", p.age)):
-            known[p.name.split()[0]] = (int(m.group(0)), "the plan")
+            known[p.name.split()[0]] = (int(m.group(0)), "the plan", f"{p.name}: {p.age}")
     out, told = [], set()
     for chapter, s, who in _sentences(book):
         if who is None:
@@ -74,11 +75,11 @@ def ages(book: BookText) -> list[Problem]:
         value = _age(m.group(1))
         if value < 2 and "year" not in text[m.end(1):m.end(1) + 10]:
             continue  # "he was one of them"
-        first = known.setdefault(who, (value, chapter))
+        first = known.setdefault(who, (value, chapter, s))
         if value - first[0] not in (0, 1) and who not in told:
             told.add(who)
             out.append(_problem("age_changes", f"{who} is {first[0]} in {_place(first[1])}, but {value} here", chapter, s,
-                                f"{first[0]} in {_place(first[1])}.", f"age {who}"))
+                                f"{first[0]} in {_place(first[1])}.", f"age {who}", first[2], first[1]))
     return out
 
 
@@ -88,11 +89,11 @@ def _place(where: str) -> str:
 
 def marks(book: BookText) -> list[Problem]:
     """Left and right of a scar, a missing finger or a deaf ear."""
-    known: dict[tuple[str, str], tuple[str, str]] = {}
+    known: dict[tuple[str, str], tuple[str, str, str]] = {}
     for p in (book.craft.characters if book.craft else []):
         if p.name and _MARK.search(p.looks):
             for m in _SIDE.finditer(p.looks):
-                known[p.name.split()[0], _BODY[m.group(2).lower()]] = (m.group(1).lower(), "the plan")
+                known[p.name.split()[0], _BODY[m.group(2).lower()]] = (m.group(1).lower(), "the plan", p.looks)
     out, told = [], set()
     for chapter, s, who in _sentences(book):
         if who is None or not _MARK.search(s):
@@ -101,17 +102,17 @@ def marks(book: BookText) -> list[Problem]:
             part = _BODY[m.group(2).lower()]
             side, first = m.group(1).lower(), known.get((who, part))
             if first is None:
-                known[who, part] = (side, chapter)
+                known[who, part] = (side, chapter, s)
             elif first[0] != side and (who, part) not in told:
                 told.add((who, part))
                 out.append(_problem("mark_changes", f"{who}'s {m.group(2).lower()}: {first[0]} in {_place(first[1])}, but {side} here", chapter, s,
-                                    f"{first[0].capitalize()} in {_place(first[1])}.", f"mark {who} {part}"))
+                                    f"{first[0].capitalize()} in {_place(first[1])}.", f"mark {who} {part}", first[2], first[1]))
     return out
 
 
 def family(book: BookText) -> list[Problem]:
     """"Mara's sister Ann" in one place and "Mara's cousin Ann" in another."""
-    seen: dict[tuple[str, str], tuple[str, str]] = {}
+    seen: dict[tuple[str, str], tuple[str, str, str]] = {}
     out = []
     names = "|".join(re.escape(n) for n in _names(book))
     if not names:
@@ -122,16 +123,16 @@ def family(book: BookText) -> list[Problem]:
         for s in w.sentence_list(w.straight(w.prose(c.content))):
             found = [(m.group(1), m.group(3), m.group(2)) for m in ties[0].finditer(s)] + [(m.group(2), m.group(1), m.group(3)) for m in ties[1].finditer(s)]
             for whose, who, tie in found:
-                first, where = seen.setdefault((whose, who), (tie, c.title))
+                first, where, said = seen.setdefault((whose, who), (tie, c.title, s))
                 if first != tie and not any({first, tie} <= g for g in _GROUPS):
                     out.append(_problem("family_changes", f"{who} is {whose}'s {first} in {_place(where)}, but {whose}'s {tie} here", c.title, s,
-                                        f"{first.capitalize()} in {_place(where)}.", f"family {whose} {who}"))
+                                        f"{first.capitalize()} in {_place(where)}.", f"family {whose} {who}", said, where))
     return out
 
 
 def years(book: BookText) -> list[Problem]:
     """The same thing built, born or founded in two different years."""
-    seen: dict[tuple[str, str], tuple[str, str]] = {}
+    seen: dict[tuple[str, str], tuple[str, str, str]] = {}
     out = []
     for c in book.chapters:
         for s in w.sentence_list(w.straight(w.plain_text(c.content))):
@@ -139,16 +140,16 @@ def years(book: BookText) -> list[Problem]:
                 name = re.sub(r"^(?:the|a) ", "", m.group(1), flags=re.I).lower()
                 if name in ("he", "she", "it", "they", "this", "that", "i", "we"):
                     continue
-                year, where = seen.setdefault((name, m.group(2)), (m.group(3), c.title))
+                year, where, said = seen.setdefault((name, m.group(2)), (m.group(3), c.title, s))
                 if year != m.group(3):
                     out.append(_problem("year_changes", f"{m.group(1)} was {m.group(2)} in {year} in {_place(where)}, but in {m.group(3)} here", c.title, s,
-                                        f"{year} in {_place(where)}.", f"year {name} {m.group(2)}"))
+                                        f"{year} in {_place(where)}.", f"year {name} {m.group(2)}", said, where))
     return out
 
 
 def problems(book: BookText) -> list[Problem]:
     """All of them, one for each person and detail."""
-    out = years(book)
+    out = years(book) + timeline.problems(book)
     if book.kind.fiction:
         out += ages(book) + marks(book) + family(book)
     unique: dict[str, Problem] = defaultdict()
@@ -162,4 +163,6 @@ def looked_at(book: BookText) -> str:
     names = _names(book)
     if not book.kind.fiction or not names:
         return "Years of the same event were compared."
-    return f"Ages, marks, family ties and years of {len(names)} people were compared ({', '.join(names[:6])})."
+    days = timeline.calendar_of(book)
+    return f"Ages, marks, family ties and years of {len(names)} people were compared ({', '.join(names[:6])})." + (
+        f" The days of the week were followed through {len(days)} of {len(book.chapters)} chapters, to see who is away and who is there." if days else "")

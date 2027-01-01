@@ -16,6 +16,7 @@ from kdp_autopilot.domain.enums import RevisionSource
 from kdp_autopilot.listing.model import RIGHTS_CHECKLIST, ai_checklist
 from kdp_autopilot.services import book_factory as bf
 from kdp_autopilot.services import book_pictures as bp
+from kdp_autopilot.services import claim_records as rec
 from kdp_autopilot.services import gate
 from kdp_autopilot.services import listing as lst
 from kdp_autopilot.services import manuscripts as ms
@@ -25,14 +26,21 @@ from tests import kdp_flow as kf
 from tests.test_sample_books import BLUE, SAMPLES, edit, files, walk
 
 SOURCE = "Test data: Royal Horticultural Society website"
+URL = "https://www.rhs.org.uk/herbs"  # never opened by a test
+
+
+def confirm(session, pid: str, key: str, verdict: str = rec.SUPPORTS, **source) -> None:
+    """A person read a source against one statement (test data: nobody did)."""
+    rec.read_by_person(session, pid, key, verdict, rec.make_source(**{"organisation": SOURCE, "title": "Growing herbs", "url": URL, "section": "Indoors"} | source), confirmed=True,
+                       explanation="Test data: the page says the same about it.", reader="Test data: a made-up qualified reader")
 
 
 def settle(factory, pid: str) -> None:
     """Every statement looked up and every answer worked out, as the owner would say it (test data)."""
     with session_scope(factory) as s:
         report = gate.look(s, pid)
-        if keys := [x.key for x in report.made.evidence.statements]:
-            gate.confirm_facts(s, pid, keys, SOURCE)
+        for key in [x.key for x in report.made.evidence.statements]:
+            confirm(s, pid, key)
         if hand := [e.key for e in report.made.evidence.sums_by_hand]:
             gate.confirm_answers(s, pid, hand, confirmed=True)
 

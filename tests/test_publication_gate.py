@@ -7,6 +7,7 @@ import pytest
 from kdp_autopilot.domain.enums import AssetKind, CheckStatus, PublicationStatus
 from kdp_autopilot.services import editorial as el
 from kdp_autopilot.services import epubcheck as ec
+from kdp_autopilot.services import claim_records as rec
 from kdp_autopilot.services import gate
 from kdp_autopilot.services import owner_auth as auth
 from kdp_autopilot.services import page_look as pl
@@ -16,7 +17,7 @@ from kdp_autopilot.services import quality as qc
 from kdp_autopilot.services import verification as vf
 from kdp_autopilot.verify import model as md
 from tests import kdp_flow as kf
-from tests.gate_flow import SOURCE, Shelf, finish
+from tests.gate_flow import confirm, Shelf, finish
 
 
 @pytest.fixture(scope="module")
@@ -45,8 +46,8 @@ def approve(w, token):
 def test_a_finished_book_reaches_final_approval(shelf, name):
     with shelf.copy(name) as w:
         r = w.check()
-        assert r.status == md.READY and not r.blockers and not r.steps, (r.label, [i.problem.title for i in r.blockers], [p.title for p in r.steps])
-        assert [q.status for q in r.questions] == [md.PASSED] * 4 + [md.READY]
+        assert r.status == md.TECHNICALLY_READY and r.clear and not r.ready and not r.blockers and not r.steps, (r.label, [i.problem.title for i in r.blockers], [p.title for p in r.steps])
+        assert [q.status for q in r.questions] == [md.PASSED] * 4 + [md.AWAITING_APPROVAL, md.TECHNICALLY_READY]  # a good check is no approval
         assert w.reasons() == []
         assert {k: v.ok for k, v in r.made.evidence.files.items()} == {"pdf": True, "epub": True, "docx": True}
         token = kf.owner_token(w.factory)
@@ -56,6 +57,8 @@ def test_a_finished_book_reaches_final_approval(shelf, name):
             stamp = pub.approved_items(approval)["verification"]
             assert stamp["text"] == approval.manuscript_hash and set(stamp["files"]) == {"pdf", "epub", "docx"}
             assert pub.sync(s, w.pid, w.root).approval is not None
+        r = w.check()
+        assert r.status == md.READY and r.ready and [q.status for q in r.questions] == [md.PASSED] * 4 + [md.AUTHOR_APPROVED, md.READY]
         assert kf.status(w.factory, w.pid) == PublicationStatus.OWNER_APPROVED
 
 
@@ -129,12 +132,12 @@ def test_a_claim_nobody_looked_up_waits_and_holds_accuracy_down(shelf):
         assert "Marco Polo" in " ".join(issue.problem.items) and len(issue.problem.items) == 1  # the others stay looked up
         accuracy = r.made.score.category("accuracy")
         assert accuracy.confidence == md.UNVERIFIED and accuracy.score <= 75
-        assert any("nobody has looked up" in x for x in w.reasons())
+        assert any("nobody has looked up to the end" in x for x in w.reasons())
         key = next(s.key for s in r.made.evidence.waiting)
         with w.scope() as s:
-            with pytest.raises(gate.GateError, match="where you looked"):
-                gate.confirm_facts(s, w.pid, [key], "looked it up")
-            gate.confirm_facts(s, w.pid, [key], SOURCE)
+            with pytest.raises(rec.RecordError, match="which source you read"):
+                rec.read_by_person(s, w.pid, key, rec.SUPPORTS, rec.make_source(name="looked it up"), confirmed=True)
+            confirm(s, w.pid, key)
         assert "facts_waiting" not in checks(w.check())
 
 
@@ -263,6 +266,8 @@ def test_an_approval_from_before_stays_valid(shelf):
             s.execute(text("update publication_approvals set approved_items_json=:a, fingerprint=:b"), {"a": raw, "b": hashlib.sha256(raw.encode()).hexdigest()})
         with w.scope() as s:
             assert pub.sync(s, w.pid, w.root).approval is not None
+        r = w.check()
+        assert r.status == md.READY and r.ready and [q.status for q in r.questions] == [md.PASSED] * 4 + [md.AUTHOR_APPROVED, md.READY]
 
 
 # --- the files --------------------------------------------------------------------------------------------------------------------------------
@@ -352,7 +357,7 @@ def test_warnings_stay_visible_and_stop_nothing(shelf):
         w.again("herbs")
         r = w.check()
         assert r.warnings or r.notes
-        assert r.status == md.READY, [i.problem.title for i in r.blockers] + [p.title for p in r.steps]
+        assert r.clear, [i.problem.title for i in r.blockers] + [p.title for p in r.steps]
 
 
 def test_an_explanation_needs_words_holds_for_that_text_and_can_be_taken_back(shelf):
@@ -362,8 +367,13 @@ def test_an_explanation_needs_words_holds_for_that_text_and_can_be_taken_back(sh
         with w.scope() as s:
             with pytest.raises(gate.GateError, match="how you worked it out"):
                 gate.accept(s, w.pid, key, "because")
-            kept = gate.accept(s, w.pid, key, "The question means the list in the second table, whose median is 11.")
-            assert kept.status == gate.ACCEPTED
+            why = "The question means the list in the second table, whose median is 11."
+            with pytest.raises(gate.GateError, match="Tick the box to confirm"):
+                gate.accept(s, w.pid, key, why)
+            with pytest.raises(gate.GateError, match="what proves it"):
+                gate.accept(s, w.pid, key, why, confirmed=True)
+            kept = gate.accept(s, w.pid, key, why, confirmed=True, evidence="The second table: 9, 10, 11, 12, 13, whose middle value is 11.")
+            assert kept.status == gate.ACCEPTED and kept.state == gate.EXCEPTION and kept.version.startswith("text ") and kept.closed
         r = w.check()
         assert key not in {i.key for i in r.blockers} and [i.key for i in r.explained] == [key]
         with w.scope() as s:
@@ -446,7 +456,7 @@ def test_a_cold_reading_can_only_add_problems(shelf):
         for n in range(8):
             w.change(n, "\n\n", f"\n\n{words.replace('sentence', f'sentence{n}')}\n\n")
         before = w.check()
-        assert "cold_reading" in checks(before) and before.status != md.READY
+        assert "cold_reading" in checks(before) and not before.clear
         with w.scope() as s:
             job = so.reading_request(s, w.pid)
             assert len(job.chapter_ids) == 8  # all of them changed much since they were read
@@ -479,7 +489,7 @@ def test_what_claude_finds_on_the_web_is_a_lead_and_a_doubt_is_a_warning(shelf):
             assert so.apply_lookup(s, w.pid, waiting, "1 | right | Encyclopedia of Herbs | https://example.org/basil")["right"] == 1
         r = w.check()
         assert "facts_waiting" in checks(r)  # Claude's word alone settles nothing
-        assert next(s for s in r.made.evidence.statements if "Marco Polo" in s.text).state == fc.FOUND
+        assert next(s for s in r.made.evidence.statements if "Marco Polo" in s.text).state == fc.SUGGESTED
         with w.scope() as s:
             so.apply_lookup(s, w.pid, waiting, "1 | wrong | Encyclopedia of Herbs says it came much earlier | https://example.org/basil")
         assert w.check().status in (md.BLOCKED, md.AWAITING)
@@ -494,5 +504,5 @@ def test_a_second_reading_is_asked_for_and_a_person_may_do_it(shelf):
         r = w.check()
         assert checks(r) == {"cold_reading"} and r.status == md.AWAITING and "Let a new chat read the text" in r.next_action
         with w.scope() as s:
-            gate.accept(s, w.pid, r.blockers[0].key, "My colleague read the whole text on paper in the week before.")
-        assert w.check().status == md.READY
+            gate.accept(s, w.pid, r.blockers[0].key, "My colleague read the whole text on paper in the week before.", confirmed=True)
+        assert w.check().clear

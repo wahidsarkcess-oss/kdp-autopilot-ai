@@ -354,6 +354,16 @@ def close_fact(session: Session, project_id: str, index: int, *, source: str = "
     record_audit(session, "editor_fact_checked", actor=actor, entity_type="project", entity_id=project_id, details={"fact": index})
 
 
+def mirror_fact(session: Session, project_id: str, text: str, done: bool, source: str = "") -> None:
+    """Keep the editor's list in step with the record of the same statement (``services.claim_records``)."""
+    log, words = _log(session, project_id), " ".join(text.split())
+    mine = [f for f in log.facts if " ".join(str(f.get("find", "")).split()) == words and bool(f.get("done")) != done]
+    for f in mine:
+        f.update(done=done, source=" ".join(source.split())[:400] if done else "")
+    if mine:
+        _save_log(session, project_id, log)
+
+
 def open_rewrites(session: Session, project_id: str) -> list[tuple[int, dict]]:
     return [(i, r) for i, r in enumerate(_log(session, project_id).rewrites) if not r.get("done")]
 
@@ -670,15 +680,23 @@ def _stages(session: Session, project: Project, book: BookText, results: Sequenc
     return tuple(Stage(i, name, done, detail, criteria) for i, ((name, criteria), (done, detail)) in enumerate(zip(CRITERIA, rows, strict=True), 1))
 
 
-def kept_approval(session: Session, project: Project) -> tuple[ManuscriptVersion | None, int]:
-    """(the newest version you approved, how many chapters still have exactly that text)."""
+def approved_chapters(session: Session, project: Project) -> tuple[ManuscriptVersion | None, list[str], list[str]]:
+    """(the newest version you approved, the chapters that still have exactly that text, those that changed or came in since)."""
     last = session.scalar(select(ManuscriptVersion).where(ManuscriptVersion.manuscript_id == project.manuscript.id, ManuscriptVersion.locked_at.is_not(None))
                           .order_by(ManuscriptVersion.version_no.desc()).limit(1))
     if last is None:
-        return None, 0
+        return None, [], []
     then = {e["chapter_id"]: rev.content_hash for e, rev in ms.version_chapters(session, last) if rev is not None}
-    now = {e["chapter_id"]: e["content_hash"] for e in ms.current_state(session, project.manuscript).chapters}
-    return last, sum(1 for cid, h in now.items() if h and then.get(cid) == h)
+    same, changed = [], []
+    for e in ms.current_state(session, project.manuscript).chapters:
+        (same if e["content_hash"] and then.get(e["chapter_id"]) == e["content_hash"] else changed).append(e["title"])
+    return last, same, changed
+
+
+def kept_approval(session: Session, project: Project) -> tuple[ManuscriptVersion | None, int]:
+    """(the newest version you approved, how many chapters still have exactly that text)."""
+    last, same, _ = approved_chapters(session, project)
+    return last, len(same)
 
 
 def blocking_reasons(session: Session, project_id: str) -> list[str]:
