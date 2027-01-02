@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -369,6 +370,31 @@ def test_daily_restore_point_and_loading_it(tmp_path):
     engine.dispose()
     with pytest.raises(CloudSyncError):
         ctx.sync.load_restore_point("main")
+
+
+def test_a_restart_keeps_the_restore_point_of_the_day(tmp_path):
+    """Streamlit wipes the app's files when it restarts. The first save after a restart used to take the place of the
+    restore point kept earlier that day, so the day's restore point no longer held the start of the day."""
+    fake = FakeGitHub()
+    ctx = start(tmp_path / "morning", fake)
+    add_niche(ctx, "Morning idea")
+    ctx.sync.save()
+    branch = ctx.sync.restore_points()[0].branch
+    morning = fake.refs[branch]
+    ctx.engine.dispose()
+
+    ctx = start(tmp_path / "after-restart", fake)  # a fresh container: the data comes from GitHub, the note is gone
+    add_niche(ctx, "Evening change")
+    assert ctx.sync.save()
+    assert fake.refs["main"] != morning and fake.refs[branch] == morning  # the day's restore point is the morning's
+    ctx.engine.dispose()
+
+    fake.commits[morning]["date"] -= timedelta(days=7)  # the same restore point, kept a week ago
+    ctx = start(tmp_path / "a-week-later", fake)
+    add_niche(ctx, "Next week")
+    assert ctx.sync.save()
+    assert fake.refs[branch] == fake.refs["main"] != morning  # a week later, the day's first save keeps it again
+    ctx.engine.dispose()
 
 
 def test_git_blob_ids_match_git():

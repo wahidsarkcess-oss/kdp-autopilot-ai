@@ -21,7 +21,8 @@ GitHub's private repositories are free.
     app waits as long as GitHub asks and the sidebar says so; your changes
     stay on the server meanwhile;
   * the first save of each day is also kept as a **restore point** (seven
-    days, on branches named `restore-monday` ... `restore-sunday`).
+    days, on branches named `restore-monday` ... `restore-sunday`). A restart
+    of the app does not replace the restore point it kept earlier that day.
 * It refuses to save to a repository that is public, and it never saves over
   the online copy if loading it failed or another copy of the app saved since.
 * The owner password comes from a secret (`KDP_OWNER_PASSWORD`). If you
